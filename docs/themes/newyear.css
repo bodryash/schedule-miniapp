@@ -1,0 +1,233 @@
+/* A winter evening above the schedule. Keep the landscape inside the header,
+   so controls and lesson cards stay still and the text remains selectable. */
+body.newyear {
+  --winter-accent: #086860;
+  --winter-ink: #123e46;
+  --winter-rim: #b9d8d7;
+  --winter-paper: #f4f9f8;
+  --winter-glass: #e6f2ef;
+  --winter-gold: #ffdf9b;
+  --accent: var(--winter-accent);
+  --accent-text: #fff;
+  --accent-soft: color-mix(in srgb, var(--winter-accent) 12%, var(--bg));
+}
+
+html[data-scheme="dark"] body.newyear,
+html:not([data-scheme]) body.newyear[data-tone="dark"] {
+  --winter-accent: #84dfd1;
+  --winter-ink: #d9f6f1;
+  --winter-rim: #385a60;
+  --winter-paper: #101e24;
+  --winter-glass: #1b343c;
+  --accent-text: #083337;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-scheme]) body.newyear:not([data-tone="light"]) {
+    --winter-accent: #84dfd1;
+    --winter-ink: #d9f6f1;
+    --winter-rim: #385a60;
+    --winter-paper: #101e24;
+    --winter-glass: #1b343c;
+    --accent-text: #083337;
+  }
+}
+
+body.newyear:not(.onboarding) { --page: var(--winter-paper); }
+body.newyear #schedule > .bar--schedule {
+  --text: #f2faf9;
+  --muted: #d7ebe7;
+  --accent: var(--winter-gold);
+  --accent-text: #163943;
+  --accent-soft: #275963;
+  padding: 15px 15px 48px;
+  isolation: isolate;
+}
+body.newyear #schedule > .bar--schedule::before {
+  inset: 0 !important;
+  width: auto;
+  transform: none;
+  border-radius: 22px;
+  background:
+    url("newyear-frost.svg") left bottom / 135px auto no-repeat,
+    url("newyear-village.svg") right bottom / auto min(100%, 165px) no-repeat,
+    radial-gradient(ellipse at 74% 45%, #35777b, transparent 57%),
+    linear-gradient(112deg, #11333d, #184a52 62%, #316368);
+  box-shadow: inset 0 0 0 1px #b0d3ce40;
+}
+.winter-snowfall { display: none; }
+body.newyear #schedule .winter-snowfall {
+  --snow-slowdown: 3;
+  display: block;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 22px;
+  overflow: hidden;
+}
+body.newyear #schedule > .bar--schedule > :not(.winter-snowfall) {
+  position: relative;
+  z-index: 1;
+}
+.winter-snowfall i {
+  --size: 14px;
+  --fall: 5s;
+  --drift: 7px;
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--size);
+  height: 100%;
+  background: url("newyear-snow.svg?v=2") center top / var(--size) var(--size) no-repeat;
+  animation: newyear-flake-fall calc(var(--fall) * var(--snow-slowdown)) linear
+             calc(var(--delay) * var(--snow-slowdown)) infinite;
+}
+.winter-snowfall i:nth-child(3n + 1) { --size: 10px; --fall: 6s; --drift: -6px; opacity: .78; }
+.winter-snowfall i:nth-child(3n) { --size: 18px; --fall: 4s; --drift: 11px; }
+.winter-snowfall i:nth-child(1)  { --x: 2%;  --delay: -3.8s; }
+.winter-snowfall i:nth-child(2)  { --x: 12%; --delay: -1.4s; }
+.winter-snowfall i:nth-child(3)  { --x: 19%; --delay: -3.1s; }
+.winter-snowfall i:nth-child(4)  { --x: 28%; --delay: -.5s; }
+.winter-snowfall i:nth-child(5)  { --x: 38%; --delay: -4.6s; }
+.winter-snowfall i:nth-child(6)  { --x: 46%; --delay: -2s; }
+.winter-snowfall i:nth-child(7)  { --x: 54%; --delay: -2.6s; }
+.winter-snowfall i:nth-child(8)  { --x: 63%; --delay: -3.3s; }
+.winter-snowfall i:nth-child(9)  { --x: 70%; --delay: -.8s; }
+.winter-snowfall i:nth-child(10) { --x: 78%; --delay: -5.2s; }
+.winter-snowfall i:nth-child(11) { --x: 86%; --delay: -2.1s; }
+.winter-snowfall i:nth-child(12) { --x: 93%; --delay: -.1s; }
+@keyframes newyear-flake-fall {
+  from { transform: translate3d(0, calc(0px - var(--size)), 0); }
+  to   { transform: translate3d(var(--drift), 100%, 0); }
+}
+body:is(.newyear, [data-winter-intro]) #splash {
+  isolation: isolate;
+  overflow: hidden;
+  background-image:
+    url("newyear-ornaments.svg"), url("newyear-crystal.svg"),
+    url("newyear-frost.svg");
+  background-repeat: no-repeat;
+  background-position: right 8% top, left -28px bottom 8%, right bottom;
+  background-size: clamp(78px, 20vw, 148px) auto, clamp(124px, 32vw, 240px) auto, min(37vw, 260px) auto;
+}
+body:is(.newyear, [data-winter-intro]) #splash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("newyear-crystal.svg") 12% 0 / 16px 16px no-repeat,
+              url("newyear-crystal.svg") 83% 0 / 11px 11px no-repeat;
+}
+@keyframes newyear-intro-snow {
+  from { background-position: 12% -5%, 83% 16%; }
+  to { background-position: 16% 50%, 78% 75%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .winter-snowfall i { animation-play-state: paused; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-fx="off"]) body:is(.newyear, [data-winter-intro]) #splash::after {
+    animation: newyear-intro-snow 5s linear infinite both;
+  }
+}
+body.newyear #schedule #date-label,
+body.newyear #schedule #date-label :is(.date-old, .date-new) {
+  color: #fff9e9;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: 0 1px 5px #0e343da6;
+}
+body.newyear #schedule .bar-top .group-name { color: #f1f9f8; }
+body.newyear #schedule .bar-top .week,
+body.newyear #schedule .ribbon--chips .chip,
+body.newyear #schedule .sem-ring {
+  background: #1c4850 !important;
+  color: #e1f4ee !important;
+  box-shadow: inset 0 0 0 1px #c9e5dd3b;
+}
+body.newyear #schedule .bar-actions .icon {
+  color: #edf9f5;
+  background-color: #1c4850;
+}
+body.newyear #lessons > .card:not(.card--cancelled) {
+  border: 1px solid color-mix(in srgb, var(--winter-rim) 74%, transparent);
+}
+body.newyear #lessons .card .room-badge {
+  color: var(--winter-ink);
+  background-color: var(--winter-glass);
+}
+body.newyear .sheet--exams .session-date-tile {
+  background: var(--winter-glass);
+  color: var(--winter-ink);
+  box-shadow: inset 0 0 0 1px var(--winter-rim);
+}
+
+@media (max-width: 899px) {
+  body.newyear:not(.onboarding):has(#schedule:not([hidden])) {
+    --crystal-veil: color-mix(in srgb, var(--page) 78%, transparent);
+    background-image: url("newyear-ornaments.svg"), linear-gradient(var(--crystal-veil), var(--crystal-veil)),
+                      url("newyear-crystal.svg"), url("newyear-crystal.svg");
+    background-size: 72px auto, 100% 100%, 154px auto, 128px auto;
+    background-position: right -6px top 20%, center, left -54px top 25%, right -36px bottom 13%;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+  body.newyear #schedule > .bar--schedule {
+    margin-inline: calc(50% - 50vw);
+    margin-top: -16px;
+    padding: 26px max(16px, env(safe-area-inset-right)) 33px max(16px, env(safe-area-inset-left));
+  }
+  body.newyear #schedule > .bar--schedule::before,
+  body.newyear #schedule .winter-snowfall {
+    border-radius: 0 0 28px 28px;
+  }
+  body.newyear #schedule > .bar--schedule::before {
+    background-size: 94px auto, min(76%, 330px) auto, auto, auto;
+    box-shadow: none;
+  }
+  /* --bg — тот же цвет, который приложение передаёт шапке Telegram. */
+  body.newyear #schedule > .bar--schedule::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 36px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--bg) 3px, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(#000 4px, transparent);
+    mask-image: linear-gradient(#000 4px, transparent);
+  }
+  body.newyear #schedule #menu {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    color: #113b40 !important;
+    background: #e3f8f0 !important;
+    border: 1px solid #fff;
+    box-shadow: 0 2px 6px #10343c55;
+  }
+  body.newyear #schedule #menu svg { width: 24px; height: 24px; }
+  body.newyear #schedule #menu .icon-fill { fill: currentColor; }
+  body.newyear #schedule #menu:focus-visible {
+    outline: 3px solid var(--winter-gold);
+    outline-offset: 2px;
+  }
+  body.newyear #schedule .ribbon--chips .chip {
+    color: #153e51 !important;
+    background: #d5eaf4 !important;
+    font-weight: 700;
+    box-shadow: none;
+  }
+  body.newyear #schedule .ribbon--chips :is(.chip--on, .chip--calm) {
+    color: #103e34 !important;
+    background: #bdeed9 !important;
+  }
+  body.newyear #schedule .ribbon--chips .chip--warn {
+    color: #503815 !important;
+    background: #ffde99 !important;
+  }
+  body.newyear #schedule .ribbon--chips .chip-dot {
+    background: currentColor;
+  }
+}

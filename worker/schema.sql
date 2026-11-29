@@ -579,6 +579,9 @@ CREATE TABLE IF NOT EXISTS forum_settings (
   value TEXT NOT NULL
 );
 
+-- Первый запуск зимней темы. Выключение владельцем сохраняется при повторном запуске схемы.
+INSERT INTO forum_settings (key, value) VALUES ('winter:2026', '1') ON CONFLICT(key) DO NOTHING;
+
 -- Кому уже одобрили хотя бы один пост: их следующие посты проверки не ждут.
 CREATE TABLE IF NOT EXISTS forum_trusted (
   tg_id   INTEGER PRIMARY KEY,
