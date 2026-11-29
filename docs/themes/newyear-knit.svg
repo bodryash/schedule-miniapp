@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 96" fill="none" stroke="#59958e" stroke-opacity=".38" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
-  <defs>
-    <path id="twig" d="M0 0V-10m0 4-3-3m3 3 3-3"/>
-    <g id="star"><use href="#twig"/><use href="#twig" transform="rotate(60)"/><use href="#twig" transform="rotate(120)"/><use href="#twig" transform="rotate(180)"/><use href="#twig" transform="rotate(240)"/><use href="#twig" transform="rotate(300)"/></g>
-  </defs>
-  <use href="#star" transform="translate(22 18) rotate(12)"/>
-  <use href="#star" transform="translate(82 66) rotate(-9) scale(.8)"/>
-  <path d="m80 14 2 3-2 3-2-3zm-58 50 2 3-2 3-2-3z" opacity=".7"/>
-</svg>

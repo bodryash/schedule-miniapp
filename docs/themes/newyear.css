@@ -61,16 +61,45 @@ body.newyear #schedule > .bar--schedule::after {
   inset: 0;
   z-index: -1;
   border-radius: 22px;
-  background: url("newyear-snow.svg") center top / 192px 184px repeat;
-  opacity: .65;
+  background-image: url("newyear-snow.svg"), url("newyear-snow.svg");
+  background-size: 238px 228px, 142px 136px;
+  background-position: 0 0, 37px -50px;
+  opacity: .88;
 }
 @keyframes newyear-flurry {
-  from { background-position: center 0; }
-  to { background-position: calc(50% + 32px) 184px; }
+  0%   { background-position: 0 0, 37px -50px; }
+  50%  { background-position: 16px 114px, 30px 18px; }
+  100% { background-position: 0 228px, 37px 86px; }
+}
+body:is(.newyear, [data-winter-intro]) #splash {
+  isolation: isolate;
+  overflow: hidden;
+  background-image:
+    url("newyear-ornaments.svg"), url("newyear-crystal.svg"),
+    url("newyear-frost.svg");
+  background-repeat: no-repeat;
+  background-position: right 8% top, left -28px bottom 8%, right bottom;
+  background-size: clamp(78px, 20vw, 148px) auto, clamp(124px, 32vw, 240px) auto, min(37vw, 260px) auto;
+}
+body:is(.newyear, [data-winter-intro]) #splash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("newyear-crystal.svg") 12% 0 / 16px 16px no-repeat,
+              url("newyear-crystal.svg") 83% 0 / 11px 11px no-repeat;
+}
+@keyframes newyear-intro-snow {
+  from { background-position: 12% -5%, 83% 16%; }
+  to { background-position: 16% 50%, 78% 75%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-fx="off"]) body.newyear #schedule > .bar--schedule::after {
-    animation: newyear-flurry 24s ease-in-out infinite alternate;
+    animation: newyear-flurry 6s linear infinite;
+  }
+  html:not([data-fx="off"]) body:is(.newyear, [data-winter-intro]) #splash::after {
+    animation: newyear-intro-snow 5s linear infinite both;
   }
 }
 body.newyear #schedule #date-label,
@@ -106,8 +135,11 @@ body.newyear .sheet--exams .session-date-tile {
 
 @media (max-width: 899px) {
   body.newyear:not(.onboarding):has(#schedule:not([hidden])) {
-    background-image: url("newyear-knit.svg");
-    background-size: 120px 96px;
+    background-image: url("newyear-crystal.svg"), url("newyear-crystal.svg"), url("newyear-ornaments.svg");
+    background-size: 154px auto, 128px auto, 72px auto;
+    background-position: left -54px top 25%, right -36px bottom 13%, right -6px top 20%;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
   }
   body.newyear #schedule > .bar--schedule { padding: 10px 13px 33px; }
   body.newyear #schedule > .bar--schedule::before {

@@ -358,6 +358,8 @@
     try {
       document.body.dataset.digits = localStorage.getItem("schedule.digits") || "tall";
       document.body.dataset.head = localStorage.getItem("schedule.head") || "tall";
+      const introTheme = localStorage.getItem("schedule.ownerTheme") ?? localStorage.getItem("schedule.colorTheme");
+      if (introTheme === "newyear") document.body.dataset.winterIntro = "true";
     } catch (e) {
       document.body.dataset.digits = document.body.dataset.head = "tall";
     }
