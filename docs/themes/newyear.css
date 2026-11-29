@@ -54,22 +54,44 @@ body.newyear #schedule > .bar--schedule::before {
     linear-gradient(112deg, #11333d, #184a52 62%, #316368);
   box-shadow: inset 0 0 0 1px #b0d3ce40;
 }
-body.newyear #schedule > .bar--schedule::after {
-  content: "";
+.winter-snowfall { display: none; }
+body.newyear #schedule .winter-snowfall {
   pointer-events: none;
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: 22px;
-  background-image: url("newyear-snow.svg"), url("newyear-snow.svg");
-  background-size: 238px 228px, 142px 136px;
-  background-position: 0 0, 37px -50px;
-  opacity: .88;
+  overflow: hidden;
 }
-@keyframes newyear-flurry {
-  0%   { background-position: 0 0, 37px -50px; }
-  50%  { background-position: 16px 114px, 30px 18px; }
-  100% { background-position: 0 228px, 37px 86px; }
+.winter-snowfall i {
+  --size: 11px;
+  --fall: 5s;
+  --drift: 7px;
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--size);
+  height: 100%;
+  background: url("newyear-snow.svg?v=2") center top / contain no-repeat;
+  animation: newyear-flake-fall var(--fall) linear var(--delay) infinite;
+}
+.winter-snowfall i:nth-child(3n + 1) { --size: 8px; --fall: 6s; --drift: -6px; opacity: .65; }
+.winter-snowfall i:nth-child(3n) { --size: 15px; --fall: 4s; --drift: 11px; opacity: .9; }
+.winter-snowfall i:nth-child(1)  { --x: 2%;  --delay: -3.8s; }
+.winter-snowfall i:nth-child(2)  { --x: 12%; --delay: -1.4s; }
+.winter-snowfall i:nth-child(3)  { --x: 19%; --delay: -3.1s; }
+.winter-snowfall i:nth-child(4)  { --x: 28%; --delay: -.5s; }
+.winter-snowfall i:nth-child(5)  { --x: 38%; --delay: -4.6s; }
+.winter-snowfall i:nth-child(6)  { --x: 46%; --delay: -2s; }
+.winter-snowfall i:nth-child(7)  { --x: 54%; --delay: -2.6s; }
+.winter-snowfall i:nth-child(8)  { --x: 63%; --delay: -3.3s; }
+.winter-snowfall i:nth-child(9)  { --x: 70%; --delay: -.8s; }
+.winter-snowfall i:nth-child(10) { --x: 78%; --delay: -5.2s; }
+.winter-snowfall i:nth-child(11) { --x: 86%; --delay: -2.1s; }
+.winter-snowfall i:nth-child(12) { --x: 93%; --delay: -.1s; }
+@keyframes newyear-flake-fall {
+  from { transform: translate(0, calc(-1 * var(--size))); }
+  to   { transform: translate(var(--drift), 100%); }
 }
 body:is(.newyear, [data-winter-intro]) #splash {
   isolation: isolate;
@@ -95,8 +117,8 @@ body:is(.newyear, [data-winter-intro]) #splash::after {
   to { background-position: 16% 50%, 78% 75%; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-fx="off"]) body.newyear #schedule > .bar--schedule::after {
-    animation: newyear-flurry 6s linear infinite;
+  html:not([data-fx="off"]) body.newyear #schedule .winter-snowfall {
+    display: block;
   }
   html:not([data-fx="off"]) body:is(.newyear, [data-winter-intro]) #splash::after {
     animation: newyear-intro-snow 5s linear infinite both;
