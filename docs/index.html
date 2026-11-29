@@ -349,11 +349,13 @@
   </script>
   <noscript><link rel="stylesheet" href="style.css"></noscript>
   <link rel="preload" href="palm.svg" as="image" type="image/svg+xml">
+  <link rel="stylesheet" href="themes/newyear.css?v=4">
 </head>
 <body data-shell="2">
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
   <script>
     try {
+      document.body.toggleAttribute("data-winter-intro", localStorage.getItem("schedule.winter2026") === "1");
       document.body.dataset.digits = localStorage.getItem("schedule.digits") || "tall";
       document.body.dataset.head = localStorage.getItem("schedule.head") || "tall";
     } catch (e) {

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180" fill="none">
+  <!-- Transparent sky lets the same print blend into every header width. -->
+  <defs>
+    <linearGradient id="ice" x1="0" x2="1" y1="0" y2=".4">
+      <stop stop-color="#42939a"/><stop offset="1" stop-color="#e1f1ed"/>
+    </linearGradient>
+    <linearGradient id="forest" x2="0" y2="1">
+      <stop stop-color="#073e48"/><stop offset="1" stop-color="#126269"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop stop-color="#ffe5aa" stop-opacity=".35"/><stop offset="1" stop-color="#ffe5aa" stop-opacity="0"/></radialGradient>
+    <g id="fir">
+      <path d="M-1 0v-33" stroke="#194e57" stroke-width="2"/>
+      <path d="M0-47l-5 12 3-1-6 12 4-1-8 13 5-2-9 12 16-4 15 4-8-12 4 2-7-13 3 1-6-12 3 1z" fill="url(#forest)"/>
+      <path d="m0-47-4 11 4-3-5 12 5-3-7 13 6-3-10 14 9-6" fill="#99d8d4"/>
+    </g>
+    <g id="star" fill="#ffeabc"><path d="m0-4 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>
+  </defs>
+  <circle cx="374" cy="41" r="35" fill="url(#halo)"/>
+  <circle cx="374" cy="41" r="12" fill="#ffe8ab"/>
+  <g opacity=".93"><use href="#star" transform="translate(287 25)"/><use href="#star" transform="translate(435 33) scale(.75)"/><use href="#star" transform="translate(317 64) scale(.6)"/><use href="#star" transform="translate(214 62) scale(.5)"/></g>
+  <path d="M50 159c63-10 89-42 131-35l34-6 41-21 30 2 41-26 32 10 41-34 36 11 44-16v136H50z" fill="#428286" opacity=".55"/>
+  <path d="m123 157 75-21 36-15 17 2 39-18 17 3 24-17 14 4 20-9 14 2 24-14 34 3 43-16v119H123z" fill="#65a6a8" opacity=".72"/>
+  <path d="M0 175c72-9 97-1 157-21s85-25 130-20 96-26 134-30l59-15v91H0z" fill="url(#ice)"/>
+  <g opacity=".82"><use href="#fir" transform="translate(286 132) scale(.48)"/><use href="#fir" transform="translate(294 133) scale(.39)"/><use href="#fir" transform="translate(423 111) scale(.7)"/><use href="#fir" transform="translate(435 106) scale(.48)"/><use href="#fir" transform="translate(451 102) scale(.65)"/></g>
+  <!-- The amber windows and roofline are the warm focal point of the scene. -->
+  <g stroke-linejoin="round">
+    <path d="m309 131 24-2 1.2 20-26 2z" fill="#874e49"/>
+    <path d="m333 129 14-14 13 14v17l-26 3z" fill="#ae5b4c"/>
+    <path d="m306 132 14-19 28-2-15 20z" fill="#b7d9d8"/>
+    <path d="m304 132 15-21 29-2 15 19-4 2-12-15-13 17z" fill="#f7f0dc"/>
+    <path d="m323 114 1-12 5-1-.5 12" fill="#a76852"/><path d="m323 102 7-.5" stroke="#f7f0dc" stroke-width="2"/>
+    <path d="m313 136 6-.6v7l-6 .7zm11-.8 5-.5v6.8l-5 .7zm16-4 9-.8v9l-9 .9z" fill="#ffdb85"/>
+    <path d="m344 131 .4 8m-4-4 8-.7" stroke="#80584d" stroke-width=".9"/>
+    <path d="m352 146 0-10 4-.5v10" fill="#713f40"/>
+  </g>
+  <path d="M0 179c80-2 142-9 196-20s99-6 130-8 60-12 98-14 40-1 56-5v48H0z" fill="#a7d6d5"/>
+  <path d="M90 180c65-7 111-6 154-16 56-13 79-3 119-13s69-10 117-13v42z" fill="#d8ede7"/>
+  <path d="M252 180c47-6 59-14 74-17s36-4 18-7-10-5 5-8c-10 4-15 4 0 6s25 5 2 9-32 12-49 17" fill="#75acaf"/>
+  <use href="#fir" transform="translate(393 142) scale(.9)"/><use href="#fir" transform="translate(412 140) scale(.63)"/>
+  <use href="#fir" transform="translate(453 151) scale(1.43)"/><use href="#fir" transform="translate(475 148) scale(.98)"/>
+  <path d="M353 180c35-8 84-14 127-14v14z" fill="#f2f3e9"/>
+</svg>

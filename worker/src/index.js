@@ -1307,6 +1307,11 @@ async function votePoll(env, body) {
   return { ok: true, polls: await groupPolls(env, groupId, user.id) };
 }
 
+async function winterEnabled(env) {
+  const row = await env.STATS.prepare("SELECT value FROM forum_settings WHERE key = 'winter:2026'").first();
+  return row?.value === "1";
+}
+
 function jsonReply(result) {
   return new Response(JSON.stringify(result), {
     status: result.ok ? 200 : 400,
@@ -2729,6 +2734,7 @@ const THEME_HELP = [
   "/theme @ivanov снять — вернуть обычный вид",
   "/theme 311гэу гламур — всей группе, можно и курс («3курс», «все»)",
   "/themes — кому что выдано",
+  "/winter off — вернуть всем личные темы; /winter on — включить новогоднюю",
 ].join("\n");
 
 /* ---------- Поделиться расписанием ---------- */
@@ -4379,6 +4385,10 @@ export default {
       return fetch(`${MOVED_TO}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body });
     }
 
+    if (url.pathname === "/winter-theme" && request.method === "GET") {
+      return jsonReply({ ok: true, enabled: await winterEnabled(env) });
+    }
+
     // Подписка на расписание в календаре телефона — см. ics.js.
     if (url.pathname.startsWith("/ics/")) {
       if (request.method === "GET" || request.method === "HEAD") {
@@ -5906,6 +5916,21 @@ ${invite}`,
     if (message && /^\/karma(?:@\w+)?(?:\s|$)/.test(text)) {
       const reply = isOwner(env, message.chat.id) ? await karmaCommand(env, text, findPerson) : "Команда недоступна.";
       await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply, parse_mode: "HTML" });
+    }
+
+    if (message && /^\/winter(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const mode = text.trim().toLowerCase().split(/\s+/).slice(1).join(" ");
+      let reply = "Команда недоступна.";
+      if (message.chat.type === "private" && isOwner(env, message.from?.id) && isOwner(env, message.chat.id)) {
+        if (mode === "on" || mode === "off") {
+          await env.STATS.prepare("INSERT INTO forum_settings (key, value) VALUES ('winter:2026', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .bind(mode === "on" ? "1" : "0").run();
+          reply = mode === "on" ? "Новогодняя тема включена для всех. Вернуть прежние темы — /winter off." : "Новогодняя тема выключена. Приложение снова показывает каждому его личное оформление.";
+        } else {
+          reply = (await winterEnabled(env) ? "Новогодняя тема включена." : "У пользователей личные темы.") + " Включить — /winter on. Вернуть личные темы — /winter off.";
+        }
+      }
+      await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply });
     }
 
     if (message && /^\/themes?(?:@\w+)?(?:\s|$)/.test(text)) {
