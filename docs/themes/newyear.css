@@ -104,9 +104,45 @@ body.newyear .sheet--exams .session-date-tile {
   box-shadow: inset 0 0 0 1px var(--winter-rim);
 }
 
-@media (max-width: 600px) {
-  body.newyear #schedule > .bar--schedule { padding: 14px 13px 65px; }
+@media (max-width: 899px) {
+  body.newyear:not(.onboarding):has(#schedule:not([hidden])) {
+    background-image: url("newyear-knit.svg");
+    background-size: 120px 96px;
+  }
+  body.newyear #schedule > .bar--schedule { padding: 10px 13px 33px; }
   body.newyear #schedule > .bar--schedule::before {
-    background-size: 108px auto, min(94%, 390px) auto, auto, auto;
+    background-size: 94px auto, min(76%, 330px) auto, auto, auto;
+  }
+  body.newyear #schedule #menu {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    color: #113b40 !important;
+    background: #e3f8f0 !important;
+    border: 1px solid #fff;
+    box-shadow: 0 2px 6px #10343c55;
+  }
+  body.newyear #schedule #menu svg { width: 24px; height: 24px; }
+  body.newyear #schedule #menu .icon-fill { fill: currentColor; }
+  body.newyear #schedule #menu:focus-visible {
+    outline: 3px solid var(--winter-gold);
+    outline-offset: 2px;
+  }
+  body.newyear #schedule .ribbon--chips .chip {
+    color: #153e51 !important;
+    background: #d5eaf4 !important;
+    font-weight: 700;
+    box-shadow: none;
+  }
+  body.newyear #schedule .ribbon--chips :is(.chip--on, .chip--calm) {
+    color: #103e34 !important;
+    background: #bdeed9 !important;
+  }
+  body.newyear #schedule .ribbon--chips .chip--warn {
+    color: #503815 !important;
+    background: #ffde99 !important;
+  }
+  body.newyear #schedule .ribbon--chips .chip-dot {
+    background: currentColor;
   }
 }
