@@ -2096,6 +2096,7 @@ function applyTheme(granted = grantedTheme) {
     renderFlagTheme("putin", tried === "putin");
     renderFlagTheme("magnate", tried === "magnate");
     renderNokia(tried === "nokia");
+    renderViceSky(tried === "vice");
     return;
   }
   const volunteer = grantedTheme === "volunteer";
@@ -2103,9 +2104,9 @@ function applyTheme(granted = grantedTheme) {
   const box = document.getElementById("volunteer-theme");
   if (row) row.hidden = !volunteer;
   if (box) box.checked = volunteer && !volunteerOff();
-  // Выданная тема сильнее; выключенный волонтёр уступает своей теме.
-  const worn = volunteer && volunteerOff() ? "" : grantedTheme;
   const own = colorTheme();
+  // Новогоднюю тему можно примерить поверх выданной и вернуть прежнее оформление.
+  const worn = own === "newyear" || (volunteer && volunteerOff()) ? "" : grantedTheme;
   const ownName = own === "msu" ? (inMsu() ? "msu" : "") : THEMES[own] ? own : "";
   // 31 октября у всех Хеллоуин, выданная тема всё равно сильнее.
   // Красное оформление Дня донора выключено для всех: дни донора и плашка остаются.
@@ -6368,6 +6369,7 @@ function fillDigits() {
     if (id === "msu" && !inMsu()) continue;
     const chip = el("button", id === current ? "look-theme look-theme--on" : "look-theme");
     chip.type = "button";
+    chip.setAttribute("aria-pressed", String(id === current));
     const swatch = el("span", "look-swatch");
     swatch.style.background = `linear-gradient(135deg, ${a} 0 50%, ${b} 50% 100%)`;
     chip.append(swatch, el("span", "look-name", t(name)));
@@ -6696,25 +6698,45 @@ function weekDates(weeks, day, parity) {
  * экзаменом»). Собираем ближайшие и показываем отдельным окном, а за две
  * недели до первого экзамена — плашкой над расписанием.
  */
-const EXAM_KIND = /экзам|зач[её]т|консультац|аттестац|защит/i;
 const EXAM_BANNER_DAYS = 14;
 let examSheet = null;
 let examBox = null;
 
-function examKind(lesson) {
-  const text = `${lesson.type || ""} ${lesson.subject}`.toLowerCase();
-  if (/консультац/.test(text)) return t("Консультация");
+// Печатные формы вузов используют и полные виды, и «консэкз», «зач.» и «экз».
+function assessmentKind(text) {
+  if (/консультац|^конс(?:экз)?[.]?$/.test(text)) return t("Консультация");
   if (/защит/.test(text)) return t("Защита");
-  if (/экзам/.test(text)) return t("Экзамен");
-  if (/зач[её]т/.test(text)) return t("Зачёт");
-  return t("Аттестация");
+  if (/экзам|^экз[.]?$/.test(text)) return t("Экзамен");
+  if (/зач[её]т|^зач[.]?$/.test(text)) return t("Зачёт");
+  if (/аттестац/.test(text)) return t("Аттестация");
+  return "";
 }
 
-/** Ближайшие экзамены группы или преподавателя: по датам, от сегодня. */
-function upcomingExams() {
+function examKind(lesson) {
+  const type = (lesson.type || "").trim().toLowerCase();
+  if (/консультаци[ия] (?:текущ|по кр)/.test(type)) return "";
+  const kind = assessmentKind(type);
+  if (kind) return kind;
+  // В обычных парах «Защита информации» и «Аттестация объектов» — названия дисциплин.
+  // Признаём только самостоятельную пометку или явно названную защиту работы.
+  const tags = (lesson.subject || "").toLowerCase().split(/[,(;:—–]/);
+  for (const piece of tags) {
+    const tag = piece.trim().replace(/[).]+$/, "");
+    if (/^(?:экзамен|зач[её]т(?: с оценкой)?|консультация(?: перед экзаменом)?|(?:(?:итоговая |государственная |промежуточная )+)?аттестация)$/.test(tag)
+        || /^защита (?:вкр|практики|(?:производственной|учебной) практики|курсовой|диплома)(?: |$)/.test(tag)) {
+      return assessmentKind(tag);
+    }
+  }
+  return "";
+}
+
+/** События сессии из расписания выбранной группы или преподавателя. */
+function sessionExams(includePast = false) {
   const group = activeGroup();
   if (!group || !data) return [];
-  const today = isoDate(new Date());
+  const now = new Date();
+  const today = isoDate(now);
+  const clock = now.getHours() * 60 + now.getMinutes();
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const own = group.teacher
     ? data.lessons.filter((l) => teachersOf(l.teacher).some((p) => p.key === group.teacher))
@@ -6722,14 +6744,17 @@ function upcomingExams() {
   const seen = new Set();
   const out = [];
   for (const lesson of own) {
-    if (!lesson.dates || !EXAM_KIND.test(`${lesson.type || ""} ${lesson.subject}`)) continue;
+    if (!lesson.dates?.length) continue;
+    const kind = examKind(lesson);
+    if (!kind) continue;
     const time = timesOf(lesson, bells);
     for (const day of lesson.dates) {
-      if (day < today) continue;
-      const key = [day, time?.start, lesson.subject, examKind(lesson)].join("|");
+      const past = day < today || (day === today && Boolean(time?.end) && minutes(time.end) <= clock);
+      if ((!includePast && past) || lessonCancelOn(lesson, day)) continue;
+      const key = [day, time?.start, time?.end, lesson.subject, kind, lesson.room, lesson.teacher].join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ day, start: time?.start || "", end: time?.end || "", subject: lesson.subject, kind: examKind(lesson), room: lesson.room || "", teacher: lesson.teacher || "", lesson });
+      out.push({ day, past, start: time?.start || "", end: time?.end || "", subject: lesson.subject, kind, room: lesson.room || "", teacher: lesson.teacher || "" });
     }
   }
   return out.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
@@ -6759,7 +6784,7 @@ function renderExamBanner() {
     examBox.replaceChildren();
     return;
   }
-  const next = upcomingExams().find((e) => e.kind !== t("Консультация"));
+  const next = sessionExams().find((e) => e.kind !== t("Консультация"));
   const days = next ? daysTill(next.day) : null;
   if (!next || days > EXAM_BANNER_DAYS) {
     examBox.replaceChildren();
@@ -6792,17 +6817,25 @@ function openExams() {
     close.type = "button";
     close.setAttribute("aria-label", t("Закрыть"));
     close.addEventListener("click", closeExams);
-    top.append(el("h2", "", t("Сессия")), close);
+    const title = el("h2", "", t("Сессия"));
+    title.id = "session-title";
+    sheet.setAttribute("aria-labelledby", title.id);
+    top.append(title, close);
     sheet.append(top, el("div", "exam-body"));
     examSheet.append(sheet);
     examSheet.addEventListener("click", (event) => {
       if (event.target === examSheet) closeExams();
+    });
+    examSheet.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeExams();
     });
     document.body.append(examSheet);
   }
   renderExams();
   examSheet.classList.remove("sheet-backdrop--out");
   examSheet.hidden = false;
+  examSheet.querySelector(".sheet-top button").focus({ preventScroll: true });
+  examSheet.querySelector(".sheet").scrollTop = 0;
 }
 
 function closeExams() {
@@ -6811,41 +6844,96 @@ function closeExams() {
   haptic("light");
   sheet.classList.add("sheet-backdrop--out");
   setTimeout(() => {
+    if (!sheet.classList.contains("sheet-backdrop--out")) return;
     sheet.hidden = true;
     sheet.classList.remove("sheet-backdrop--out");
   }, 260);
 }
 
+function sessionCard(exam, featured) {
+  const date = new Date(`${exam.day}T12:00:00`);
+  const card = el("button", featured ? "session-feature" : "session-event");
+  card.type = "button";
+  if (featured) {
+    const tile = el("span", "session-date-tile");
+    tile.append(el("span", "", date.toLocaleDateString(LOCALE, { month: "short" })), el("b", "", String(date.getDate())));
+    card.append(tile);
+  }
+  const detail = el("span", "session-detail");
+  detail.append(el("span", "session-kind", featured ? `${exam.kind} · ${tillLabel(daysTill(exam.day))}` : exam.kind), el("strong", "session-subject", tr(exam.subject)));
+  const timing = [featured && FULL_DAY.format(date), exam.start && [exam.start, exam.end].filter(Boolean).join("–")].filter(Boolean).join(" · ");
+  if (timing) detail.append(el("span", "session-time", timing));
+  const location = [exam.room, exam.teacher].filter(Boolean).join(" · ");
+  if (location) detail.append(el("span", "session-location", location));
+  card.append(detail);
+  const arrow = el("span", "session-arrow", "›");
+  arrow.setAttribute("aria-hidden", "true");
+  card.append(arrow);
+  card.title = t("Открыть день");
+  card.addEventListener("click", () => {
+    examSheet.hidden = true;
+    openMonthDay(activeGroup(), ((date.getDay() + 6) % 7) + 1, weekOfDate(date));
+  });
+  return card;
+}
+
 function renderExams() {
   const body = examSheet.querySelector(".exam-body");
-  const list = upcomingExams();
-  if (!list.length) {
-    body.replaceChildren(
-      el("p", "empty", t("Экзаменов в расписании пока нет")),
-      el("p", "hint", t("Когда вуз выложит расписание сессии, экзамены и зачёты появятся здесь сами. Если ваш факультет присылает сессию файлом — пришлите его боту."))
-    );
+  body.replaceChildren();
+  const exams = sessionExams(true);
+  const group = activeGroup();
+  if (group) body.append(el("div", "session-group", group.title || group.id));
+  if (!exams.length) {
+    body.append(el("h3", "session-empty-title", t("Экзаменов в расписании пока нет")),
+      el("p", "session-empty-copy", t("Когда вуз выложит расписание сессии, экзамены и зачёты появятся здесь сами. Если ваш факультет присылает сессию файлом — пришлите его боту.")));
+    const send = el("a", "session-send", t("Прислать расписание боту"));
+    send.href = "https://t.me/FGPshedulebot?start=faculty";
+    send.addEventListener("click", (event) => {
+      if (!tg?.openTelegramLink) return;
+      event.preventDefault();
+      tg.openTelegramLink(send.href);
+    });
+    body.append(send);
     return;
   }
-  const nodes = [];
-  let lastDay = "";
-  for (const exam of list) {
-    if (exam.day !== lastDay) {
-      lastDay = exam.day;
-      const label = FULL_DATE.format(new Date(`${exam.day}T12:00:00`));
-      const head = el("div", "exam-day");
-      head.append(el("span", "", label[0].toUpperCase() + label.slice(1)), el("span", "exam-day-till", tillLabel(daysTill(exam.day))));
-      nodes.push(head);
+  const upcoming = exams.filter((e) => !e.past);
+  const past = exams.filter((e) => e.past).sort((a, b) => b.day.localeCompare(a.day) || a.start.localeCompare(b.start));
+  const tabs = el("div", "session-switch");
+  const agenda = el("div", "session-agenda");
+  body.append(tabs, agenda);
+  function show(history) {
+    for (const [index, button] of Array.from(tabs.children).entries()) {
+      button.setAttribute("aria-pressed", String(index === Number(history)));
     }
-    const row = el("div", `exam-row${exam.kind === t("Консультация") ? " exam-row--soft" : ""}`);
-    const when = el("div", "exam-when", exam.start ? `${exam.start}${exam.end ? `–${exam.end}` : ""}` : "");
-    const what = el("div", "exam-what");
-    what.append(el("span", "exam-kind", exam.kind), el("b", "", tr(exam.subject)));
-    const meta = [exam.room && t("ауд. {room}", { room: exam.room }), exam.teacher].filter(Boolean).join(" · ");
-    if (meta) what.append(el("span", "exam-meta", meta));
-    row.append(when, what);
-    nodes.push(row);
+    agenda.replaceChildren();
+    const list = history ? past : upcoming;
+    if (!list.length) {
+      agenda.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
+      return;
+    }
+    if (!history) {
+      agenda.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
+      if (list.length > 1) agenda.append(el("h3", "session-label", t("Далее по расписанию")));
+    }
+    let section, lastDay;
+    for (const exam of history ? list : list.slice(1)) {
+      if (lastDay !== exam.day) {
+        lastDay = exam.day;
+        section = el("section", "session-day");
+        section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${exam.day}T12:00:00`))));
+        agenda.append(section);
+      }
+      section.append(sessionCard(exam, false));
+    }
   }
-  body.replaceChildren(...nodes);
+  for (const [label, list] of [[t("Предстоящие"), upcoming], [t("Прошедшие"), past]]) {
+    const button = el("button", "", label);
+    button.type = "button";
+    button.append(el("span", "", String(list.length)));
+    button.addEventListener("click", () => show(list === past));
+    tabs.append(button);
+  }
+  show(false);
 }
 
 /* ---------- Где аудитория ----------

@@ -1,31 +1,112 @@
+/* A winter evening above the schedule. Keep the landscape inside the header,
+   so controls and lesson cards stay still and the text remains selectable. */
 body.newyear {
-  --accent: #17745c;
-  --accent-soft: color-mix(in srgb, #238967 15%, var(--card));
-  --holiday-gold: #dfaa4e;
+  --winter-accent: #086860;
+  --winter-ink: #123e46;
+  --winter-rim: #b9d8d7;
+  --winter-paper: #f4f9f8;
+  --winter-glass: #e6f2ef;
+  --winter-gold: #ffdf9b;
+  --accent: var(--winter-accent);
+  --accent-text: #fff;
+  --accent-soft: color-mix(in srgb, var(--winter-accent) 12%, var(--bg));
+}
+
+html[data-scheme="dark"] body.newyear,
+html:not([data-scheme]) body.newyear[data-tone="dark"] {
+  --winter-accent: #84dfd1;
+  --winter-ink: #d9f6f1;
+  --winter-rim: #385a60;
+  --winter-paper: #101e24;
+  --winter-glass: #1b343c;
+  --accent-text: #083337;
 }
 @media (prefers-color-scheme: dark) {
-  body.newyear { --accent: #61cba4; }
+  html:not([data-scheme]) body.newyear:not([data-tone="light"]) {
+    --winter-accent: #84dfd1;
+    --winter-ink: #d9f6f1;
+    --winter-rim: #385a60;
+    --winter-paper: #101e24;
+    --winter-glass: #1b343c;
+    --accent-text: #083337;
+  }
 }
-body.newyear #lessons .card {
-  border-inline-start: 3px solid var(--accent);
+
+body.newyear:not(.onboarding) { --page: var(--winter-paper); }
+body.newyear #schedule > .bar--schedule {
+  --text: #f2faf9;
+  --muted: #d7ebe7;
+  --accent: var(--winter-gold);
+  --accent-text: #163943;
+  --accent-soft: #275963;
+  padding: 15px 15px 48px;
+  isolation: isolate;
 }
-body.newyear #schedule .date {
-  color: var(--accent);
-}
-body.newyear #days {
-  border-block-end: 2px solid transparent;
-  border-image: linear-gradient(90deg, transparent, var(--accent), var(--holiday-gold), transparent) 1;
-}
-body.newyear #schedule::before {
-  content: "";
-  display: block;
-  height: 22px;
-  margin-block-end: 6px;
-  pointer-events: none;
+body.newyear #schedule > .bar--schedule::before {
+  inset: 0 !important;
+  width: auto;
+  transform: none;
+  border-radius: 22px;
   background:
-    radial-gradient(circle at 10px 10px, #dfaa4e 0 3px, transparent 4px),
-    radial-gradient(circle at 34px 13px, #b83b46 0 3px, transparent 4px),
-    radial-gradient(circle at 58px 10px, #238967 0 3px, transparent 4px),
-    radial-gradient(ellipse 36px 10px at 36px 0, transparent 93%, var(--accent) 96% 100%, transparent 104%);
-  background-size: 72px 20px;
+    url("newyear-frost.svg") left bottom / 135px auto no-repeat,
+    url("newyear-village.svg") right bottom / auto min(100%, 165px) no-repeat,
+    radial-gradient(ellipse at 74% 45%, #35777b, transparent 57%),
+    linear-gradient(112deg, #11333d, #184a52 62%, #316368);
+  box-shadow: inset 0 0 0 1px #b0d3ce40;
+}
+body.newyear #schedule > .bar--schedule::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 22px;
+  background: url("newyear-snow.svg") center top / 192px 184px repeat;
+  opacity: .65;
+}
+@keyframes newyear-flurry {
+  from { background-position: center 0; }
+  to { background-position: calc(50% + 32px) 184px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-fx="off"]) body.newyear #schedule > .bar--schedule::after {
+    animation: newyear-flurry 24s ease-in-out infinite alternate;
+  }
+}
+body.newyear #schedule #date-label,
+body.newyear #schedule #date-label :is(.date-old, .date-new) {
+  color: #fff9e9;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: 0 1px 5px #0e343da6;
+}
+body.newyear #schedule .bar-top .group-name { color: #f1f9f8; }
+body.newyear #schedule .bar-top .week,
+body.newyear #schedule .ribbon--chips .chip,
+body.newyear #schedule .sem-ring {
+  background: #1c4850 !important;
+  color: #e1f4ee !important;
+  box-shadow: inset 0 0 0 1px #c9e5dd3b;
+}
+body.newyear #schedule .bar-actions .icon {
+  color: #edf9f5;
+  background-color: #1c4850;
+}
+body.newyear #lessons > .card:not(.card--cancelled) {
+  border: 1px solid color-mix(in srgb, var(--winter-rim) 74%, transparent);
+}
+body.newyear #lessons .card .room-badge {
+  color: var(--winter-ink);
+  background-color: var(--winter-glass);
+}
+body.newyear .sheet--exams .session-date-tile {
+  background: var(--winter-glass);
+  color: var(--winter-ink);
+  box-shadow: inset 0 0 0 1px var(--winter-rim);
+}
+
+@media (max-width: 600px) {
+  body.newyear #schedule > .bar--schedule { padding: 14px 13px 65px; }
+  body.newyear #schedule > .bar--schedule::before {
+    background-size: 108px auto, min(94%, 390px) auto, auto, auto;
+  }
 }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 174 52" fill="none" stroke="#b9eeeb" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="fern">
+      <path d="M0 0 0-39m0 32-12-12m12 6L11-25M0-19l-9-9m9 2 7-7m-7 1-4-4"/>
+      <path d="m-8-15-.5-5m5.5 14 0-5m10-12 5-.5m-18-2v-4m10.5-1.5 3-.5" opacity=".7"/>
+    </g>
+  </defs>
+  <g opacity=".58"><use href="#fern" transform="translate(10 53) rotate(17) scale(1.2)"/><use href="#fern" transform="translate(19 53) rotate(54) scale(1.15)"/><use href="#fern" transform="translate(18 53) rotate(-27) scale(.77)"/><use href="#fern" transform="translate(51 54) rotate(42) scale(.62)"/></g>
+  <g opacity=".43"><use href="#fern" transform="translate(74 54) rotate(70) scale(.64)"/><use href="#fern" transform="translate(103 54) rotate(39) scale(.41)"/><path d="m135 43 0-4m-2 2h4m-10-9v-2m-1 1h2"/></g>
+</svg>
