@@ -79,6 +79,13 @@
     "features": []
   },
   {
+    "id": "vmeda-ld3",
+    "university": "ВМедА им. С.М. Кирова",
+    "faculty": "ЛД, 3 курс",
+    "path": "vmeda-ld3",
+    "features": []
+  },
+  {
     "id": "samgmu-ikm-lech",
     "university": "СамГМУ",
     "faculty": "Институт клинической медицины — Лечебное дело",
