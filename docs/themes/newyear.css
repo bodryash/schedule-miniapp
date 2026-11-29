@@ -56,15 +56,20 @@ body.newyear #schedule > .bar--schedule::before {
 }
 .winter-snowfall { display: none; }
 body.newyear #schedule .winter-snowfall {
+  display: block;
   pointer-events: none;
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   border-radius: 22px;
   overflow: hidden;
 }
+body.newyear #schedule > .bar--schedule > :not(.winter-snowfall) {
+  position: relative;
+  z-index: 1;
+}
 .winter-snowfall i {
-  --size: 11px;
+  --size: 14px;
   --fall: 5s;
   --drift: 7px;
   position: absolute;
@@ -72,11 +77,11 @@ body.newyear #schedule .winter-snowfall {
   left: var(--x);
   width: var(--size);
   height: 100%;
-  background: url("newyear-snow.svg?v=2") center top / contain no-repeat;
+  background: url("newyear-snow.svg?v=2") center top / var(--size) var(--size) no-repeat;
   animation: newyear-flake-fall var(--fall) linear var(--delay) infinite;
 }
-.winter-snowfall i:nth-child(3n + 1) { --size: 8px; --fall: 6s; --drift: -6px; opacity: .65; }
-.winter-snowfall i:nth-child(3n) { --size: 15px; --fall: 4s; --drift: 11px; opacity: .9; }
+.winter-snowfall i:nth-child(3n + 1) { --size: 10px; --fall: 6s; --drift: -6px; opacity: .78; }
+.winter-snowfall i:nth-child(3n) { --size: 18px; --fall: 4s; --drift: 11px; }
 .winter-snowfall i:nth-child(1)  { --x: 2%;  --delay: -3.8s; }
 .winter-snowfall i:nth-child(2)  { --x: 12%; --delay: -1.4s; }
 .winter-snowfall i:nth-child(3)  { --x: 19%; --delay: -3.1s; }
@@ -90,8 +95,8 @@ body.newyear #schedule .winter-snowfall {
 .winter-snowfall i:nth-child(11) { --x: 86%; --delay: -2.1s; }
 .winter-snowfall i:nth-child(12) { --x: 93%; --delay: -.1s; }
 @keyframes newyear-flake-fall {
-  from { transform: translate(0, calc(-1 * var(--size))); }
-  to   { transform: translate(var(--drift), 100%); }
+  from { transform: translate3d(0, calc(0px - var(--size)), 0); }
+  to   { transform: translate3d(var(--drift), 100%, 0); }
 }
 body:is(.newyear, [data-winter-intro]) #splash {
   isolation: isolate;
@@ -116,10 +121,10 @@ body:is(.newyear, [data-winter-intro]) #splash::after {
   from { background-position: 12% -5%, 83% 16%; }
   to { background-position: 16% 50%, 78% 75%; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .winter-snowfall i { animation-play-state: paused; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-fx="off"]) body.newyear #schedule .winter-snowfall {
-    display: block;
-  }
   html:not([data-fx="off"]) body:is(.newyear, [data-winter-intro]) #splash::after {
     animation: newyear-intro-snow 5s linear infinite both;
   }
@@ -163,9 +168,31 @@ body.newyear .sheet--exams .session-date-tile {
     background-repeat: no-repeat;
     background-attachment: fixed;
   }
-  body.newyear #schedule > .bar--schedule { padding: 10px 13px 33px; }
+  body.newyear #schedule > .bar--schedule {
+    margin-inline: calc(50% - 50vw);
+    margin-top: -16px;
+    padding: 26px max(16px, env(safe-area-inset-right)) 33px max(16px, env(safe-area-inset-left));
+  }
+  body.newyear #schedule > .bar--schedule::before,
+  body.newyear #schedule .winter-snowfall {
+    border-radius: 0 0 28px 28px;
+  }
   body.newyear #schedule > .bar--schedule::before {
     background-size: 94px auto, min(76%, 330px) auto, auto, auto;
+    box-shadow: none;
+  }
+  /* --bg — тот же цвет, который приложение передаёт шапке Telegram. */
+  body.newyear #schedule > .bar--schedule::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 36px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--bg) 3px, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(#000 4px, transparent);
+    mask-image: linear-gradient(#000 4px, transparent);
   }
   body.newyear #schedule #menu {
     width: 44px;

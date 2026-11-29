@@ -2083,12 +2083,24 @@ function renderViceSky(on) {
   document.body.append(sky);
 }
 
+// Telegram иногда открывает старую разметку из памяти. Добавляем снег при
+// выборе темы и используем уже существующий слой, если он есть в разметке.
+function ensureWinterSnow() {
+  const header = els.dateLabel?.closest(".bar--schedule");
+  if (!header || header.querySelector(".winter-snowfall")) return;
+  const snow = el("span", "winter-snowfall");
+  snow.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 12; i++) snow.append(el("i"));
+  header.prepend(snow);
+}
+
 function applyTheme(granted = grantedTheme) {
   rememberLook();
   grantedTheme = giftedTheme() || granted || "";
   const tried = notices.owner ? ownerTheme() : null;
   if (tried !== null) {
     for (const cls of Object.values(THEMES)) document.body.classList.toggle(cls, THEMES[tried] === cls);
+    if (tried === "newyear") ensureWinterSnow();
     renderChampion(tried === "champion");
     renderVolunteer(tried === "volunteer");
     renderCska(tried === "cska");
@@ -2113,6 +2125,7 @@ function applyTheme(granted = grantedTheme) {
   const donor = false;
   document.body.classList.toggle("donor-days", donor);
   const name = worn || (isHalloween() ? "halloween" : "") || (donor ? "cherry" : "") || ownName || (ownGlam() ? "glam" : "");
+  if (name === "newyear") ensureWinterSnow();
   // Неон — свои классы, не из THEMES; под выданной темой не включаем.
   document.body.classList.toggle("neon", !worn && own === "neon");
   document.body.classList.toggle("neon-day", !worn && own === "neon-day");
