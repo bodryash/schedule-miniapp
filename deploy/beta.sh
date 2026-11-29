@@ -20,13 +20,17 @@ if ! grep -q "beta.bodryash.ru" /etc/caddy/Caddyfile; then
 
 # Бета: ветка beta, обновляется вместе с основной копией.
 beta.bodryash.ru {
+	route {
+		@betaLogin path /_beta/login
+		reverse_proxy @betaLogin 127.0.0.1:8787
+		forward_auth 127.0.0.1:8787 {
+			uri /_beta/check
+		}
+		file_server
+	}
+	header Cache-Control "private, no-store"
 	root * /opt/schedule-beta/docs
 	encode zstd gzip
-	file_server
-	@betapage path / /index.html
-	header @betapage Cache-Control "no-cache"
-	@betaassets path *.js *.css *.json *.woff2 *.png *.svg *.jpg
-	header @betaassets Cache-Control "public, max-age=60"
 	header X-Robots-Tag "noindex, nofollow"
 }
 CADDY

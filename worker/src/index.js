@@ -178,7 +178,7 @@ function toHex(bytes) {
  * Проверяет подпись initData мини-приложения. Без неё эндпоинт открыт
  * всему интернету и счётчики можно накрутить одной командой.
  */
-async function verifyInitData(initData, token) {
+export async function verifyInitData(initData, token) {
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
   if (!hash) return null;
@@ -1305,6 +1305,11 @@ async function votePoll(env, body) {
     return { ok: false, error: "bad choice" };
   }
   return { ok: true, polls: await groupPolls(env, groupId, user.id) };
+}
+
+async function winterEnabled(env) {
+  const row = await env.STATS.prepare("SELECT value FROM forum_settings WHERE key = 'winter:2026'").first();
+  return row?.value === "1";
 }
 
 function jsonReply(result) {
@@ -2729,6 +2734,7 @@ const THEME_HELP = [
   "/theme @ivanov снять — вернуть обычный вид",
   "/theme 311гэу гламур — всей группе, можно и курс («3курс», «все»)",
   "/themes — кому что выдано",
+  "/winter off — вернуть всем личные темы; /winter on — включить новогоднюю",
 ].join("\n");
 
 /* ---------- Поделиться расписанием ---------- */
@@ -3207,6 +3213,7 @@ const PHOTO_ACK = new Map();
  * волонтёра. Повторно одному человеку про тот же вуз не пишем.
  */
 async function notifyConnected(env, ids, title, target = null) {
+  if (!target?.tenant || !target?.group) return ids.map(id => ({ id, ok: false, error: "group required" }));
   const out = [];
   for (const id of [...new Set(ids.map(Number).filter(Boolean))]) {
     const key = `connected:${id}:${title}`;
@@ -3217,7 +3224,7 @@ async function notifyConnected(env, ids, title, target = null) {
     await env.STATS.prepare("INSERT INTO forum_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING").bind(key, new Date().toISOString()).run();
     await grantVolunteer(env, { id }).catch(() => {});
     // Кнопка сразу открывает его группу: код приглашения, как у «Позвать группу».
-    let url = WEB_APP_URL;
+    let url;
     if (target?.tenant && target?.group) {
       const code = shareCode();
       const group = target.tenant === DEFAULT_TENANT ? target.group : `${target.tenant}/${target.group}`;
@@ -3227,10 +3234,15 @@ async function notifyConnected(env, ids, title, target = null) {
         .then(() => { url = `${WEB_APP_URL}?grp=${code}`; })
         .catch(() => {});
     }
+    if (!url) {
+      await env.STATS.prepare("DELETE FROM forum_settings WHERE key = ?").bind(key).run();
+      out.push({ id, ok: false, error: "group link unavailable" });
+      continue;
+    }
     const r = await callTelegram(env.BOT_TOKEN, "sendMessage", {
       chat_id: id,
       parse_mode: "HTML",
-      text: `🎉 Спасибо! Твоё расписание подключено${title ? ` — <b>${escape(title)}</b>` : ""}.\n\nЗа помощь выдаю тебе зелёную тему волонтёра 💚 Она уже в приложении.\n\nРаздай бота всем, кому можешь, — одногруппникам и в чат курса: пусть тоже пользуются.`,
+      text: `🎉 Спасибо! Твоё расписание подключено${title ? ` — <b>${escape(title)}</b>` : ""}.\n\nЗа помощь выдаю тебе зелёную тему волонтёра 💚 Она уже в приложении.\n\nПоделись, пожалуйста, ботом с одногруппниками и друзьями: https://t.me/FGPshedulebot\n\n— Команда :Расписания`,
       reply_markup: { inline_keyboard: [[{ text: "📅 Открыть моё расписание", web_app: { url } }]] },
     }).catch((e) => ({ ok: false, description: String(e) }));
     const why = r?.ok ? undefined : r?.description || (await r?.text?.().catch(() => ""))?.slice(0, 200);
@@ -4371,6 +4383,10 @@ export default {
     if (!OWN_SERVER && MOVED_TO) {
       const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
       return fetch(`${MOVED_TO}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body });
+    }
+
+    if (url.pathname === "/winter-theme" && request.method === "GET") {
+      return jsonReply({ ok: true, enabled: await winterEnabled(env) });
     }
 
     // Подписка на расписание в календаре телефона — см. ics.js.
@@ -5900,6 +5916,21 @@ ${invite}`,
     if (message && /^\/karma(?:@\w+)?(?:\s|$)/.test(text)) {
       const reply = isOwner(env, message.chat.id) ? await karmaCommand(env, text, findPerson) : "Команда недоступна.";
       await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply, parse_mode: "HTML" });
+    }
+
+    if (message && /^\/winter(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const mode = text.trim().toLowerCase().split(/\s+/).slice(1).join(" ");
+      let reply = "Команда недоступна.";
+      if (message.chat.type === "private" && isOwner(env, message.from?.id) && isOwner(env, message.chat.id)) {
+        if (mode === "on" || mode === "off") {
+          await env.STATS.prepare("INSERT INTO forum_settings (key, value) VALUES ('winter:2026', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .bind(mode === "on" ? "1" : "0").run();
+          reply = mode === "on" ? "Новогодняя тема включена для всех. Вернуть прежние темы — /winter off." : "Новогодняя тема выключена. Приложение снова показывает каждому его личное оформление.";
+        } else {
+          reply = (await winterEnabled(env) ? "Новогодняя тема включена." : "У пользователей личные темы.") + " Включить — /winter on. Вернуть личные темы — /winter off.";
+        }
+      }
+      await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply });
     }
 
     if (message && /^\/themes?(?:@\w+)?(?:\s|$)/.test(text)) {

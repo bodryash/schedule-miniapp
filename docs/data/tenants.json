@@ -79,6 +79,13 @@
     "features": []
   },
   {
+    "id": "vmeda-ld3",
+    "university": "ВМедА им. С.М. Кирова",
+    "faculty": "ЛД, 3 курс",
+    "path": "vmeda-ld3",
+    "features": []
+  },
+  {
     "id": "samgmu-ikm-lech",
     "university": "СамГМУ",
     "faculty": "Институт клинической медицины — Лечебное дело",
@@ -1179,5 +1186,30 @@
     "path": "rudn-ai",
     "features": [],
     "short": "РУДН"
+  },
+  {
+    "id": "mgutm-sgt",
+    "university": "МГУТУ им. К. Г. Разумовского",
+    "faculty": "Социально-гуманитарных технологий",
+    "path": "mgutm-sgt",
+    "short": "МГУТУ",
+    "features": []
+  },
+  {
+    "id": "msu-fnm",
+    "university": "МГУ",
+    "faculty": "Факультет наук о материалах",
+    "path": "msu-fnm",
+    "short": "ФНМ",
+    "features": []
+  },
+  {
+    "id": "belgu-law",
+    "university": "НИУ БелГУ",
+    "faculty": "Юридический институт",
+    "path": "belgu-law",
+    "short": "ЮИ",
+    "features": [],
+    "source": "https://bsuedu.ru/bsu/education/schedule/groups/index.php?group=01002501"
   }
 ]

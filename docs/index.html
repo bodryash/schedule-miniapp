@@ -356,6 +356,7 @@
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
   <script>
     try {
+      document.body.toggleAttribute("data-winter-intro", localStorage.getItem("schedule.winter2026") === "1");
       document.body.dataset.digits = localStorage.getItem("schedule.digits") || "tall";
       document.body.dataset.head = localStorage.getItem("schedule.head") || "tall";
       const introTheme = localStorage.getItem("schedule.ownerTheme") ?? localStorage.getItem("schedule.colorTheme");

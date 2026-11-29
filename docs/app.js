@@ -1877,6 +1877,29 @@ function initVolunteer() {
 }
 
 let grantedTheme = "";
+// Только кэш общего переключателя для запуска офлайн. Личные настройки и выдачи остаются на своих местах.
+let winterOn = false;
+try { winterOn = localStorage.getItem("schedule.winter2026") === "1"; } catch {}
+let winterRequest = false;
+async function refreshWinterTheme() {
+  if (document.hidden || winterRequest) return;
+  winterRequest = true;
+  try {
+    const response = await fetch(`${API_URL}/winter-theme`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const { enabled } = await response.json();
+    if (typeof enabled !== "boolean") return;
+    try { localStorage.setItem("schedule.winter2026", enabled ? "1" : "0"); } catch {}
+    if (enabled === winterOn) return;
+    winterOn = enabled;
+    document.body.toggleAttribute("data-winter-intro", enabled);
+    applyTheme();
+  } catch {
+    // Без связи оставляем последний полученный режим.
+  } finally {
+    winterRequest = false;
+  }
+}
 
 function ownGlam() {
   try {
@@ -2086,6 +2109,12 @@ function renderViceSky(on) {
 // Telegram иногда открывает старую разметку из памяти. Добавляем снег при
 // выборе темы и используем уже существующий слой, если он есть в разметке.
 function ensureWinterSnow() {
+  if (!document.querySelector('link[href^="themes/newyear.css"]')) {
+    const link = el("link");
+    link.rel = "stylesheet";
+    link.href = "themes/newyear.css?v=4";
+    document.head.append(link);
+  }
   const header = els.dateLabel?.closest(".bar--schedule");
   if (!header || header.querySelector(".winter-snowfall")) return;
   const snow = el("span", "winter-snowfall");
@@ -2097,8 +2126,9 @@ function ensureWinterSnow() {
 function applyTheme(granted = grantedTheme) {
   rememberLook();
   grantedTheme = giftedTheme() || granted || "";
-  const tried = notices.owner ? ownerTheme() : null;
+  const tried = winterOn ? "newyear" : notices.owner ? ownerTheme() : null;
   if (tried !== null) {
+    document.body.classList.remove("neon", "neon-day", "donor-days");
     for (const cls of Object.values(THEMES)) document.body.classList.toggle(cls, THEMES[tried] === cls);
     if (tried === "newyear") ensureWinterSnow();
     renderChampion(tried === "champion");
@@ -14863,6 +14893,7 @@ async function init() {
   initVolunteer();
   initMsuTheme();
   applyTheme();
+  refreshWinterTheme();
   applyDecor();
   applyBackground();
   initCustomLook();
@@ -15030,14 +15061,16 @@ async function init() {
   // максимально, а следующий тик ещё не наступил.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !els.schedule.hidden) refreshNow();
-    if (!document.hidden) checkForUpdate();
+    if (!document.hidden) { checkForUpdate(); refreshWinterTheme(); }
   });
   // iOS возвращает ярлык с экрана «Домой» из памяти, без visibilitychange.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) checkForUpdate();
+    if (event.persisted) { checkForUpdate(); refreshWinterTheme(); }
   });
   checkForUpdate();
 
+  // Открытый на весь день экран тоже получает команду включения или возврата.
+  setInterval(refreshWinterTheme, 60_000);
   const openedOn = isoDate(new Date());
   setInterval(() => {
     // Приложение могли оставить открытым до следующего дня — тогда неделя и
