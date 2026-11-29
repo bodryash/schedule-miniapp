@@ -56,6 +56,7 @@ body.newyear #schedule > .bar--schedule::before {
 }
 .winter-snowfall { display: none; }
 body.newyear #schedule .winter-snowfall {
+  --snow-slowdown: 3;
   display: block;
   pointer-events: none;
   position: absolute;
@@ -78,7 +79,8 @@ body.newyear #schedule > .bar--schedule > :not(.winter-snowfall) {
   width: var(--size);
   height: 100%;
   background: url("newyear-snow.svg?v=2") center top / var(--size) var(--size) no-repeat;
-  animation: newyear-flake-fall var(--fall) linear var(--delay) infinite;
+  animation: newyear-flake-fall calc(var(--fall) * var(--snow-slowdown)) linear
+             calc(var(--delay) * var(--snow-slowdown)) infinite;
 }
 .winter-snowfall i:nth-child(3n + 1) { --size: 10px; --fall: 6s; --drift: -6px; opacity: .78; }
 .winter-snowfall i:nth-child(3n) { --size: 18px; --fall: 4s; --drift: 11px; }
@@ -162,9 +164,11 @@ body.newyear .sheet--exams .session-date-tile {
 
 @media (max-width: 899px) {
   body.newyear:not(.onboarding):has(#schedule:not([hidden])) {
-    background-image: url("newyear-crystal.svg"), url("newyear-crystal.svg"), url("newyear-ornaments.svg");
-    background-size: 154px auto, 128px auto, 72px auto;
-    background-position: left -54px top 25%, right -36px bottom 13%, right -6px top 20%;
+    --crystal-veil: color-mix(in srgb, var(--page) 78%, transparent);
+    background-image: url("newyear-ornaments.svg"), linear-gradient(var(--crystal-veil), var(--crystal-veil)),
+                      url("newyear-crystal.svg"), url("newyear-crystal.svg");
+    background-size: 72px auto, 100% 100%, 154px auto, 128px auto;
+    background-position: right -6px top 20%, center, left -54px top 25%, right -36px bottom 13%;
     background-repeat: no-repeat;
     background-attachment: fixed;
   }
