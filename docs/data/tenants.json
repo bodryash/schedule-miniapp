@@ -1211,5 +1211,14 @@
     "short": "ЮИ",
     "features": [],
     "source": "https://bsuedu.ru/bsu/education/schedule/groups/index.php?group=01002501"
+  },
+  {
+    "id": "eduprosvet-fen",
+    "university": "Государственный университет просвещения",
+    "faculty": "Факультет естественных наук",
+    "path": "eduprosvet-fen",
+    "short": "ГУП ФЕН",
+    "features": [],
+    "source": "https://eduprosvet.ru/obrazovanie/faculties/estestvennyh-nauk/"
   }
 ]
