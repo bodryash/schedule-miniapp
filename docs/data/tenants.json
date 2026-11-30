@@ -1220,5 +1220,14 @@
     "short": "ГУП ФЕН",
     "features": [],
     "source": "https://eduprosvet.ru/obrazovanie/faculties/estestvennyh-nauk/"
+  },
+  {
+    "id": "spbftu-ilbi",
+    "university": "СПбГЛТУ им. С. М. Кирова",
+    "faculty": "Институт лесного бизнеса и инноватики",
+    "path": "spbftu-ilbi",
+    "short": "СПбГЛТУ ИЛБИ",
+    "features": [],
+    "source": "https://eios.spbftu.ru/Rasp/Rasp.aspx?group=19279&sem=1"
   }
 ]
