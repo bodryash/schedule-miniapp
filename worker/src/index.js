@@ -810,7 +810,7 @@ async function buildStats(env) {
  * все в режиме преподавателя; фамилия преподавателя — кто смотрит его
  * расписание; @username или имя — поиск конкретного человека.
  */
-async function buildWho(env, filter) {
+async function buildWho(env, filter, newToday = false) {
   if (!env.STATS) return "Статистика не подключена.";
 
   const limit = 60;
@@ -818,7 +818,14 @@ async function buildWho(env, filter) {
   const lower = word.toLowerCase();
   let query;
   let head;
-  if (!word) {
+  if (newToday) {
+    const day = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+    const since = new Date(day + "T00:00:00+03:00").toISOString();
+    query = env.STATS.prepare(
+      "SELECT name, username, grp, first AS last FROM people WHERE first >= ? ORDER BY first DESC LIMIT ?"
+    ).bind(since, limit + 1);
+    head = "<b>Впервые открыли расписание сегодня (МСК)</b>";
+  } else if (!word) {
     query = env.STATS.prepare(
       `SELECT name, username, grp, last FROM people ORDER BY last DESC LIMIT ?`
     ).bind(limit + 1);
@@ -848,6 +855,7 @@ async function buildWho(env, filter) {
 
   const { results = [] } = await query.all();
   if (!results.length) {
+    if (newToday) return "Сегодня новых пользователей пока нет.";
     return word ? `По «${escape(word)}» никто не заходил.` : "Пока никто не заходил.";
   }
 
@@ -6124,7 +6132,7 @@ ${invite}`,
       if (allowed) {
         reply = text.startsWith("/stats")
           ? await buildStats(env)
-          : await buildWho(env, text.split(/\s+/)[1] || null);
+          : await buildWho(env, text.split(/\s+/)[1] || null, /^\/whonew(?:@FGPshedulebot)?\s*$/i.test(text));
       }
       await callTelegram(env.BOT_TOKEN, "sendMessage", {
         chat_id: message.chat.id,
