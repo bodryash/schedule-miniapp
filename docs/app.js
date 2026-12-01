@@ -481,8 +481,6 @@ async function loadNotices(group) {
     notices.canEdit = Boolean(body.canEdit);
     notices.canComment = Boolean(body.canComment);
     notices.deadlines = body.deadlines || [];
-    notices.polls = body.polls || [];
-    renderPolls();
     if (tab === "deadlines") renderDeadlines();
     mergeCommentCounts(weekRange(selectedWeek), body.comments);
     renderNotices(true);
@@ -8452,8 +8450,6 @@ function initNowCard() {
  * (только в этом телефоне). «Сдано» — личная отметка, тоже в телефоне.
  */
 const DEADLINE_URL = `${API_URL}/deadline`;
-const POLL_URL = `${API_URL}/poll`;
-const POLL_VOTE_URL = `${API_URL}/poll/vote`;
 let dlEditing = null;
 
 function personalKey() {
@@ -8697,197 +8693,6 @@ function initDeadlines() {
   }
   document.getElementById("dl-date")?.addEventListener("change", syncDeadlineSheet);
   document.getElementById("dl-for-group")?.addEventListener("change", syncDeadlineSheet);
-}
-
-/* ---------- Опросы старосты ---------- */
-function renderPolls() {
-  const box = document.getElementById("polls");
-  const menuPoll = document.getElementById("menu-poll");
-  if (menuPoll) menuPoll.hidden = !notices.canEdit;
-  if (!box) return;
-  const polls = notices.polls || [];
-  box.replaceChildren(
-    ...polls.map((poll) => {
-      const card = el("div", `poll${poll.closed ? " poll--closed" : ""}`);
-      const total = poll.votes.reduce((a, b) => a + b, 0);
-      const voted = poll.mine !== null && poll.mine !== undefined;
-      const head = el("div", "poll-head");
-      head.append(el("span", "poll-tag", poll.closed ? t("Опрос завершён") : t("Опрос группы")), el("span", "poll-total", t("голосов: {n}", { n: total })));
-      card.append(head, el("div", "poll-question", poll.question));
-      poll.options.forEach((option, i) => {
-        const share = total ? Math.round((poll.votes[i] / total) * 100) : 0;
-        const button = el("button", `poll-option${poll.mine === i ? " poll-option--mine" : ""}`);
-        button.type = "button";
-        button.disabled = poll.closed;
-        const fill = el("i", "poll-fill");
-        const shown = voted || poll.closed || notices.canEdit;
-        const target = shown ? share : 0;
-        // Плавно: полоса и число едут от прежнего значения к новому.
-        const key = `${poll.id}|${i}`;
-        const from = pollShares.has(key) ? pollShares.get(key) : 0;
-        pollShares.set(key, target);
-        fill.style.width = `${from}%`;
-        const label = el("span", "poll-share", shown ? `${from}%` : "");
-        button.append(fill, el("span", "poll-label", option), label);
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          fill.style.width = `${target}%`;
-        }));
-        if (shown && from !== target) countTo(label, from, target);
-        button.addEventListener("click", () => votePollChoice(poll, poll.mine === i ? null : i));
-        card.append(button);
-      });
-      if (notices.canEdit) {
-        const tools = el("div", "poll-tools");
-        if (!poll.closed) {
-          const close = el("button", "ghost", t("Завершить"));
-          close.type = "button";
-          close.addEventListener("click", () => managePoll({ close: poll.id }));
-          tools.append(close);
-        }
-        const remove = el("button", "ghost", t("Удалить"));
-        remove.type = "button";
-        remove.addEventListener("click", () => {
-          haptic("light");
-          const height = card.offsetHeight;
-          card.style.overflow = "hidden";
-          card.animate(
-            [
-              { opacity: 1, transform: "none", height: `${height}px`, marginBottom: "12px" },
-              { opacity: 0, transform: "scale(0.96)", height: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px" },
-            ],
-            { duration: 320, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" }
-          ).finished.then(() => managePoll({ remove: poll.id }), () => managePoll({ remove: poll.id }));
-        });
-        tools.append(remove);
-        card.append(tools);
-      }
-      return card;
-    })
-  );
-}
-
-const pollShares = new Map();
-
-/** Число процентов бежит от старого к новому за полсекунды. */
-function countTo(node, from, to) {
-  const start = performance.now();
-  const step = (now) => {
-    const k = Math.min(1, (now - start) / 500);
-    const eased = 1 - Math.pow(1 - k, 3);
-    node.textContent = `${Math.round(from + (to - from) * eased)}%`;
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
-async function votePollChoice(poll, choice) {
-  if (!tg?.initData) return;
-  haptic("select");
-  try {
-    const res = await fetch(POLL_VOTE_URL, {
-      method: "POST",
-      body: JSON.stringify({ initData: tg.initData, group: activeGroup().id, poll: poll.id, choice }),
-    });
-    const body = await res.json();
-    if (body.ok) {
-      notices.polls = body.polls || [];
-      renderPolls();
-    }
-  } catch {
-    // Не дошло — попробуют ещё раз.
-  }
-}
-
-async function managePoll(payload) {
-  try {
-    const res = await fetch(POLL_URL, {
-      method: "POST",
-      body: JSON.stringify({ initData: tg?.initData || "", group: activeGroup().id, ...payload }),
-    });
-    const body = await res.json();
-    if (!body.ok) throw new Error(body.error);
-    notices.polls = body.polls || [];
-    renderPolls();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function pollOptionInput(value = "") {
-  // Строка варианта: кружок, поле и крестик (крестик — когда вариантов больше двух).
-  const row = el("div", "poll-row");
-  const input = el("input");
-  input.type = "text";
-  input.maxLength = 80;
-  input.className = "poll-field poll-option-input";
-  input.placeholder = t("Вариант ответа");
-  input.value = value;
-  const remove = el("button", "poll-remove", "×");
-  remove.type = "button";
-  remove.setAttribute("aria-label", t("Удалить"));
-  remove.addEventListener("click", () => {
-    row.remove();
-    syncPollRows();
-  });
-  row.append(el("span", "poll-dot"), input, remove);
-  return row;
-}
-
-function syncPollRows() {
-  const rows = [...document.querySelectorAll("#poll-options .poll-row")];
-  rows.forEach((row) => row.classList.toggle("poll-row--fixed", rows.length <= 2));
-  const more = document.getElementById("poll-more");
-  if (more) more.hidden = rows.length >= 6;
-}
-
-function openPollSheet() {
-  document.getElementById("poll-question").value = "";
-  document.getElementById("poll-options").replaceChildren(pollOptionInput(), pollOptionInput());
-  syncPollRows();
-  document.getElementById("poll-error").hidden = true;
-  document.getElementById("poll-sheet").hidden = false;
-  document.body.classList.add("sheet-open");
-}
-
-function closePollSheet() {
-  slideSheetAway(document.getElementById("poll-sheet"));
-}
-
-function initPolls() {
-  document.getElementById("poll-more")?.addEventListener("click", () => {
-    const box = document.getElementById("poll-options");
-    if (box.children.length < 6) {
-      const row = pollOptionInput();
-      box.append(row);
-      syncPollRows();
-      row.querySelector("input").focus();
-    }
-  });
-  document.getElementById("poll-cancel")?.addEventListener("click", closePollSheet);
-  document.getElementById("poll-x")?.addEventListener("click", closePollSheet);
-  document.getElementById("poll-sheet")?.addEventListener("click", (event) => {
-    if (event.target.id === "poll-sheet") closePollSheet();
-  });
-  document.getElementById("poll-save")?.addEventListener("click", async () => {
-    const question = document.getElementById("poll-question").value.trim();
-    const options = [...document.querySelectorAll(".poll-option-input")].map((i) => i.value.trim()).filter(Boolean);
-    const error = document.getElementById("poll-error");
-    if (!question || options.length < 2) {
-      error.textContent = t("Нужен вопрос и хотя бы два варианта.");
-      error.hidden = false;
-      return;
-    }
-    const ok = await managePoll({ question, options });
-    if (!ok) {
-      error.textContent = t("Не получилось опубликовать — проверьте интернет.");
-      error.hidden = false;
-      return;
-    }
-    haptic("success");
-    closePollSheet();
-    openTab("schedule");
-  });
 }
 
 /* ---------- Фото доски ----------
@@ -11846,163 +11651,6 @@ function teacherNow(key) {
   return null;
 }
 
-/* ---------- Когда пересечься ---------- */
-
-// Общие окна с другой группой: когда оба свободны. Своё расписание — как в
-// настройках (подгруппа, язык), чужое — все пары группы: чужих подгрупп
-// приложение не знает, так что «занят» у друга — с запасом.
-const MEET_KEY = "schedule.meetGroup";
-let meetSheet = null;
-
-function meetBusy(lessons) {
-  return new Set(lessons.map((lesson) => lesson.slot));
-}
-
-function meetDay(group, friend, day, week) {
-  const parity = weekParity(data.weeks, week);
-  const mine = meetBusy(ownLessonsForDay(group, day, week).filter((l) => !lessonCancelOn(l, isoDate(dateOfDay(day, week)))));
-  const theirs = meetBusy(
-    data.lessons.filter((l) => l.group === friend.id && l.day === day && onDate(l, parity, isoDate(dateOfDay(day, week))))
-  );
-  return { mine, theirs };
-}
-
-function openMeet() {
-  const group = activeGroup();
-  if (!data || !group) return;
-  if (!meetSheet) {
-    meetSheet = el("div", "sheet-backdrop");
-    meetSheet.hidden = true;
-    const sheet = el("div", "sheet sheet--abs sheet--meet");
-    sheet.setAttribute("role", "dialog");
-    sheet.setAttribute("aria-modal", "true");
-    const top = el("div", "sheet-top");
-    const head = el("div");
-    head.append(el("h2", "", t("Когда пересечься")), el("div", "meet-note", t("Общие окна с другой группой")));
-    const close = el("button", "icon", "×");
-    close.type = "button";
-    close.setAttribute("aria-label", t("Закрыть"));
-    close.addEventListener("click", closeMeet);
-    top.append(head, close);
-    const select = el("select", "meet-select");
-    select.addEventListener("change", () => {
-      try {
-        localStorage.setItem(MEET_KEY, select.value);
-      } catch {
-        // Не запомнится — выберут ещё раз.
-      }
-      haptic("select");
-      renderMeet();
-    });
-    sheet.append(top, select, el("div", "meet-body"));
-    meetSheet.append(sheet);
-    meetSheet.addEventListener("click", (event) => {
-      if (event.target === meetSheet) closeMeet();
-    });
-    document.body.append(meetSheet);
-  }
-  // Группы — по курсам, своя не нужна.
-  const select = meetSheet.querySelector(".meet-select");
-  const byCourse = new Map();
-  for (const g of data.groups) {
-    if (g.id === group.id) continue;
-    const title = courseTitle(g);
-    if (!byCourse.has(title)) byCourse.set(title, []);
-    byCourse.get(title).push(g);
-  }
-  const first = new Option(t("Выберите группу друга"), "");
-  select.replaceChildren(
-    first,
-    ...[...byCourse].map(([title, groups]) => {
-      const box = document.createElement("optgroup");
-      box.label = title;
-      box.append(...groups.map((g) => new Option(g.title, g.id)));
-      return box;
-    })
-  );
-  let saved = "";
-  try {
-    saved = localStorage.getItem(MEET_KEY) || "";
-  } catch {
-    // Без памяти — начнём с пустого выбора.
-  }
-  select.value = [...select.options].some((o) => o.value === saved) ? saved : "";
-  renderMeet();
-  meetSheet.classList.remove("sheet-backdrop--out");
-  meetSheet.hidden = false;
-}
-
-function closeMeet() {
-  const sheet = meetSheet;
-  if (!sheet || sheet.hidden || sheet.classList.contains("sheet-backdrop--out")) return;
-  haptic("light");
-  sheet.classList.add("sheet-backdrop--out");
-  setTimeout(() => {
-    sheet.hidden = true;
-    sheet.classList.remove("sheet-backdrop--out");
-  }, 260);
-}
-
-function renderMeet() {
-  const body = meetSheet.querySelector(".meet-body");
-  const group = activeGroup();
-  const friend = groupById(meetSheet.querySelector(".meet-select").value);
-  if (!friend) {
-    body.replaceChildren(el("p", "empty", t("Выберите группу — покажем, когда вы оба свободны на этой неделе")));
-    return;
-  }
-  const bells = data.bells;
-  const todayIso = isoDate(new Date());
-  const nodes = [];
-  for (let day = 1; day <= DAYS.length; day++) {
-    const date = dateOfDay(day);
-    if (isoDate(date) < todayIso) continue;
-    const { mine, theirs } = meetDay(group, friend, day, selectedWeek);
-    const used = [...mine, ...theirs];
-    const row = el("div", "meet-day");
-    const label = SHORT_DATE.format(date);
-    row.append(el("div", "meet-day-title", `${DAYS[day - 1]}, ${label}`));
-    if (!used.length) {
-      row.append(el("div", "meet-free meet-free--all", t("Оба свободны весь день 🎉")));
-      nodes.push(row);
-      continue;
-    }
-    const last = Math.max(...used);
-    const firstSlot = Math.min(...used);
-    const shown = bells.filter((b) => b.n <= Math.max(last, 5));
-    const grid = el("div", "meet-grid");
-    grid.style.setProperty("--n", shown.length);
-    const line = (name, busy) => {
-      grid.append(el("span", "meet-who", name));
-      for (const bell of shown) {
-        const cell = el("i", busy.has(bell.n) ? "meet-cell meet-cell--busy" : "meet-cell");
-        if (!mine.has(bell.n) && !theirs.has(bell.n) && bell.n > firstSlot && bell.n < last) cell.classList.add("meet-cell--both");
-        grid.append(cell);
-      }
-    };
-    grid.append(el("span", "meet-who"));
-    for (const bell of shown) grid.append(el("span", "meet-time", bell.start));
-    line(t("Вы"), mine);
-    line(friend.title, theirs);
-    row.append(grid);
-
-    const facts = [];
-    const gaps = shown.filter((b) => b.n > firstSlot && b.n < last && !mine.has(b.n) && !theirs.has(b.n));
-    if (!theirs.size) facts.push([t("У {group} пар нет", { group: friend.title }), false]);
-    if (!mine.size) facts.push([t("У вас пар нет"), false]);
-    if (gaps.length) facts.push([t("Общее окно: {list}", { list: gaps.map((b) => `${b.start}–${b.end}`).join(", ") }), true]);
-    const start = bells.find((b) => b.n === firstSlot);
-    const end = bells.find((b) => b.n === last);
-    if (firstSlot > 1 && start) facts.push([t("Оба свободны до {time}", { time: start.start }), false]);
-    if (end) facts.push([t("Оба свободны после {time}", { time: end.end }), false]);
-    for (const [text, good] of facts) row.append(el("div", good ? "meet-free meet-free--gap" : "meet-free", text));
-    nodes.push(row);
-  }
-  if (!nodes.length) nodes.push(el("p", "empty", t("На этой неделе дни уже прошли — пролистайте на следующую")));
-  nodes.push(el("p", "meet-fine", t("У друга учтены все пары группы — без его подгруппы и языка, так что свободен он может быть и чаще.")));
-  body.replaceChildren(...nodes);
-}
-
 const CREATOR_WORDS = ["бодрин", "бодрин федор", "федор михайлович", "создатель", "bodryash"];
 
 function renderCreatorCard() {
@@ -12955,13 +12603,11 @@ function initMenu() {
       showPicker();
       openSettingsPage("courses");
     }
-    if (item.dataset.menu === "poll") openPollSheet();
     if (item.dataset.menu === "calendar") openCalendar();
     if (item.dataset.menu === "exams") openExams();
     if (item.dataset.menu === "settings") showPicker();
     if (item.dataset.menu === "absences") openAbsences();
     if (item.dataset.menu === "semester") openSemester();
-    if (item.dataset.menu === "meet") openMeet();
   });
   if (!pop.querySelector('[data-menu="exams"]')) {
     const item = el("button");
@@ -12980,15 +12626,6 @@ function initMenu() {
     item.append(el("span", "", "📅"), el("span", "", PC_WIDE?.matches ? t("В мой календарь") : t("В календарь телефона")));
     const rooms = pop.querySelector('[data-menu="rooms"]');
     if (rooms) rooms.before(item);
-    else pop.append(item);
-  }
-  if (!pop.querySelector('[data-menu="meet"]')) {
-    const item = el("button");
-    item.type = "button";
-    item.dataset.menu = "meet";
-    item.append(el("span", "", "🤝"), el("span", "", t("Когда пересечься")));
-    const settings = pop.querySelector('[data-menu="settings"]');
-    if (settings) settings.before(item);
     else pop.append(item);
   }
   // Пункт добавляем сами: в закэшированной старой разметке его нет.
@@ -14901,7 +14538,6 @@ async function init() {
   initScrollChrome();
   initNowCard();
   initDeadlines();
-  initPolls();
   initPhotos();
   initFlash();
   initNeon();
