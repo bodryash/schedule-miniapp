@@ -1229,5 +1229,15 @@
     "short": "СПбГЛТУ ИЛБИ",
     "features": [],
     "source": "https://eios.spbftu.ru/Rasp/Rasp.aspx?group=19279&sem=1"
+  },
+  {
+    "id": "nksss",
+    "university": "Новосибирский колледж систем связи и сервиса",
+    "faculty": "Колледж",
+    "short": "НКССиС",
+    "path": "nksss",
+    "features": [],
+    "tz": 7,
+    "source": "https://college-novosibirsk.ru/obuchenie/raspisanie-zanyatiy/raspisanie-zanyatiy.php"
   }
 ]
