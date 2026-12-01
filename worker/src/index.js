@@ -5804,6 +5804,11 @@ ${invite}`,
     if (wantsStarosta && message.from?.id) {
       const answer = await requestStarosta(env, message.from).catch(() => ({ text: "Не получилось отправить заявку. Попробуйте ещё раз чуть позже." }));
       await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, ...answer });
+    } else if (message && ["group", "supergroup"].includes(message.chat.type) && /^\/starosta(?:@FGPshedulebot)?\s*$/i.test(text)) {
+      await callTelegram(env.BOT_TOKEN, "sendMessage", {
+        chat_id: message.chat.id,
+        text: "Открой @FGPshedulebot в личке и отправь /starosta.",
+      });
     } else if (message && (text.startsWith("/starosta") || text.startsWith("/unstarosta"))) {
       let reply = "Команда недоступна.";
       if (isOwner(env, message.chat.id)) {
