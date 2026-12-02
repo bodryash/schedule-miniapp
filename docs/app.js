@@ -420,9 +420,10 @@ function dismissNotice(id) {
 }
 
 /** Грузим один раз на группу: листание дней не должно дёргать сеть. */
-async function loadNotices(group) {
+async function loadNotices(group, retry = true) {
   const groupId = group.id;
-  if (notices.group === groupId) return;
+  const signedIn = Boolean(tg?.initData);
+  if (notices.group === groupId && (group.teacher || group.planner || notices.signedIn === signedIn)) return;
   // Режим преподавателя: групп много, объявления и отмены — у каждой свои.
   // В первой версии их не грузим, показываем чистое расписание.
   if (group.teacher || group.planner) {
@@ -434,7 +435,7 @@ async function loadNotices(group) {
   // Домашку при открытии берём только на показанную неделю; вторую —
   // когда до неё долистают. Так запрос вдвое легче.
   notices = {
-    group: groupId,
+    group: groupId, signedIn,
     list: [],
     cancels: [],
     changes: [],
@@ -445,6 +446,7 @@ async function loadNotices(group) {
     comments: new Map(),
     weeks: new Set([selectedWeek]),
   };
+  const request = notices;
   renderNotices(false);
   try {
     // Курс и ступень — для объявлений на весь курс («/notice 3курс»).
@@ -461,9 +463,9 @@ async function loadNotices(group) {
         ...weekRange(selectedWeek),
       }),
     });
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(String(res.status));
     const body = await res.json();
-    if (notices.group !== groupId) return;
+    if (notices !== request) return;
     // Заблокированному расписание не показываем совсем.
     if (body.ban) return showBanned(body.ban);
     notices.list = body.notices || [];
@@ -497,7 +499,11 @@ async function loadNotices(group) {
     // Отмены приехали — план для напоминаний надо пересобрать с ними.
     sendReminderSettings();
   } catch {
-    // Без объявлений расписание остаётся расписанием.
+    if (notices !== request) return;
+    notices.group = null;
+    if (retry) setTimeout(() => {
+      if (notices === request && activeGroup()?.id === groupId) loadNotices(group, false);
+    }, 2000);
   }
 }
 
@@ -767,6 +773,7 @@ function homeworkFor(card) {
  */
 function applyHomework() {
   applyImportant();
+  lessonView?.refreshManagement();
   applyAbsenceButtons();
   applyMine();
   applyNotes();
@@ -5070,8 +5077,9 @@ function slotCancels(slot, subject) {
  * Владелец отменяет и возвращает пары прямо здесь, без /cancel. У каждой
  * пары своя кнопка — и у склеенного блока, и у одинаковых карточек подряд.
  */
-function addOwnerButtons(card) {
+function addOwnerButtons(card, container = card.querySelector(".card-body") || card) {
   const slots = cardSlots(card);
+  if (!slots.length) return;
   const row = el("div", "card-actions owner-actions");
   for (const slot of slots) {
     const own = slotCancels(slot, card.dataset.subject);
@@ -5099,7 +5107,7 @@ function addOwnerButtons(card) {
     openRoomSheet(card, slots);
   });
   row.append(roomBtn);
-  (card.querySelector(".card-body") || card).append(row);
+  container.append(row);
 }
 
 /* ---------- Аудитория пары из приложения ---------- */
@@ -9269,7 +9277,7 @@ function openLessonView(card) {
   const subject = card.dataset.subject;
   if (!subject || lessonView) return;
   const slots = cardSlots(card);
-  const entries = visible.filter((l) => l.subject === subject && slots.includes(l.slot));
+  const entries = visible.filter((l) => l.subject === subject && (slots.includes(l.slot) || (!slots.length && l.slot == null)));
   if (!entries.length) return;
   lessonCard = card;
   const r = card.getBoundingClientRect();
@@ -9307,6 +9315,17 @@ function openLessonView(card) {
   head.style.width = `${r.width}px`;
 
   const sections = [];
+  const controls = el("div", "lv-management");
+  controls.addEventListener("click", (event) => {
+    if (event.target.closest("button")) closeLessonView(true);
+  }, true);
+  const refreshManagement = () => {
+    controls.replaceChildren();
+    if (notices.owner || notices.canEdit) addOwnerButtons(card, controls);
+    controls.hidden = !controls.childElementCount;
+  };
+  refreshManagement();
+  sections.push(controls);
 
   // Домашка — первой: за ней чаще всего и открывают пару.
   const items = homeworkFor(card);
@@ -9418,7 +9437,7 @@ function openLessonView(card) {
   slot.style.marginLeft = `${r.left - panel.left}px`;
   slot.style.width = `${r.width}px`;
 
-  lessonView = { dim, group, surface, scroller, head, slot, chrome: [bar, rest], panel, radius };
+  lessonView = { refreshManagement, dim, group, surface, scroller, head, slot, chrome: [bar, rest], panel, radius };
   dim.addEventListener("click", closeLessonView);
   dragToClose(lessonView);
 
