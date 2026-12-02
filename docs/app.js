@@ -5565,6 +5565,97 @@ const LANGUAGE_FLAGS = [
   [/японск/i, "🇯🇵"],
 ];
 
+// На сессии языки встречаются списком, с номером подгруппы или с аудиторией перед названием.
+const LANGUAGE_WORD = "(?:[а-яё]+(?:ский|цкий)|суахили)";
+const LANGUAGE_COURSE = new RegExp(
+  "^((?:ауд\\.\\s*[^()]+?\\s*[-–—]\\s*|(?:(\\d+)\\s*(?:гр|пг)\\.?\\s*[-–—]\\s*))?" +
+  "(?:(профессиональный|2-ой|3-ий|второй|третий)\\s+)?)" +
+  "(" + LANGUAGE_WORD + "(?:(?:\\s*[,/]\\s*|\\s+и\\s+)" + LANGUAGE_WORD + ")*)" +
+  "(?:\\s+(языки?))?(?:\\s+как\\s+(второй иностранный|третий иностранный|иностранный))?" +
+  "(?=\\s*(?:$|\\(|[·,;:—–-]\\s*(?:экзамен|зач[её]т|консультация)))", "i"
+);
+
+const languageRosters = new WeakMap();
+function languageTeachers(group, subject, subgroup) {
+  let courses = languageRosters.get(data.lessons);
+  if (!courses) {
+    courses = new Map();
+    languageRosters.set(data.lessons, courses);
+  }
+  const key = JSON.stringify([group, subject, subgroup]);
+  if (!courses.has(key)) {
+    const people = new Set();
+    for (const lesson of data.lessons) {
+      if (lesson.group !== group || lesson.subject !== subject || datedAssessment(lesson)) continue;
+      if (subgroup != null && String(lesson.subgroup) !== String(subgroup)) continue;
+      for (const person of teachersOf(lesson.teacher)) people.add(person.key);
+    }
+    courses.set(key, people);
+  }
+  return courses.get(key);
+}
+
+function studentLanguageLesson(lesson) {
+  const match = LANGUAGE_COURSE.exec(lesson.subject);
+  if (!match) {
+    if (LANG2.test(lesson.subject) && prefs.lang2 && (prefs.lang2 !== lesson.subject ||
+        (lesson.subgroup != null && prefs.lang2Group != null && String(lesson.subgroup) !== String(prefs.lang2Group)))) return null;
+    if (LANG3.test(lesson.subject) && prefs.lang3 !== lesson.subject) return null;
+    return lesson;
+  }
+  const [whole, prefix, numberedGroup, level, list, noun, qualifier] = match;
+  const names = list.toLowerCase().split(/\s*[,/]\s*|\s+и\s+/);
+  if (!noun && !names.every((name) => LANGUAGE_FLAGS.some(([pattern]) => pattern.test(name)))) return lesson;
+
+  const explicitRole = /^(?:второй|2-ой)/i.test(qualifier || level) ? "lang2"
+    : /^(?:третий|3-ий)/i.test(qualifier || level) ? "lang3"
+    : level || qualifier ? "main" : null;
+  const pick = prefs.pick?.group === lesson.group ? prefs.pick : null;
+  const subgroup = lesson.subgroup ?? numberedGroup;
+  const teacherParts = (lesson.teacher || "").split(/,\s*/).filter(Boolean);
+  const keepTeachers = new Set();
+  const kept = names.filter((name) => {
+    const role = explicitRole || (names.length === 1 && /^(английский|русский)$/.test(name) ? "main"
+      : prefs.lang3?.toLowerCase().includes(name) ? "lang3" : "lang2");
+    let course = prefs[role];
+    if (!course && role !== "lang3" && pick?.subjects?.length) {
+      const picked = pick.subjects.filter((s) => LANGUAGE_COURSE.test(s));
+      if (picked.length) {
+        course = picked.find((s) => s.toLowerCase().includes(name));
+        if (!course) return false;
+      }
+    }
+    if (!course && role === "lang3") return false;
+    if (course && !course.toLowerCase().includes(name)) return false;
+    const myGroup = role === "main" ? prefs.mainGroup : role === "lang2" ? prefs.lang2Group : null;
+    if (myGroup != null && subgroup != null && String(myGroup) !== String(subgroup)) return false;
+    const chosen = pick?.teachers?.[course || lesson.subject];
+    if (!teacherParts.length) return true;
+    const roster = course && (datedAssessment(lesson) || (myGroup != null && subgroup == null))
+      ? languageTeachers(lesson.group, course, myGroup) : null;
+    const chosenKeys = chosen && teachersOf(chosen).map((person) => person.key);
+    if (!roster?.size && !chosenKeys?.length) {
+      teacherParts.forEach((part) => keepTeachers.add(part));
+      return true;
+    }
+    const mine = teacherParts.filter((part) => teachersOf(part).some(({key}) =>
+      (!roster?.size || roster.has(key)) && (!chosenKeys?.length || chosenKeys.includes(key))));
+    mine.forEach((part) => keepTeachers.add(part));
+    return mine.length > 0;
+  });
+  if (!kept.length) return null;
+  const teacher = teacherParts.filter((part) => keepTeachers.has(part)).join(", ");
+  if (kept.length === names.length && teacherParts.length === keepTeachers.size) return lesson;
+  let languageTitle = lesson.subject;
+  if (kept.length !== names.length) {
+    const labels = kept.join(", ");
+    const title = prefix ? labels : labels[0].toUpperCase() + labels.slice(1);
+    languageTitle = prefix + title + (noun ? kept.length === 1 ? " язык" : " языки" : "")
+      + (qualifier ? " как " + qualifier : "") + lesson.subject.slice(whole.length);
+  }
+  return { ...lesson, languageTitle, teacher };
+}
+
 /** «🇪🇸 2-ой Испанский язык» — флаг только у языков, название переводится. */
 function withFlag(subject) {
   const label = tr(subject);
@@ -6839,7 +6930,7 @@ function projectSessionLessons(group, day) {
         dates: [event.day], start: event.start, end: event.end || "", slot: bell?.n || 1,
         room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true,
       };
-    });
+    }).map(studentLanguageLesson).filter(Boolean);
 }
 
 function datedAssessment(lesson) {
@@ -6856,21 +6947,23 @@ function sessionExams(includePast = false) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const own = group.teacher
     ? data.lessons.filter((l) => teachersOf(l.teacher).some((p) => p.key === group.teacher))
-    : lessonsOf(group.id).filter((l) => l.dates?.length && matchesPrefs(l));
+    : lessonsOf(group.id).filter((l) => l.dates?.length && matchesPrefs(l, false));
   const seen = new Set();
   const out = [];
   for (const lesson of [...own, ...projectSessionLessons(group)]) {
     const kind = datedAssessment(lesson);
     if (!kind) continue;
     for (const day of lesson.dates) {
-      const effective = lesson.sessionProject ? lesson : withChange(lesson, new Date(day + "T12:00:00"));
+      const changed = lesson.sessionProject ? lesson : withChange(lesson, new Date(day + "T12:00:00"));
+      const effective = group.teacher || lesson.sessionProject ? changed : studentLanguageLesson(changed);
+      if (!effective) continue;
       const time = timesOf(effective, bells);
       const past = day < today || (day === today && Boolean(time?.end) && minutes(time.end) <= clock);
       if ((!includePast && past) || lessonCancelOn(lesson, day)) continue;
       const key = [day, time?.start, time?.end, lesson.subject, kind, lesson.room, lesson.teacher].join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ day, past, start: time?.start || "", end: time?.end || "", subject: lesson.subject + (lesson.sessionProject ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
+      out.push({ day, past, start: time?.start || "", end: time?.end || "", subject: (effective.languageTitle || lesson.subject) + (lesson.sessionProject ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
     }
   }
   return out.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
@@ -7468,7 +7561,7 @@ function renderWeekGrid(group) {
         if (nowMin >= sh * 60 + sm && nowMin < eh * 60 + em) cell.classList.add("wgrid-cell--now");
       }
       const odd = here.length > 1 ? ` +${here.length - 1}` : "";
-      cell.append(el("b", null, shortSubject(tr(first.subject)) + odd));
+      cell.append(el("b", null, shortSubject(tr(first.languageTitle || first.subject)) + odd));
       if (first.room) cell.append(el("span", null, first.room.replace(/^ауд\.?\s*/i, "")));
       if (first.week === "odd" || first.week === "even") cell.classList.add("wgrid-cell--parity");
       cell.addEventListener("click", () => {
@@ -10704,9 +10797,11 @@ function lessonsForDay(group, day, week) {
           l.group === group.id &&
           l.day === day &&
           onDate(l, parity, iso) &&
-          matchesPrefs(l)
+          matchesPrefs(l, false)
       );
-  return list.map((l) => withChange(l, date)).sort((a, b) => a.slot - b.slot);
+  const changed = list.map((l) => withChange(l, date));
+  const personal = group.teacher ? changed : changed.map(studentLanguageLesson).filter(Boolean);
+  return personal.sort((a, b) => a.slot - b.slot);
 }
 
 /**
@@ -11124,7 +11219,7 @@ function keepSelectedVisible() {
 let daysScrolled = false;
 
 /** Отсеивает языковые пары чужих подгрупп по настройкам студента. */
-function matchesPrefs(lesson) {
+function matchesPrefs(lesson, checkLanguage = true) {
   if (prefs.military === "no" && MILITARY.test(lesson.subject)) return false;
   if (prefs.pe === "no" && PE.test(lesson.subject)) return false;
   if (prefs.rki !== "yes" && RKI.test(lesson.subject)) return false;
@@ -11139,28 +11234,7 @@ function matchesPrefs(lesson) {
     if (!prefs.electives.includes(lesson.subject)) return false;
   }
 
-  // Языки проверяем до подгрупп: у третьего языка подгруппы нет вовсе, и
-  // проверка «нет подгруппы — показываем» пропускала бы его мимо фильтра.
-  if (MAIN_LANGS.includes(lesson.subject)) {
-    if (!prefs.main) return true;
-    if (lesson.subject !== prefs.main) return false;
-    return !lesson.subgroup || prefs.mainGroup == null
-      ? true
-      : lesson.subgroup === prefs.mainGroup;
-  }
-  if (LANG2.test(lesson.subject)) {
-    if (!prefs.lang2) return true;
-    if (lesson.subject !== prefs.lang2) return false;
-    return !lesson.subgroup || prefs.lang2Group == null
-      ? true
-      : lesson.subgroup === prefs.lang2Group;
-  }
-  if (LANG3.test(lesson.subject)) {
-    return lesson.subject === prefs.lang3;
-  }
-
-  // Остальные подгруппы (русский как иностранный и т.п.) не спрашиваем.
-  return true;
+  return !checkLanguage || Boolean(studentLanguageLesson(lesson));
 }
 
 /** Языковой предмет: основной, второй, третий или профессиональный язык. */
@@ -13557,6 +13631,7 @@ const MIR_WORLDS = {
 };
 
 function shownSubject(lesson) {
+  if (lesson.languageTitle) return lesson.languageTitle;
   const lang = /^2-ой (\S+) язык$/.exec(lesson.subject || "");
   if (!lang) return lesson.subject;
   if (lesson.note === "МИР") {
