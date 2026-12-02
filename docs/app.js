@@ -8119,6 +8119,12 @@ function renderRibbon() {
   };
   const pairs = (n) => t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
   const chips = [...examChips].map(([label, kind]) => chip(label, kind));
+  const nextExam = sessionExams().find((event) => event.kind === t("Экзамен"));
+  if (nextExam) {
+    const countdown = chip(t("Экзамен") + " " + tillLabel(daysTill(nextExam.day)), "assessment");
+    countdown.title = tr(nextExam.subject);
+    chips.unshift(countdown);
+  }
   const today = isoDate(dateOfDay(selectedDay, selectedWeek)) === isoDate(new Date());
   // Неделя семестра и сессия — для дней без пар и после пар.
   const weeks = data.weeks || [];
@@ -14609,7 +14615,7 @@ function addSheetGrab(backdrop) {
   // жесты (списки чипов) не перехватываем. Закрытие — тем же путём, что у ручки.
   let touch = null;
   sheet.addEventListener("touchstart", (event) => {
-    if (event.target.closest(".sheet-grab, input, textarea, select, [contenteditable]")) return;
+    if (event.target.closest(".sheet-grab, .session-panel, input, textarea, select, [contenteditable]")) return;
     const p = event.touches[0];
     // За верх окна (заголовок) тянуть можно всегда, за остальное — только
     // когда окно прокручено к началу, иначе мешали бы прокрутке.
