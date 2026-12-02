@@ -239,10 +239,11 @@ article.card.card--assessment:not(.card--cancelled) :is(.subject, .card-start) {
 #schedule .nowcard--assessment .nowcard-subject {
   color: var(--exam-ink);
 }
+.minihead-ribbon .chip.chip--assessment,
 #schedule #ribbon .chip--assessment,
 #schedule .ribbon--chips .chip.chip--assessment {
-  color: #861d31 !important;
-  background: #ffe2e6 !important;
+  color: #fff !important;
+  background: #b31f39 !important;
 }
 
 #lessons [data-session-target]:focus {
