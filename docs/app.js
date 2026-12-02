@@ -6798,6 +6798,13 @@ function sessionExams(includePast = false) {
       out.push({ day, past, start: time?.start || "", end: time?.end || "", subject: lesson.subject, kind, room: lesson.room || "", teacher: lesson.teacher || "" });
     }
   }
+  if (tenantId() === "msu-fgp" && !group.teacher) {
+    for (const event of window.fgpWinterSession || []) {
+      if ((includePast || event.day >= today) && event.groups.includes(group.id)) {
+        out.push({ ...event, past: event.day < today, kind: t(event.kind), subject: event.subject + " · " + t("Проект") });
+      }
+    }
+  }
   return out.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
 }
 
