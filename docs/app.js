@@ -13709,7 +13709,7 @@ function helloLines() {
   const now = new Date();
   const hour = now.getHours();
   const festive = window.newYearGreeting?.(now, LANG);
-  if (festive) return { title: festive, wish: "", custom: false };
+  if (festive) return { title: festive[0], subtitle: festive[1], wish: "", custom: false };
   const hi = hour >= 5 && hour < 11 ? "Доброе утро" : hour >= 11 && hour < 17 ? "Добрый день" : hour >= 17 && hour < 23 ? "Добрый вечер" : "Доброй ночи";
   // Пожелание своё на каждый день, а не на каждое открытие.
   const wish =
@@ -13735,8 +13735,8 @@ function renderHello() {
   }
   // Пожелание на заставке не показываем — сверяем только заголовок: тот же,
   // что уже нарисовала страница, не перерисовываем (слова не мигнут заново).
-  const { title, custom } = helloLines();
-  const key = title;
+  const { title, custom, subtitle } = helloLines();
+  const key = subtitle ? [title, subtitle].join("\n") : title;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.classList.toggle("splash-hello--custom", custom);
@@ -13752,6 +13752,7 @@ function renderHello() {
   };
   // На заставке — только приветствие и дата, без пожелания.
   box.replaceChildren(words(title, "splash-hello-title"));
+  if (subtitle) box.append(el("div", "splash-exam-sub", subtitle));
   // Место под «Сегодня N пар» — сразу: когда текст придёт, ничего не сдвинется.
   if (window.matchMedia?.("(min-width: 900px)").matches) box.append(el("div", "splash-hello-wish splash-today", "\u00a0"));
   try {
