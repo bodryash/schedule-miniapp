@@ -2719,8 +2719,8 @@ function isMfkLesson(subject) {
 
 /** Выбранные курсы — те, что человек отметил в настройках. */
 function myMfk() {
-  const chosen = new Set(prefs?.mfk || []);
-  return (MFK_LIST || []).filter((course) => chosen.has(course.id));
+  const chosen = new Set((prefs?.mfk || []).map(String));
+  return (MFK_LIST || []).filter((course) => chosen.has(String(course.id)));
 }
 
 function renderMfkPicker() {
@@ -5596,9 +5596,10 @@ function languageTeachers(group, subject, subgroup) {
 }
 
 function studentLanguageLesson(lesson) {
-  const match = LANGUAGE_COURSE.exec(lesson.subject);
+  const subject = lesson.subject.replace(/\s+языки,\s*суахили/i, ", суахили языки");
+  const match = LANGUAGE_COURSE.exec(subject);
   if (!match) {
-    if (LANG2.test(lesson.subject) && prefs.lang2 && (prefs.lang2 !== lesson.subject ||
+    if (LANG2.test(lesson.subject) && (prefs.lang2 !== lesson.subject ||
         (lesson.subgroup != null && prefs.lang2Group != null && String(lesson.subgroup) !== String(prefs.lang2Group)))) return null;
     if (LANG3.test(lesson.subject) && prefs.lang3 !== lesson.subject) return null;
     return lesson;
@@ -5615,7 +5616,7 @@ function studentLanguageLesson(lesson) {
   const teacherParts = (lesson.teacher || "").split(/,\s*/).filter(Boolean);
   const keepTeachers = new Set();
   const kept = names.filter((name) => {
-    const role = explicitRole || (names.length === 1 && /^(английский|русский)$/.test(name) ? "main"
+    const role = explicitRole || (names.length === 1 && (/^(английский|русский)$/.test(name) || prefs.main?.toLowerCase().includes(name)) ? "main"
       : prefs.lang3?.toLowerCase().includes(name) ? "lang3" : "lang2");
     let course = prefs[role];
     if (!course && role !== "lang3" && pick?.subjects?.length) {
@@ -5625,7 +5626,7 @@ function studentLanguageLesson(lesson) {
         if (!course) return false;
       }
     }
-    if (!course && (role === "lang3" || datedAssessment(lesson))) return false;
+    if (!course) return false;
     if (course && !course.toLowerCase().includes(name)) return false;
     const myGroup = role === "main" ? prefs.mainGroup : role === "lang2" ? prefs.lang2Group : null;
     if (myGroup != null && subgroup != null && String(myGroup) !== String(subgroup)) return false;
@@ -5651,7 +5652,7 @@ function studentLanguageLesson(lesson) {
     const labels = kept.join(", ");
     const title = prefix ? labels : labels[0].toUpperCase() + labels.slice(1);
     languageTitle = prefix + title + (noun ? kept.length === 1 ? " язык" : " языки" : "")
-      + (qualifier ? " как " + qualifier : "") + lesson.subject.slice(whole.length);
+      + (qualifier ? " как " + qualifier : "") + subject.slice(whole.length);
   }
   return { ...lesson, languageTitle, teacher };
 }
@@ -6863,7 +6864,7 @@ function examKind(lesson) {
   return "";
 }
 
-const SESSION_ELECTIVE = /^(?:(?:дисциплина|курс)\s+)?по выбору\s*[·:—–-]\s*/i;
+const SESSION_ELECTIVE = /^(?:(?:(?:дисциплина|курс)\s+)?по выбору|дв)\s*[·:—–-]\s*/i;
 const SESSION_MFK = /^(?:мфк|межфакультетский курс)\s*[·:—–-]\s*/i;
 
 function sessionCourseKey(subject) {
@@ -6907,9 +6908,12 @@ function selectedSessionCourse(lesson, groupId) {
       sessionMfkByCatalog.set(MFK_LIST, catalog);
     }
     const ids = catalog?.get(key);
-    if (ids || SESSION_MFK.test(subject) || MFK_SLOT.test(subject) || /мфк/i.test(lesson.type || "")) {
+    if ((ids && datedAssessment(lesson)) || SESSION_MFK.test(subject) || MFK_SLOT.test(subject) || /мфк/i.test(lesson.type || "")) {
       return Boolean(ids?.some((id) => (prefs.mfk || []).some((mine) => String(mine) === String(id))));
     }
+  }
+  if (MFK_SLOT.test(subject) || /мфк/i.test(lesson.type || "")) {
+    return (prefs.electives || []).includes(subject);
   }
   if (lesson.elective === ELECTIVE || SESSION_ELECTIVE.test(subject) || groupSessionElectives(groupId)?.has(key)) {
     return (prefs.electives || []).some((name) => sessionCourseKey(name) === key);
@@ -9790,11 +9794,16 @@ function fillLanguages() {
   const subjects = [...new Set(lessonsOf(groupId).map((l) => l.subject))];
 
   // Основной язык: студент ходит либо на английский, либо на русский.
-  const mains = MAIN_LANGS.filter((name) => subjects.includes(name));
+  const mains = subjects.filter((name) => {
+    if (MAIN_LANGS.includes(name)) return true;
+    const match = LANGUAGE_COURSE.exec(name);
+    return match && !match[2] && !match[3] && !match[6] && match[0] === name &&
+      LANGUAGE_FLAGS.some(([pattern]) => pattern.test(match[4])) && !/[,/]/.test(match[4]);
+  });
   els.mainRow.hidden = mains.length === 0;
   if (mains.length) {
     els.main.replaceChildren(
-      new Option(t("не выбран — показывать все"), ANY),
+      new Option(t("не выбран"), ANY),
       ...mains.map((s) => new Option(withFlag(s), s))
     );
     els.main.value = mains.includes(prefs.main) ? prefs.main : ANY;
@@ -9805,7 +9814,7 @@ function fillLanguages() {
   els.lang2Row.hidden = second.length === 0;
   if (second.length) {
     els.lang2.replaceChildren(
-      new Option(t("не выбран — показывать все"), ANY),
+      new Option(t("не выбран"), ANY),
       ...second.map((s) => new Option(withFlag(s), s))
     );
     els.lang2.value = second.includes(prefs.lang2) ? prefs.lang2 : ANY;
@@ -9996,7 +10005,8 @@ function fillElectives() {
   const subjects = [
     ...new Set(
       lessonsOf(els.group.value)
-        .filter((l) => l.elective === ELECTIVE)
+        .filter((l) => l.elective === ELECTIVE || SESSION_ELECTIVE.test(l.subject) ||
+          (!mfkAvailable() && (SESSION_MFK.test(l.subject) || /мфк/i.test(l.type || ""))))
         .map((l) => l.subject)
     ),
   ].sort();
@@ -11322,13 +11332,7 @@ function matchesPrefs(lesson, checkLanguage = true) {
   if (prefs.mfkSlot === "no" && isMfkSlot(lesson.subject)) return false;
   if (prefs.pick && pairsHidden().has(lesson)) return false;
 
-  // Пустой список читаем как «показывать все» — иначе студент, ничего не
-  // отметив, получил бы расписание без дисциплин по выбору.
-  if (datedAssessment(lesson)) {
-    if (!selectedSessionCourse(lesson, lesson.group)) return false;
-  } else if (lesson.elective === ELECTIVE && prefs.electives?.length) {
-    if (!prefs.electives.includes(lesson.subject)) return false;
-  }
+  if (!selectedSessionCourse(lesson, lesson.group)) return false;
 
   return !checkLanguage || Boolean(studentLanguageLesson(lesson));
 }
