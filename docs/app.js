@@ -4577,7 +4577,7 @@ function applyAbsenceButtons() {
   const today = isoDate(date) === isoDate(now);
   for (const card of els.lessons.querySelectorAll(".card")) {
     // Свои дела — не пары: у них нет предмета, пропуск к ним не относится.
-    if (!card.dataset.subject || !isAbsTracked(card.dataset.type) || card.classList.contains("card--cancelled")) continue;
+    if (!card.dataset.slot || !card.dataset.subject || !isAbsTracked(card.dataset.type) || card.classList.contains("card--cancelled")) continue;
     // Пропуски считаем по названию на экране («Мир Франции: история»), а не по исходному.
     // Будущие пары — тоже: пропуск можно запланировать заранее, он учтётся
     // в лимите как «в планах».
@@ -5565,6 +5565,97 @@ const LANGUAGE_FLAGS = [
   [/японск/i, "🇯🇵"],
 ];
 
+// На сессии языки встречаются списком, с номером подгруппы или с аудиторией перед названием.
+const LANGUAGE_WORD = "(?:[а-яё]+(?:ский|цкий)|суахили)";
+const LANGUAGE_COURSE = new RegExp(
+  "^((?:ауд\\.\\s*[^()]+?\\s*[-–—]\\s*|(?:(\\d+)\\s*(?:гр|пг)\\.?\\s*[-–—]\\s*))?" +
+  "(?:(профессиональный|2-ой|3-ий|второй|третий)\\s+)?)" +
+  "(" + LANGUAGE_WORD + "(?:(?:\\s*[,/]\\s*|\\s+и\\s+)" + LANGUAGE_WORD + ")*)" +
+  "(?:\\s+(языки?))?(?:\\s+как\\s+(второй иностранный|третий иностранный|иностранный))?" +
+  "(?=\\s*(?:$|\\(|[·,;:—–-]\\s*(?:экзамен|зач[её]т|консультация)))", "i"
+);
+
+const languageRosters = new WeakMap();
+function languageTeachers(group, subject, subgroup) {
+  let courses = languageRosters.get(data.lessons);
+  if (!courses) {
+    courses = new Map();
+    languageRosters.set(data.lessons, courses);
+  }
+  const key = JSON.stringify([group, subject, subgroup]);
+  if (!courses.has(key)) {
+    const people = new Set();
+    for (const lesson of data.lessons) {
+      if (lesson.group !== group || lesson.subject !== subject || datedAssessment(lesson)) continue;
+      if (subgroup != null && String(lesson.subgroup) !== String(subgroup)) continue;
+      for (const person of teachersOf(lesson.teacher)) people.add(person.key);
+    }
+    courses.set(key, people);
+  }
+  return courses.get(key);
+}
+
+function studentLanguageLesson(lesson) {
+  const match = LANGUAGE_COURSE.exec(lesson.subject);
+  if (!match) {
+    if (LANG2.test(lesson.subject) && prefs.lang2 && (prefs.lang2 !== lesson.subject ||
+        (lesson.subgroup != null && prefs.lang2Group != null && String(lesson.subgroup) !== String(prefs.lang2Group)))) return null;
+    if (LANG3.test(lesson.subject) && prefs.lang3 !== lesson.subject) return null;
+    return lesson;
+  }
+  const [whole, prefix, numberedGroup, level, list, noun, qualifier] = match;
+  const names = list.toLowerCase().split(/\s*[,/]\s*|\s+и\s+/);
+  if (!noun && !names.every((name) => LANGUAGE_FLAGS.some(([pattern]) => pattern.test(name)))) return lesson;
+
+  const explicitRole = /^(?:второй|2-ой)/i.test(qualifier || level) ? "lang2"
+    : /^(?:третий|3-ий)/i.test(qualifier || level) ? "lang3"
+    : level || qualifier ? "main" : null;
+  const pick = prefs.pick?.group === lesson.group ? prefs.pick : null;
+  const subgroup = lesson.subgroup ?? numberedGroup;
+  const teacherParts = (lesson.teacher || "").split(/,\s*/).filter(Boolean);
+  const keepTeachers = new Set();
+  const kept = names.filter((name) => {
+    const role = explicitRole || (names.length === 1 && /^(английский|русский)$/.test(name) ? "main"
+      : prefs.lang3?.toLowerCase().includes(name) ? "lang3" : "lang2");
+    let course = prefs[role];
+    if (!course && role !== "lang3" && pick?.subjects?.length) {
+      const picked = pick.subjects.filter((s) => LANGUAGE_COURSE.test(s));
+      if (picked.length) {
+        course = picked.find((s) => s.toLowerCase().includes(name));
+        if (!course) return false;
+      }
+    }
+    if (!course && (role === "lang3" || datedAssessment(lesson))) return false;
+    if (course && !course.toLowerCase().includes(name)) return false;
+    const myGroup = role === "main" ? prefs.mainGroup : role === "lang2" ? prefs.lang2Group : null;
+    if (myGroup != null && subgroup != null && String(myGroup) !== String(subgroup)) return false;
+    const chosen = pick?.teachers?.[course || lesson.subject];
+    if (!teacherParts.length) return true;
+    const roster = course && (datedAssessment(lesson) || (myGroup != null && subgroup == null))
+      ? languageTeachers(lesson.group, course, myGroup) : null;
+    const chosenKeys = chosen && teachersOf(chosen).map((person) => person.key);
+    if (!roster?.size && !chosenKeys?.length) {
+      teacherParts.forEach((part) => keepTeachers.add(part));
+      return true;
+    }
+    const mine = teacherParts.filter((part) => teachersOf(part).some(({key}) =>
+      (!roster?.size || roster.has(key)) && (!chosenKeys?.length || chosenKeys.includes(key))));
+    mine.forEach((part) => keepTeachers.add(part));
+    return mine.length > 0;
+  });
+  if (!kept.length) return null;
+  const teacher = teacherParts.filter((part) => keepTeachers.has(part)).join(", ");
+  if (kept.length === names.length && teacherParts.length === keepTeachers.size) return lesson;
+  let languageTitle = lesson.subject;
+  if (kept.length !== names.length) {
+    const labels = kept.join(", ");
+    const title = prefix ? labels : labels[0].toUpperCase() + labels.slice(1);
+    languageTitle = prefix + title + (noun ? kept.length === 1 ? " язык" : " языки" : "")
+      + (qualifier ? " как " + qualifier : "") + lesson.subject.slice(whole.length);
+  }
+  return { ...lesson, languageTitle, teacher };
+}
+
 /** «🇪🇸 2-ой Испанский язык» — флаг только у языков, название переводится. */
 function withFlag(subject) {
   const label = tr(subject);
@@ -5764,7 +5855,7 @@ let selectedDay = ((baseDate.getDay() + 6) % 7) + 1;
 let selectedWeek = 0;
 
 // Дни двух недель как одна лента: по ней и листаем.
-const DAY_COUNT = DAYS.length * WEEKS;
+let drumWeeks = WEEKS;
 
 function dayIndex() {
   return selectedWeek * DAYS.length + selectedDay - 1;
@@ -6741,6 +6832,7 @@ function weekDates(weeks, day, parity) {
  */
 const EXAM_BANNER_DAYS = 14;
 let examSheet = null;
+let closingExams = null;
 let examBox = null;
 
 // Печатные формы вузов используют и полные виды, и «консэкз», «зач.» и «экз».
@@ -6771,6 +6863,108 @@ function examKind(lesson) {
   return "";
 }
 
+const SESSION_ELECTIVE = /^(?:(?:дисциплина|курс)\s+)?по выбору\s*[·:—–-]\s*/i;
+const SESSION_MFK = /^(?:мфк|межфакультетский курс)\s*[·:—–-]\s*/i;
+
+function sessionCourseKey(subject) {
+  return subject.toLowerCase().replace(/ё/g, "е")
+    .replace(SESSION_ELECTIVE, "").replace(SESSION_MFK, "")
+    .replace(/^(?:экзамен|зачет|консультация)\s*[:·—–-]\s*/i, "")
+    .replace(/\s*\((?:акад\.|проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|экзамен|зачет|консультация).*/i, "")
+    .replace(/\s*[,·:—–-]\s*(?:экзамен|зачет|консультация)\s*$/i, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+const sessionElectivesByData = new WeakMap();
+function groupSessionElectives(groupId) {
+  let groups = sessionElectivesByData.get(data.lessons);
+  if (!groups) {
+    groups = new Map();
+    for (const lesson of data.lessons) {
+      if (lesson.elective !== ELECTIVE) continue;
+      if (!groups.has(lesson.group)) groups.set(lesson.group, new Set());
+      groups.get(lesson.group).add(sessionCourseKey(lesson.subject));
+    }
+    sessionElectivesByData.set(data.lessons, groups);
+  }
+  return groups.get(groupId);
+}
+
+const sessionMfkByCatalog = new WeakMap();
+function selectedSessionCourse(lesson, groupId) {
+  const subject = lesson.subject || "";
+  const key = sessionCourseKey(subject);
+  if (lesson.mfkId != null) return (prefs.mfk || []).some((id) => String(id) === String(lesson.mfkId));
+  if (mfkAvailable()) {
+    let catalog = MFK_LIST && sessionMfkByCatalog.get(MFK_LIST);
+    if (MFK_LIST && !catalog) {
+      catalog = new Map();
+      for (const course of MFK_LIST) {
+        const title = sessionCourseKey(course.title);
+        if (!catalog.has(title)) catalog.set(title, []);
+        catalog.get(title).push(course.id);
+      }
+      sessionMfkByCatalog.set(MFK_LIST, catalog);
+    }
+    const ids = catalog?.get(key);
+    if (ids || SESSION_MFK.test(subject) || MFK_SLOT.test(subject) || /мфк/i.test(lesson.type || "")) {
+      return Boolean(ids?.some((id) => (prefs.mfk || []).some((mine) => String(mine) === String(id))));
+    }
+  }
+  if (lesson.elective === ELECTIVE || SESSION_ELECTIVE.test(subject) || groupSessionElectives(groupId)?.has(key)) {
+    return (prefs.electives || []).some((name) => sessionCourseKey(name) === key);
+  }
+  return true;
+}
+
+// Дата общая для курса, но опубликованное время относится только к указанному преподавателю.
+function sessionWithTeacherTime(lesson) {
+  const announced = new Set(teachersOf(lesson.teacher).map((person) => person.key));
+  const roster = languageTeachers(lesson.group, lesson.subject, prefs.mainGroup);
+  const choice = prefs.pick?.group === lesson.group && prefs.pick.teachers?.[lesson.subject];
+  const assigned = choice ? teachersOf(choice).map((person) => person.key) : [...roster];
+  const knowsTime = prefs.mainGroup != null || choice
+    ? assigned.some((key) => announced.has(key) && (!roster.size || roster.has(key)))
+    : assigned.length > 0 && assigned.every((key) => announced.has(key));
+  if (knowsTime) return studentLanguageLesson(lesson);
+  return studentLanguageLesson({ ...lesson, slot: null, start: "", end: "", room: "", teacher: "" });
+}
+
+function projectSessionLessons(group, day) {
+  if (group.teacher || group.planner || tenantId() !== "msu-fgp") return [];
+  const projected = (window.fgpWinterSession || [])
+    .filter((event) => (!day || event.day === day) && event.groups.includes(group.id) && selectedSessionCourse(event, group.id))
+    .map((event) => {
+      const bell = event.start && (data.bells.find((b) => minutes(b.end) > minutes(event.start)) || data.bells.at(-1));
+      const full = event.subject.replace(SESSION_ELECTIVE, "");
+      const details = /^(.*?)\s+\(((?:проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|акад\.)[^()]*)\)(?:\s*[-–—]\s*ауд\.\s*(.+))?$/.exec(full);
+      const lesson = {
+        group: group.id, subgroup: event.subgroup, subject: details ? details[1] : full, type: event.kind,
+        elective: SESSION_ELECTIVE.test(event.subject) ? ELECTIVE : null,
+        dates: [event.day], start: event.start || "", end: event.end || "", slot: event.start ? bell?.n || 1 : null,
+        room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true,
+      };
+      return event.timeForListedTeacherOnly ? sessionWithTeacherTime(lesson) : studentLanguageLesson(lesson);
+    }).filter(Boolean);
+  if (!projected.some((entry) => !entry.start)) return projected;
+  const timed = projected.filter((entry) => entry.start).concat(
+    lessonsOf(group.id).filter((entry) => datedAssessment(entry) && (entry.start || entry.slot) && matchesPrefs(entry))
+  );
+  return projected.filter((entry) => entry.start || !timed.some((other) =>
+    other.dates.includes(entry.dates[0]) && !lessonCancelOn(other, entry.dates[0]) &&
+    examKind(other) === examKind(entry) && sessionCourseKey(other.subject) === sessionCourseKey(entry.subject)));
+}
+
+function datedAssessment(lesson) {
+  return lesson.dates?.length ? examKind(lesson) : "";
+}
+
+// Ключ исходной строки одинаков в графике и в расписании дня, даже после замены аудитории.
+function sessionTargetKey(lesson) {
+  return JSON.stringify([lesson.slot, lesson.subject, lesson.type, lesson.start, lesson.end, lesson.room,
+    prefs.teacher ? null : lesson.teacher]);
+}
+
 /** События сессии из расписания выбранной группы или преподавателя. */
 function sessionExams(includePast = false) {
   const group = activeGroup();
@@ -6781,28 +6975,23 @@ function sessionExams(includePast = false) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const own = group.teacher
     ? data.lessons.filter((l) => teachersOf(l.teacher).some((p) => p.key === group.teacher))
-    : lessonsOf(group.id).filter((l) => matchesPrefs(l));
+    : lessonsOf(group.id).filter((l) => l.dates?.length && matchesPrefs(l, false));
   const seen = new Set();
   const out = [];
-  for (const lesson of own) {
-    if (!lesson.dates?.length) continue;
-    const kind = examKind(lesson);
+  for (const lesson of [...own, ...projectSessionLessons(group)]) {
+    const kind = datedAssessment(lesson);
     if (!kind) continue;
-    const time = timesOf(lesson, bells);
     for (const day of lesson.dates) {
+      const changed = lesson.sessionProject ? lesson : withChange(lesson, new Date(day + "T12:00:00"));
+      const effective = group.teacher || lesson.sessionProject ? changed : studentLanguageLesson(changed);
+      if (!effective) continue;
+      const time = timesOf(effective, bells);
       const past = day < today || (day === today && Boolean(time?.end) && minutes(time.end) <= clock);
       if ((!includePast && past) || lessonCancelOn(lesson, day)) continue;
       const key = [day, time?.start, time?.end, lesson.subject, kind, lesson.room, lesson.teacher].join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ day, past, start: time?.start || "", end: time?.end || "", subject: lesson.subject, kind, room: lesson.room || "", teacher: lesson.teacher || "" });
-    }
-  }
-  if (tenantId() === "msu-fgp" && !group.teacher) {
-    for (const event of window.fgpWinterSession || []) {
-      if ((includePast || event.day >= today) && event.groups.includes(group.id)) {
-        out.push({ ...event, past: event.day < today, kind: t(event.kind), subject: event.subject + " · " + t("Проект") });
-      }
+      out.push({ day, past, target: sessionTargetKey(lesson), start: time?.start || "", end: time?.end || "", subject: (effective.languageTitle || lesson.subject) + (lesson.sessionProject ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
     }
   }
   return out.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
@@ -6840,8 +7029,10 @@ function renderExamBanner() {
   }
   const card = el("button", `exam-banner${days <= 3 ? " exam-banner--soon" : ""}`);
   card.type = "button";
+  const date = el("time", "exam-date", SHORT_DATE.format(new Date(next.day + "T12:00:00")));
+  date.dateTime = next.day;
   card.append(
-    el("span", "exam-icon", "🎓"),
+    date,
     el("span", "exam-text", `${next.kind} · ${next.subject}`),
     el("span", "exam-till", tillLabel(days))
   );
@@ -6855,7 +7046,7 @@ function renderExamBanner() {
 function openExams() {
   if (!data) return;
   if (!examSheet) {
-    examSheet = el("div", "sheet-backdrop");
+    examSheet = el("div", "sheet-backdrop session-backdrop");
     examSheet.hidden = true;
     const sheet = el("div", "sheet sheet--abs sheet--exams");
     sheet.setAttribute("role", "dialog");
@@ -6864,7 +7055,7 @@ function openExams() {
     const close = el("button", "icon", "×");
     close.type = "button";
     close.setAttribute("aria-label", t("Закрыть"));
-    close.addEventListener("click", closeExams);
+    close.addEventListener("click", () => closeExams());
     const title = el("h2", "", t("Сессия"));
     title.id = "session-title";
     sheet.setAttribute("aria-labelledby", title.id);
@@ -6879,6 +7070,7 @@ function openExams() {
     });
     document.body.append(examSheet);
   }
+  closingExams = null;
   renderExams();
   examSheet.classList.remove("sheet-backdrop--out");
   examSheet.hidden = false;
@@ -6886,16 +7078,40 @@ function openExams() {
   examSheet.querySelector(".sheet").scrollTop = 0;
 }
 
-function closeExams() {
+function closeExams(afterClose) {
   const sheet = examSheet;
   if (!sheet || sheet.hidden || sheet.classList.contains("sheet-backdrop--out")) return;
   haptic("light");
   sheet.classList.add("sheet-backdrop--out");
-  setTimeout(() => {
-    if (!sheet.classList.contains("sheet-backdrop--out")) return;
+  const finish = () => {
+    if (closingExams !== finish) return;
+    closingExams = null;
     sheet.hidden = true;
     sheet.classList.remove("sheet-backdrop--out");
-  }, 260);
+    if (afterClose) {
+      lockBehindSheets();
+      afterClose();
+    }
+  };
+  closingExams = finish;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
+  if (!sheet.getAnimations) return setTimeout(finish, SHEET_OUT);
+  const leaving = [...sheet.getAnimations(), ...sheet.querySelector(".sheet").getAnimations()];
+  Promise.allSettled(leaving.map((effect) => effect.finished)).then(finish);
+}
+
+function focusSessionTarget(key, scroll) {
+  const target = Array.from(els.lessons.querySelectorAll("[data-session-target]"))
+    .find((node) => node.dataset.sessionTarget === key);
+  if (!target) return;
+  const details = target.closest("details");
+  if (details) details.open = true;
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  if (scroll) {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduce ? "instant" : "smooth", block: "center" });
+  }
 }
 
 function sessionCard(exam, featured) {
@@ -6909,7 +7125,7 @@ function sessionCard(exam, featured) {
   }
   const detail = el("span", "session-detail");
   detail.append(el("span", "session-kind", featured ? `${exam.kind} · ${tillLabel(daysTill(exam.day))}` : exam.kind), el("strong", "session-subject", tr(exam.subject)));
-  const timing = [featured && FULL_DAY.format(date), exam.start && [exam.start, exam.end].filter(Boolean).join("–")].filter(Boolean).join(" · ");
+  const timing = [featured && FULL_DAY.format(date), [exam.start, exam.end].filter(Boolean).join("–") || "?"].filter(Boolean).join(" · ");
   if (timing) detail.append(el("span", "session-time", timing));
   const location = [exam.room, exam.teacher].filter(Boolean).join(" · ");
   if (location) detail.append(el("span", "session-location", location));
@@ -6919,8 +7135,19 @@ function sessionCard(exam, featured) {
   card.append(arrow);
   card.title = t("Открыть день");
   card.addEventListener("click", () => {
-    examSheet.hidden = true;
-    openMonthDay(activeGroup(), ((date.getDay() + 6) % 7) + 1, weekOfDate(date));
+    const day = ((date.getDay() + 6) % 7) + 1;
+    const week = weekOfDate(date);
+    if (exam.past) {
+      closeExams();
+      openMonthDay(activeGroup(), day, week);
+      return;
+    }
+    closeExams(() => {
+      selectedWeek = week;
+      selectedDay = day;
+      openTab("schedule", { scrollToTop: false });
+      focusSessionTarget(exam.target, true);
+    });
   });
   return card;
 }
@@ -6948,20 +7175,19 @@ function renderExams() {
   const past = exams.filter((e) => e.past).sort((a, b) => b.day.localeCompare(a.day) || a.start.localeCompare(b.start));
   const tabs = el("div", "session-switch");
   const agenda = el("div", "session-agenda");
+  const panels = [el("div", "session-panel"), el("div", "session-panel")];
+  agenda.append(...panels);
   body.append(tabs, agenda);
-  function show(history) {
-    for (const [index, button] of Array.from(tabs.children).entries()) {
-      button.setAttribute("aria-pressed", String(index === Number(history)));
-    }
-    agenda.replaceChildren();
+
+  function fill(panel, history) {
     const list = history ? past : upcoming;
     if (!list.length) {
-      agenda.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
+      panel.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
       return;
     }
     if (!history) {
-      agenda.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
-      if (list.length > 1) agenda.append(el("h3", "session-label", t("Далее по расписанию")));
+      panel.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
+      if (list.length > 1) panel.append(el("h3", "session-label", t("Далее по расписанию")));
     }
     let section, lastDay;
     for (const exam of history ? list : list.slice(1)) {
@@ -6969,10 +7195,25 @@ function renderExams() {
         lastDay = exam.day;
         section = el("section", "session-day");
         section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${exam.day}T12:00:00`))));
-        agenda.append(section);
+        panel.append(section);
       }
       section.append(sessionCard(exam, false));
     }
+  }
+
+  fill(panels[0], false);
+  fill(panels[1], true);
+
+  let selected = -1;
+  function show(history) {
+    const index = Number(history);
+    if (index === selected) return;
+    tabs.classList.toggle("session-switch--history", history);
+    panels.forEach((panel, i) => {
+      tabs.children[i].setAttribute("aria-pressed", String(i === index));
+      panel.inert = i !== index;
+    });
+    selected = index;
   }
   for (const [label, list] of [[t("Предстоящие"), upcoming], [t("Прошедшие"), past]]) {
     const button = el("button", "", label);
@@ -7361,13 +7602,13 @@ function renderWeekGrid(group) {
     const date = dateOfDay(day, selectedWeek);
     const lessons = ownLessonsForDay(group, day, selectedWeek).filter((l) => !lessonCancelOn(l, isoDate(date)));
     for (const l of lessons) {
-      maxSlot = Math.max(maxSlot, l.slot);
-      minSlot = Math.min(minSlot, l.slot);
+      maxSlot = Math.max(maxSlot, l.slot ?? 0);
+      minSlot = Math.min(minSlot, l.slot ?? 0);
     }
     days.push({ day, date, lessons });
   }
   const grid = el("div", "wgrid");
-  if (!maxSlot) {
+  if (minSlot > maxSlot) {
     grid.append(el("div", "week-empty", t("Пар нет")));
     return grid;
   }
@@ -7382,9 +7623,9 @@ function renderWeekGrid(group) {
   const nowMin = clock.getHours() * 60 + clock.getMinutes();
   for (let slot = minSlot; slot <= maxSlot; slot++) {
     const bell = bells.get(slot);
-    grid.append(el("div", "wgrid-time", bell ? bell.start : String(slot)));
+    grid.append(el("div", "wgrid-time", slot === 0 ? "?" : bell?.start || String(slot)));
     for (const { day, date, lessons } of days) {
-      const here = lessons.filter((l) => l.slot === slot);
+      const here = lessons.filter((l) => (l.slot ?? 0) === slot);
       if (!here.length) {
         grid.append(el("div", "wgrid-cell wgrid-cell--empty"));
         continue;
@@ -7400,7 +7641,7 @@ function renderWeekGrid(group) {
         if (nowMin >= sh * 60 + sm && nowMin < eh * 60 + em) cell.classList.add("wgrid-cell--now");
       }
       const odd = here.length > 1 ? ` +${here.length - 1}` : "";
-      cell.append(el("b", null, shortSubject(tr(first.subject)) + odd));
+      cell.append(el("b", null, shortSubject(tr(first.languageTitle || first.subject)) + odd));
       if (first.room) cell.append(el("span", null, first.room.replace(/^ауд\.?\s*/i, "")));
       if (first.week === "odd" || first.week === "even") cell.classList.add("wgrid-cell--parity");
       cell.addEventListener("click", () => {
@@ -7517,6 +7758,11 @@ function renderMonth(group) {
       const slots = new Set(lessons.map((l) => l.lesson.slot));
       const cell = el("button", "mgrid-cell");
       cell.type = "button";
+      const assessments = lessons.map(({ lesson }) => datedAssessment(lesson)).filter((kind) => kind && kind !== t("Консультация"));
+      if (assessments.length) {
+        cell.classList.add("mgrid-cell--assessment");
+        cell.setAttribute("aria-label", [FULL_DATE.format(date), ...new Set(assessments)].join(" · "));
+      }
       if (past) cell.classList.add("mgrid-cell--past");
       if (iso === todayIso) cell.classList.add("mgrid-cell--today");
       // Без учёбы «свободный» — день без своих дел, а не без пар.
@@ -7539,7 +7785,11 @@ function renderMonth(group) {
         const ends = lessons.map((l) => l.end).filter(Boolean).sort();
         // Коротко, чтобы влезло в клетку: «9–16:15», ровные часы — без «:00».
         const short = (time) => time.replace(/^0/, "").replace(/:00$/, "");
-        if (starts.length) cell.append(el("span", "mgrid-time", `${short(starts[0])}–${short(ends[ends.length - 1])}`));
+        if (starts.length) {
+          const lastEnd = ends.at(-1);
+          const times = lastEnd && lastEnd > starts.at(-1) ? [starts[0], lastEnd] : [starts[0]];
+          cell.append(el("span", "mgrid-time", times.map(short).join("–")));
+        }
         const dots = el("span", "mgrid-dots");
         for (let i = 0; i < Math.min(slots.size, 6); i++) dots.append(el("i"));
         cell.append(dots);
@@ -7607,12 +7857,12 @@ function openMonthDay(group, day, week) {
     const row = el("div", item.cancelled ? "mday-row mday-row--cancelled" : "mday-row");
     const subject = shownSubject(item.lesson);
     row.append(
-      el("span", "mday-time", item.start ? `${item.start}–${item.end}` : ""),
-      el("span", "mday-subject", tr(subject)),
+      el("span", "mday-time", [item.start, item.end].filter(Boolean).join("–") || (datedAssessment(item.lesson) ? "?" : "")),
+      el("span", "mday-subject", [datedAssessment(item.lesson), tr(subject)].filter(Boolean).join(" · ")),
       el("span", "mday-room", item.cancelled ? t("отменена") : (item.lesson.room || "").replace(/^ауд\.?\s*/i, ""))
     );
     // Пропуск — прямо здесь: по кругу «нет → пропуск → отработан → нет».
-    if (!item.cancelled && !group.planner && !MILITARY.test(item.lesson.subject)) {
+    if (!item.cancelled && item.lesson.slot != null && !group.planner && !MILITARY.test(item.lesson.subject)) {
       const slot = item.lesson.slot;
       const ahead = new Date(`${isoDate(date)}T${item.start || "23:59"}:00`).getTime() > nowMs;
       const btn = el("button", "mday-abs");
@@ -7672,7 +7922,7 @@ function openMonthDay(group, day, week) {
     openOwn(null, date);
   });
   const actions = el("div", "sheet-actions");
-  if (week < WEEKS && week >= -WEEKS_BACK) {
+  if (week < drumWeeks && week >= -WEEKS_BACK) {
     const go = el("button", "ghost", t("Открыть день"));
     go.type = "button";
     go.addEventListener("click", () => {
@@ -7836,11 +8086,14 @@ function renderRibbon() {
   // и хранил пары прошлого дня — лента показывала их и в выходные.
   const group = activeGroup();
   const date = isoDate(dateOfDay(selectedDay, selectedWeek));
-  const dayLessons = group && selectedDay <= 6 ? ownLessonsForDay(group, selectedDay, selectedWeek) : [];
+  const examChips = new Map();
+  const dayLessons = group ? ownLessonsForDay(group, selectedDay, selectedWeek) : [];
   for (const lesson of dayLessons) {
     if (lessonCancelOn(lesson, date)) continue;
     const time = timesOf(lesson, bells);
-    if (!time) continue;
+    const assessment = datedAssessment(lesson);
+    if (assessment) examChips.set([assessment, time?.start || "?"].join(" · "), assessment === t("Консультация") ? "warn" : "assessment");
+    if (!time?.end) continue;
     const start = minutes(time.start);
     const end = minutes(time.end);
     const known = spans.get(start);
@@ -7865,7 +8118,13 @@ function renderRibbon() {
     return c;
   };
   const pairs = (n) => t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
-  const chips = [];
+  const chips = [...examChips].map(([label, kind]) => chip(label, kind));
+  const [nextEvent] = sessionExams();
+  if (nextEvent) {
+    const countdown = chip(nextEvent.kind + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
+    countdown.title = tr(nextEvent.subject);
+    chips.unshift(countdown);
+  }
   const today = isoDate(dateOfDay(selectedDay, selectedWeek)) === isoDate(new Date());
   // Неделя семестра и сессия — для дней без пар и после пар.
   const weeks = data.weeks || [];
@@ -7881,7 +8140,7 @@ function renderRibbon() {
       box.hidden = true;
       return;
     }
-    chips.push(chip(selectedDay === 7 || selectedDay > 6 ? t("Выходной") : t("Пар нет"), "calm"));
+    if (!examChips.size) chips.push(chip(selectedDay === 7 || selectedDay > 6 ? t("Выходной") : t("Пар нет"), "calm"));
     semester();
   } else {
     const from = list[0].start;
@@ -7900,11 +8159,11 @@ function renderRibbon() {
       chips.push(live(t("Перерыв · ещё {left}", { left: humanLeft(nextSpan.start - now) })));
       chips.push(chip(t("{k} из {n}", { k: [...spans.keys()].filter((st) => st < nextSpan.start).length + 1, n: spans.size })));
       chips.push(chip(t("до {time}", { time: hhmm(to) })));
-    } else if (today && now >= to) {
+    } else if (today && now >= to && !dayLessons.some((lesson) => datedAssessment(lesson) && !timesOf(lesson, bells)?.end && !lessonCancelOn(lesson, date))) {
       chips.push(chip(t("Пары закончились"), "calm"));
       semester();
     } else {
-      if (today && from - now <= 180) chips.push(live(t("через {left}", { left: humanLeft(from - now) })));
+      if (today && now < from && from - now <= 180) chips.push(live(t("через {left}", { left: humanLeft(from - now) })));
       chips.push(chip(`${pairs(spans.size)} · ${hhmm(from)}–${hhmm(to)}`));
     }
   }
@@ -7989,6 +8248,7 @@ function renderNowCard() {
     box.replaceChildren(...nodes);
     box.classList.toggle("nowcard--next", mode === "next");
   }
+  box.classList.toggle("nowcard--assessment", card.classList.contains("card--assessment"));
   box._card = card;
   box.hidden = false;
   // Строка «через N мин» под днями дублирует карточку — прячем, пока она есть.
@@ -10437,7 +10697,7 @@ function moveDrop(name, animate = true) {
   }
 }
 
-function openTab(name) {
+function openTab(name, { scrollToTop = true } = {}) {
   // Раздел въезжает с той стороны, где он стоит в полосе снизу: так видно,
   // что переключение — это шаг вбок, а не новый экран поверх старого.
   const from = TAB_ORDER.indexOf(name) - TAB_ORDER.indexOf(tab);
@@ -10468,7 +10728,7 @@ function openTab(name) {
     setTimeout(pinTabs, 0);
     setTimeout(pinTabs, 400);
   }
-  window.scrollTo(0, 0);
+  if (scrollToTop) window.scrollTo(0, 0);
   const screen = { schedule: els.schedule, week: els.week, queues: els.queues, search: els.search, deadlines: document.getElementById("deadlines") }[name];
   if (screen && from) {
     screen.style.setProperty("--slide-from", `${from > 0 ? 16 : -16}px`);
@@ -10525,7 +10785,7 @@ function renderPcAside() {
         if (seen.has(key)) continue;
         seen.add(key);
         const row = el("div", "pc-row");
-        row.append(el("span", "pc-time", time?.start || ""), el("span", "pc-subj", tr(shownSubject(lesson))), el("span", "pc-room", lesson.room || ""));
+        row.append(el("span", "pc-time", time?.start || (datedAssessment(lesson) ? "?" : "")), el("span", "pc-subj", tr(shownSubject(lesson))), el("span", "pc-room", lesson.room || ""));
         box.append(row);
       }
       box.addEventListener("click", () => {
@@ -10623,16 +10883,23 @@ window.addEventListener("resize", () => {
 
 function lessonsForDay(group, day, week) {
   const parity = weekParity(data.weeks, week);
+  const date = dateOfDay(day, week);
+  const iso = isoDate(date);
   const list = group.teacher
-    ? teacherLessons(group.teacher, parity, day, isoDate(dateOfDay(day, week)))
+    ? teacherLessons(group.teacher, parity, day, iso)
     : data.lessons.filter(
         (l) =>
           l.group === group.id &&
           l.day === day &&
-          onDate(l, parity, isoDate(dateOfDay(day, week))) &&
-          matchesPrefs(l)
+          onDate(l, parity, iso) &&
+          matchesPrefs(l, false)
       );
-  return list.map((l) => withChange(l, dateOfDay(day, week))).sort((a, b) => a.slot - b.slot);
+  const changed = list.map((lesson) => {
+    const effective = withChange(lesson, date);
+    return datedAssessment(lesson) ? { ...effective, sessionTarget: sessionTargetKey(lesson) } : effective;
+  });
+  const personal = group.teacher ? changed : changed.map(studentLanguageLesson).filter(Boolean);
+  return personal.sort((a, b) => a.slot - b.slot);
 }
 
 /**
@@ -10644,8 +10911,27 @@ function lessonsForDay(group, day, week) {
 function ownLessonsForDay(group, day, week) {
   const list = lessonsForDay(group, day, week);
   const mine = group.teacher ? [] : mfkLessons(day);
-  if (!mine.length) return list;
-  return [...list.filter((lesson) => !isMfkLesson(lesson.subject)), ...mine].sort((a, b) => a.slot - b.slot);
+  const iso = isoDate(dateOfDay(day, week));
+  const lessons = mine.length
+    ? [...list.filter((lesson) => !isMfkLesson(lesson.subject) || datedAssessment(lesson)), ...mine]
+    : list;
+  const combined = lessons.concat(projectSessionLessons(group, iso));
+  const assessments = combined.filter((lesson) => datedAssessment(lesson) && !lessonCancelOn(lesson, iso));
+  if (!assessments.length) return combined.sort((a, b) => a.slot - b.slot);
+  const bells = new Map(data.bells.map((bell) => [bell.n, bell]));
+  const priority = assessments.filter((lesson) => datedAssessment(lesson) !== t("Консультация"))
+    .map((lesson) => timesOf(lesson, bells)).filter((time) => time?.start);
+  return combined.filter((lesson) => {
+    if (datedAssessment(lesson)) return true;
+    const time = timesOf(lesson, bells);
+    if (!time?.start) return true;
+    return !priority.some((exam) => {
+      const examStart = minutes(exam.start);
+      const start = minutes(time.start);
+      if (start === examStart) return true;
+      return time.end && examStart < minutes(time.end) && (exam.end ? start < minutes(exam.end) : start < examStart);
+    });
+  }).sort((a, b) => a.slot - b.slot || (timesOf(a, bells)?.start || "").localeCompare(timesOf(b, bells)?.start || ""));
 }
 
 /* ---------- Экран расписания ---------- */
@@ -10769,7 +11055,7 @@ function showSchedule() {
   renderRemindAsk();
   renderEvent();
   renderExamBanner();
-  renderLessons(group, parity);
+  renderLessons(group);
   if (direction && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
     renderRibbon();
     const ribbon = document.getElementById("ribbon");
@@ -10802,6 +11088,7 @@ let lastDayIndex = -1;
 function placeDayDrop() {
   const active = els.days.querySelector(":scope > .day.active");
   if (!active) return;
+  dayDrop.classList.toggle("days-drop--assessment", active.classList.contains("day--assessment"));
   // Первый раз ставим без движения — иначе капля выезжала бы из угла.
   if (!dayDropPlaced) dayDrop.classList.add("days-drop--still");
   // Копии плиток стоят в капле на тех же местах, что и сами плитки.
@@ -10850,7 +11137,7 @@ function renderDayEnd() {
   // Ищем ближайший день с парами — на этой неделе или на следующей.
   for (let shift = 1; shift <= 12; shift++) {
     const index = dayIndex() + shift;
-    if (index >= DAY_COUNT) break;
+    if (index >= (DAYS.length * drumWeeks)) break;
     const week = Math.floor(index / DAYS.length);
     const day = (index % DAYS.length) + 1;
     const lessons = ownLessonsForDay(group, day, week).filter(
@@ -10904,10 +11191,19 @@ function renderDays() {
   const nodes = [];
   const todayIso = isoDate(new Date());
   const group = activeGroup();
+  const exams = new Map();
+  for (const event of sessionExams(true)) {
+    if (event.kind === t("Консультация")) continue;
+    if (!exams.has(event.day)) exams.set(event.day, []);
+    exams.get(event.day).push(event);
+  }
+  const last = [...exams.keys()].at(-1);
+  drumWeeks = last ? Math.max(WEEKS, weekOfDate(new Date(last + "T12:00:00")) + 1) : WEEKS;
 
   // Отлистали в прошлое — лента начинается с той недели, чтобы день был виден.
-  const firstWeek = Math.min(0, selectedWeek);
-  for (let week = firstWeek; week < WEEKS; week++) {
+  const firstWeek = selectedWeek < 0 ? selectedWeek : Math.max(0, selectedWeek - WEEKS + 1);
+  const stop = Math.max(selectedWeek + 1, Math.min(drumWeeks, Math.max(0, selectedWeek) + WEEKS));
+  for (let week = firstWeek; week < stop; week++) {
     if (week > firstWeek) nodes.push(el("span", "days-split"));
 
     for (let day = 1; day <= DAYS.length; day++) {
@@ -10937,7 +11233,13 @@ function renderDays() {
       const count = dayLoad(day, week);
       // День без пар — выходной или свободный: вместо точек тонкая черта,
       // плитка приглушена. Видно сразу, но не спорит с учебными днями.
-      if (!count) btn.classList.add("day--off");
+      const events = exams.get(isoDate(date));
+      if (events) {
+        btn.classList.add("day--assessment");
+        btn.title = events.map((event) => [event.start, event.kind, event.subject].filter(Boolean).join(" · ")).join("\n");
+        btn.setAttribute("aria-label", FULL_DATE.format(date) + ". " + btn.title);
+      }
+      if (!count && !events) btn.classList.add("day--off");
       const dots = el("span", "day-dots");
       for (let i = 0; i < Math.min(count, 7); i++) {
         const dot = el("i");
@@ -11013,7 +11315,7 @@ function keepSelectedVisible() {
 let daysScrolled = false;
 
 /** Отсеивает языковые пары чужих подгрупп по настройкам студента. */
-function matchesPrefs(lesson) {
+function matchesPrefs(lesson, checkLanguage = true) {
   if (prefs.military === "no" && MILITARY.test(lesson.subject)) return false;
   if (prefs.pe === "no" && PE.test(lesson.subject)) return false;
   if (prefs.rki !== "yes" && RKI.test(lesson.subject)) return false;
@@ -11022,32 +11324,13 @@ function matchesPrefs(lesson) {
 
   // Пустой список читаем как «показывать все» — иначе студент, ничего не
   // отметив, получил бы расписание без дисциплин по выбору.
-  if (lesson.elective === ELECTIVE && prefs.electives?.length) {
+  if (datedAssessment(lesson)) {
+    if (!selectedSessionCourse(lesson, lesson.group)) return false;
+  } else if (lesson.elective === ELECTIVE && prefs.electives?.length) {
     if (!prefs.electives.includes(lesson.subject)) return false;
   }
 
-  // Языки проверяем до подгрупп: у третьего языка подгруппы нет вовсе, и
-  // проверка «нет подгруппы — показываем» пропускала бы его мимо фильтра.
-  if (MAIN_LANGS.includes(lesson.subject)) {
-    if (!prefs.main) return true;
-    if (lesson.subject !== prefs.main) return false;
-    return !lesson.subgroup || prefs.mainGroup == null
-      ? true
-      : lesson.subgroup === prefs.mainGroup;
-  }
-  if (LANG2.test(lesson.subject)) {
-    if (!prefs.lang2) return true;
-    if (lesson.subject !== prefs.lang2) return false;
-    return !lesson.subgroup || prefs.lang2Group == null
-      ? true
-      : lesson.subgroup === prefs.lang2Group;
-  }
-  if (LANG3.test(lesson.subject)) {
-    return lesson.subject === prefs.lang3;
-  }
-
-  // Остальные подгруппы (русский как иностранный и т.п.) не спрашиваем.
-  return true;
+  return !checkLanguage || Boolean(studentLanguageLesson(lesson));
 }
 
 /** Языковой предмет: основной, второй, третий или профессиональный язык. */
@@ -11060,7 +11343,7 @@ function isLanguage(subject) {
  * кроме номера пары. Пары со своим временем не склеиваются — null.
  */
 function lessonSignature(entries) {
-  if (entries.some((e) => e.start || e.end)) return null;
+  if (entries.some((e) => e.start || e.end || datedAssessment(e))) return null;
   return JSON.stringify(
     entries
       .map((e) => [e.subgroup, e.type, e.room, e.teacher, e.week, e.elective, e.note, e.link])
@@ -11169,29 +11452,9 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
   });
 }
 
-function renderLessons(group, parity) {
+function renderLessons(group) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
-  const list = (group.teacher ? teacherLessons(group.teacher, parity) : data.lessons
-    .filter(
-      (l) =>
-        l.group === group.id &&
-        l.day === selectedDay &&
-        onDate(l, parity, isoDate(dateOfDay(selectedDay))) &&
-        matchesPrefs(l)
-    ))
-    .map((lesson) => withChange(lesson))
-    .sort((a, b) => a.slot - b.slot);
-
-  // Свои МФК: строка «Межфакультетские учебные курсы МГУ» без названия и
-  // времени никому не нужна, если человек указал, на что ходит.
-  const mine = group.teacher ? [] : mfkLessons(selectedDay);
-  if (mine.length) {
-    const other = list.filter((lesson) => !isMfkLesson(lesson.subject));
-    list.length = 0;
-    list.push(...other, ...mine);
-    list.sort((a, b) => a.slot - b.slot);
-  }
-
+  const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
 
   if (list.length === 0) {
@@ -11212,13 +11475,20 @@ function renderLessons(group, parity) {
     return;
   }
 
-  // Оставшиеся подгруппы одного предмета сводим в одну карточку.
+  // События без времени стоят перед сеткой звонков, отдельно от нумерованных пар.
+  const nodes = [];
   const bySlot = new Map();
   for (const lesson of list) {
+    if (lesson.slot == null) {
+      nodes.push(renderCard([lesson], bells));
+      continue;
+    }
     if (!bySlot.has(lesson.slot)) bySlot.set(lesson.slot, new Map());
     const buckets = bySlot.get(lesson.slot);
-    if (!buckets.has(lesson.subject)) buckets.set(lesson.subject, []);
-    buckets.get(lesson.subject).push(lesson);
+    const kind = datedAssessment(lesson);
+    const key = kind ? [lesson.subject, kind, lesson.start, lesson.end].join("|") : lesson.subject;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(lesson);
   }
 
   const slots = [...bySlot.keys()].sort((a, b) => a - b);
@@ -11244,7 +11514,6 @@ function renderLessons(group, parity) {
     }
   }
 
-  const nodes = [];
   for (let slot = slots[0]; slot <= slots[slots.length - 1]; slot++) {
     if (bySlot.has(slot)) {
       for (const run of runs) {
@@ -11294,11 +11563,13 @@ function renderLessons(group, parity) {
     if (card) nodes.push(card);
   }
 
+  const focusedTarget = document.activeElement?.dataset.sessionTarget;
   els.lessons.replaceChildren(...nodes);
+  if (focusedTarget) focusSessionTarget(focusedTarget, false);
   applyCancels();
   applyHomework();
   refreshFreedom();
-  scrollToNow();
+  if (!focusedTarget) scrollToNow();
 }
 
 /* ---------- Ярлык на главном экране ---------- */
@@ -12783,7 +13054,7 @@ let enterFrom = 0;
 /** Переход на соседний день: карточки въезжают с той стороны, куда листали. */
 function goToDay(direction) {
   const next = dayIndex() + direction;
-  if (next < -WEEKS_BACK * DAYS.length || next >= DAY_COUNT) return false;
+  if (next < -WEEKS_BACK * DAYS.length || next >= (DAYS.length * drumWeeks)) return false;
   setDayIndex(next);
   enterFrom = direction;
   pendingLabel = direction;
@@ -12865,7 +13136,7 @@ function initSwipe() {
     // что дальше ничего нет, чем если бы палец просто упёрся в стену.
     const index = dayIndex();
     const atEdge =
-      (dx > 0 && index <= -WEEKS_BACK * DAYS.length) || (dx < 0 && index === DAY_COUNT - 1);
+      (dx > 0 && index <= -WEEKS_BACK * DAYS.length) || (dx < 0 && index === (DAYS.length * drumWeeks) - 1);
     shift = atEdge ? dx * 0.25 : dx;
 
     strip.style.transform = `translateX(${shift.toFixed(1)}px)`;
@@ -12901,7 +13172,7 @@ function initSwipe() {
     const direction = shift < 0 ? 1 : -1;
 
     const next = dayIndex() + direction;
-    if ((far || velocity > SWIPE_VELOCITY) && next >= -WEEKS_BACK * DAYS.length && next < DAY_COUNT) {
+    if ((far || velocity > SWIPE_VELOCITY) && next >= -WEEKS_BACK * DAYS.length && next < (DAYS.length * drumWeeks)) {
       release();
       goToDay(direction);
       return;
@@ -12945,6 +13216,7 @@ function minutes(time) {
  */
 function timesOf(lesson, bells) {
   if (lesson.start && lesson.end) return lesson;
+  if (lesson.start && datedAssessment(lesson)) return { start: lesson.start, end: "" };
   return bells.get(lesson.slot) || null;
 }
 
@@ -13033,12 +13305,15 @@ function continuesPrevious(lesson) {
 function lastEndToday() {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   let last = null;
+  let lastStartWithoutEnd = "";
   for (const lesson of visible) {
     const time = timesOf(lesson, bells);
     if (!time || lessonCancel(lesson)) continue;
-    if (!last || minutes(time.end) > minutes(last)) last = time.end;
+    if (!time.end) {
+      if (time.start > lastStartWithoutEnd) lastStartWithoutEnd = time.start;
+    } else if (!last || minutes(time.end) > minutes(last)) last = time.end;
   }
-  return last;
+  return last && last > lastStartWithoutEnd ? last : null;
 }
 
 function nextLesson() {
@@ -13458,6 +13733,7 @@ const MIR_WORLDS = {
 };
 
 function shownSubject(lesson) {
+  if (lesson.languageTitle) return lesson.languageTitle;
   const lang = /^2-ой (\S+) язык$/.exec(lesson.subject || "");
   if (!lang) return lesson.subject;
   if (lesson.note === "МИР") {
@@ -13481,6 +13757,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   const first = entries[0];
   const bell = timesOf(first, bells);
   const lastBell = bells.get(slots[slots.length - 1]);
+  const assessment = datedAssessment(first);
 
   // Дисциплины по выбору и межфакультетские курсы выделены цветом: их
   // посещают не все, и в общем списке их надо отличать с одного взгляда.
@@ -13490,7 +13767,9 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   else if (first.elective === ELECTIVE) kind = " card--elective";
   else if (first.elective) kind = " card--optional";
   const card = el("article", `card${kind}`);
-  card.dataset.slot = first.slot;
+  if (assessment && assessment !== t("Консультация")) card.classList.add("card--assessment");
+  if (assessment && entries.length === 1) card.dataset.sessionTarget = first.sessionTarget || sessionTargetKey(first);
+  if (first.slot != null) card.dataset.slot = first.slot;
   card.dataset.slots = slots.join(",");
   card.dataset.subject = first.subject;
   card.dataset.absSubject = shownSubject(first);
@@ -13505,9 +13784,9 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
     el(
       "span",
       "slot",
-      range
+      assessment || (range
         ? t("{from}–{to} пара", { from: slots[0], to: slots[slots.length - 1] })
-        : t("{n} пара", { n: first.slot })
+        : t("{n} пара", { n: first.slot }))
     )
   );
   // Время — отдельной колонкой слева, как в таймлайне: начало крупно,
@@ -13519,9 +13798,12 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
     const end = range && lastBell ? lastBell.end : bell.end;
     const line = el("span", "card-line");
     line.append(el("span", "card-line-fill"));
-    when.append(el("span", "card-start", bell.start), line, el("span", "card-end", end));
+    when.append(el("span", "card-start", bell.start));
+    if (end) when.append(line, el("span", "card-end", end));
     card.dataset.start = bell.start;
     card.dataset.end = end;
+  } else if (assessment) {
+    when.append(el("span", "card-start", "?"));
   }
   if (isMfkLesson(first.subject)) head.append(el("span", "tag", t("МФК")));
   else if (first.elective) head.append(el("span", "tag", t(first.elective)));
@@ -13546,12 +13828,14 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   if (single) {
     // В карточке — полное имя преподавателя, если оно известно: «доц.
     // Арсанова Татьяна Евгеньевна» говорит больше, чем инициалы.
-    body.append(metaLine({ ...first, teacher: fullTeacherLine(first.teacher) }, "", false));
+    body.append(metaLine({ ...first, type: first.sessionProject ? "Проект" : assessment ? "" : first.type, teacher: fullTeacherLine(first.teacher) }, "", false));
   } else {
     const details = el("details", "subgroups");
     details.append(el("summary", null, subgroupsLabel(entries.length)));
     for (const entry of entries) {
-      details.append(metaLine(entry, entry.subgroup ? t("гр. {n}", { n: entry.subgroup }) : ""));
+      const row = metaLine(entry, entry.subgroup ? t("гр. {n}", { n: entry.subgroup }) : "");
+      if (assessment) row.dataset.sessionTarget = entry.sessionTarget || sessionTargetKey(entry);
+      details.append(row);
     }
     body.append(details);
   }
@@ -13865,8 +14149,10 @@ function dayBlocks(group, day, week) {
   for (const lesson of list) {
     if (!bySlot.has(lesson.slot)) bySlot.set(lesson.slot, new Map());
     const buckets = bySlot.get(lesson.slot);
-    if (!buckets.has(lesson.subject)) buckets.set(lesson.subject, []);
-    buckets.get(lesson.subject).push(lesson);
+    const kind = datedAssessment(lesson);
+    const key = kind ? [lesson.subject, kind, lesson.start, lesson.end].join("|") : lesson.subject;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(lesson);
   }
 
   // Та же склейка, что у карточек в renderLessons.
@@ -13894,7 +14180,7 @@ function dayBlocks(group, day, week) {
     const last = run.slots.length > 1 ? bells.get(run.slots.at(-1)) : null;
     const block = { start: time.start, end: last ? last.end : time.end };
     const known = byStart.get(block.start);
-    if (!known || minutes(block.end) > minutes(known.end)) byStart.set(block.start, block);
+    if (!known || (block.end && (!known.end || minutes(block.end) > minutes(known.end)))) byStart.set(block.start, block);
   }
   return [...byStart.values()].sort((a, b) => minutes(a.start) - minutes(b.start));
 }
@@ -14329,7 +14615,7 @@ function addSheetGrab(backdrop) {
   // жесты (списки чипов) не перехватываем. Закрытие — тем же путём, что у ручки.
   let touch = null;
   sheet.addEventListener("touchstart", (event) => {
-    if (event.target.closest(".sheet-grab, input, textarea, select, [contenteditable]")) return;
+    if (event.target.closest(".sheet-grab, .session-panel, input, textarea, select, [contenteditable]")) return;
     const p = event.touches[0];
     // За верх окна (заголовок) тянуть можно всегда, за остальное — только
     // когда окно прокручено к началу, иначе мешали бы прокрутке.
