@@ -6191,7 +6191,14 @@ function renderConsent() {
  * датам — «28.09–19.10», «09.11, 23.11» — и каждую неделю пары разные.
  * У такой пары есть список дат (dates), и решает только он.
  */
+function afterFgpClasses(iso) {
+  if (data?.meta?.faculty !== "Факультет глобальных процессов МГУ") return false;
+  const end = data.meta.period?.to;
+  return Boolean(end && iso > end.slice(6) + "-" + end.slice(3, 5) + "-" + end.slice(0, 2));
+}
+
 function onDate(lesson, parity, iso) {
+  if (afterFgpClasses(iso) && !datedAssessment(lesson)) return false;
   if (lesson.dates) return lesson.dates.includes(iso);
   return lesson.week === "all" || parity === null || lesson.week === parity;
 }
@@ -10920,8 +10927,8 @@ function lessonsForDay(group, day, week) {
  */
 function ownLessonsForDay(group, day, week) {
   const list = lessonsForDay(group, day, week);
-  const mine = group.teacher ? [] : mfkLessons(day);
   const iso = isoDate(dateOfDay(day, week));
+  const mine = group.teacher || afterFgpClasses(iso) ? [] : mfkLessons(day);
   const lessons = mine.length
     ? [...list.filter((lesson) => !isMfkLesson(lesson.subject) || datedAssessment(lesson)), ...mine]
     : list;
