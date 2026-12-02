@@ -438,6 +438,10 @@
             if (document.body.contains(splash)) requestAnimationFrame(tick);
           })();
         })();
+        window.newYearGreeting = function (date, lang) {
+          if (date.getMonth() !== 11) return "";
+          return { ru: "С наступающим!", en: "Happy New Year!", zh: "预祝新年快乐！", ko: "새해 복 많이 받으세요!" }[lang] || "С наступающим!";
+        };
         var day = new Date();
         var locale = { ru: "ru-RU", en: "en-GB", zh: "zh-CN", ko: "ko-KR" }[window.__lang] || "ru-RU";
         var text = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(day);
@@ -448,9 +452,10 @@
         var custom = "";
         try { custom = localStorage.getItem("schedule.hello") || ""; } catch (e) {}
         var halloween = day.getMonth() === 9 && day.getDate() === 31;
-        if ((window.__lang || "ru") === "ru" && !custom && !halloween) {
+        var festive = window.newYearGreeting(day, window.__lang);
+        if ((festive || (window.__lang || "ru") === "ru") && !custom && !halloween) {
           var hour = day.getHours();
-          var title = (hour >= 5 && hour < 11 ? "Доброе утро" : hour < 17 ? "Добрый день" : hour < 23 ? "Добрый вечер" : "Доброй ночи") + "!";
+          var title = festive || (hour >= 5 && hour < 11 ? "Доброе утро" : hour < 17 ? "Добрый день" : hour < 23 ? "Добрый вечер" : "Доброй ночи") + "!";
           var splashBox = document.getElementById("splash");
           var hello = document.createElement("div");
           hello.className = "splash-hello";
