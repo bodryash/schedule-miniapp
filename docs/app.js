@@ -7719,10 +7719,19 @@ function initScrollChrome() {
   let travel = 0;
   let frame = 0;
   let lastK = -1;
+  const desktopTabs = document.getElementById("tabs");
+  let lastNavProgress = -1;
   const update = () => {
     frame = 0;
     const page = document.scrollingElement || document.documentElement;
     const y = Math.max(0, page.scrollTop);
+    if (PC_WIDE?.matches) {
+      const progress = Math.min(1, y / 140);
+      if (progress !== lastNavProgress) {
+        desktopTabs?.style.setProperty("--nav-progress", progress);
+        lastNavProgress = progress;
+      }
+    }
     const onSchedule = !document.getElementById("schedule")?.hidden;
     const date = document.getElementById("date-label");
     const k = onSchedule ? Math.min(1, y / 90) : 0;
@@ -7733,6 +7742,10 @@ function initScrollChrome() {
     }
     document.body.classList.toggle("head-compact", onSchedule && y > 96);
 
+    if (PC_WIDE?.matches) {
+      document.body.classList.remove("tabs-mini");
+      return;
+    }
     // Панель: копим путь в одну сторону, чтобы дрожь пальца её не дёргала.
     const delta = y - last;
     last = y;
@@ -7744,6 +7757,8 @@ function initScrollChrome() {
   window.addEventListener("scroll", () => {
     if (!frame) frame = requestAnimationFrame(update);
   }, { passive: true });
+  PC_WIDE?.addEventListener("change", update);
+  update();
   // Свёрнутую панель раскрывает и касание по ней.
   document.getElementById("tabs")?.addEventListener("click", (event) => {
     if (!document.body.classList.contains("tabs-mini")) return;

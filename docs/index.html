@@ -360,6 +360,28 @@
   <link rel="preload" href="palm.svg" as="image" type="image/svg+xml">
   <link rel="stylesheet" href="themes/newyear.css?v=4">
   <link rel="stylesheet" href="themes/session.css">
+  <style>
+    @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
+      #tabs :is(.tab, .web-settings) {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        height: calc(44px + 18px * var(--nav-progress, 0));
+      }
+      #tabs :is(.tab, .web-settings) > :is(span, .web-settings-icon) {
+        grid-area: 1 / 1;
+        justify-self: start;
+        position: relative;
+        left: calc(50% * var(--nav-progress, 0));
+      }
+      #tabs :is(.tab-icon, .web-settings-icon) {
+        translate: calc(-50% * var(--nav-progress, 0)) calc(-11px * var(--nav-progress, 0));
+      }
+      #tabs :is(.tab, .web-settings) > span:not(.tab-icon) {
+        translate: calc(34px * (1 - var(--nav-progress, 0)) - 50% * var(--nav-progress, 0)) calc(12px * var(--nav-progress, 0));
+      }
+      #tabs .tab[hidden] { display: none; }
+    }
+  </style>
 </head>
 <body data-shell="2">
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
