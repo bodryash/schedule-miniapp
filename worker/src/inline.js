@@ -284,14 +284,21 @@ function withChange(file, changes, day, lesson) {
   return copy;
 }
 
+export function classPeriodEnd(schedule, tenantId) {
+  const end = tenantId === "msu-fgp" && schedule.meta?.period?.to;
+  return end ? end.slice(6) + "-" + end.slice(3, 5) + "-" + end.slice(0, 2) : "";
+}
+
 function lessonsOn(file, date, cancels = []) {
+  const end = classPeriodEnd(file, String(file.group?.id).includes("/") ? "" : "msu-fgp");
+  const regular = !end || iso(date) <= end;
   const day = date.getUTCDay();
   const parity = parityOf(file.weeks, date);
   const changes = cancels.changes || [];
   const list = file.lessons
     // Пара по датам идёт только в свои числа; обычная — по чётности недели.
     .filter((l) =>
-      l.dates ? l.dates.includes(iso(date)) : l.day === day && (l.week === "all" || parity === null || l.week === parity)
+      l.dates ? l.dates.includes(iso(date)) : regular && l.day === day && (l.week === "all" || parity === null || l.week === parity)
     )
     .map((l) => withChange(file, changes, iso(date), l))
     .sort((a, b) => a.slot - b.slot);

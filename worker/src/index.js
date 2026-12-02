@@ -10,6 +10,7 @@
 import { handleIcs } from "./ics.js";
 import {
   addDays,
+  classPeriodEnd,
   answerInline,
   dateLabel,
   iso,
@@ -2038,13 +2039,14 @@ function dayParity(weeks, day) {
 function dayLessons(schedule, group, day, tenantId = "") {
   const date = new Date(`${day}T00:00:00Z`);
   const weekday = date.getUTCDay();
+  const termEnd = classPeriodEnd(schedule, tenantId);
   const parity = dayParity(schedule.weeks, day);
   const bells = new Map((schedule.bells || []).map((b) => [b.n, b]));
   const seen = new Set();
   const out = [];
   for (const l of schedule.lessons || []) {
     if (l.group !== group) continue;
-    const on = l.dates ? l.dates.includes(day) : l.day === weekday && (l.week === "all" || !parity || l.week === parity);
+    const on = l.dates ? l.dates.includes(day) : (!termEnd || day <= termEnd) && l.day === weekday && (l.week === "all" || !parity || l.week === parity);
     if (!on) continue;
     const start = l.start || bells.get(l.slot)?.start || "";
     // В строке — то же название, что в приложении («Мир Франции: история»).

@@ -12,7 +12,7 @@
  * другая аудитория. "e":"group" — группа не выбрана.
  */
 
-import { loadJson, DEFAULT_TENANT } from "./inline.js";
+import { classPeriodEnd, loadJson, DEFAULT_TENANT } from "./inline.js";
 import { shownSubject } from "./subjects.js";
 
 // Без комментариев и лишних пробелов: лимит — 4096 байт после сжатия.
@@ -151,11 +151,12 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g) {
   if (hasPlan) {
     rows = plan.map((p) => ({ start: p.start, end: p.end, subject: p.subject, room: p.room }));
   } else if (found) {
+    const termEnd = classPeriodEnd(found.schedule, found.tenantId);
     const parity = (found.schedule.weeks || []).find((w) => w.from <= day && day <= w.to)?.parity || null;
     const seen = new Set();
     for (const l of found.schedule.lessons || []) {
       if (l.group !== found.raw) continue;
-      const on = l.dates ? l.dates.includes(day) : l.day === weekday && (l.week === "all" || !parity || l.week === parity);
+      const on = l.dates ? l.dates.includes(day) : (!termEnd || day <= termEnd) && l.day === weekday && (l.week === "all" || !parity || l.week === parity);
       if (!on) continue;
       const subject = shownSubject(l, found.tenantId);
       const key = `${l.slot}|${subject}`;
