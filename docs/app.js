@@ -5625,7 +5625,7 @@ function studentLanguageLesson(lesson) {
         if (!course) return false;
       }
     }
-    if (!course && role === "lang3") return false;
+    if (!course && (role === "lang3" || datedAssessment(lesson))) return false;
     if (course && !course.toLowerCase().includes(name)) return false;
     const myGroup = role === "main" ? prefs.mainGroup : role === "lang2" ? prefs.lang2Group : null;
     if (myGroup != null && subgroup != null && String(myGroup) !== String(subgroup)) return false;
@@ -6907,8 +6907,8 @@ function selectedSessionCourse(lesson, groupId) {
       sessionMfkByCatalog.set(MFK_LIST, catalog);
     }
     const ids = catalog?.get(key);
-    if (ids || MFK_SLOT.test(subject) || /мфк/i.test(lesson.type || "")) {
-      return Boolean(ids?.some((id) => (prefs.mfk || []).includes(id)));
+    if (ids || SESSION_MFK.test(subject) || MFK_SLOT.test(subject) || /мфк/i.test(lesson.type || "")) {
+      return Boolean(ids?.some((id) => (prefs.mfk || []).some((mine) => String(mine) === String(id))));
     }
   }
   if (lesson.elective === ELECTIVE || SESSION_ELECTIVE.test(subject) || groupSessionElectives(groupId)?.has(key)) {
@@ -6932,20 +6932,27 @@ function sessionWithTeacherTime(lesson) {
 
 function projectSessionLessons(group, day) {
   if (group.teacher || group.planner || tenantId() !== "msu-fgp") return [];
-  return (window.fgpWinterSession || [])
+  const projected = (window.fgpWinterSession || [])
     .filter((event) => (!day || event.day === day) && event.groups.includes(group.id) && selectedSessionCourse(event, group.id))
     .map((event) => {
       const bell = event.start && (data.bells.find((b) => minutes(b.end) > minutes(event.start)) || data.bells.at(-1));
       const full = event.subject.replace(SESSION_ELECTIVE, "");
       const details = /^(.*?)\s+\(((?:проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|акад\.)[^()]*)\)(?:\s*[-–—]\s*ауд\.\s*(.+))?$/.exec(full);
       const lesson = {
-        group: group.id, subject: details ? details[1] : full, type: event.kind,
+        group: group.id, subgroup: event.subgroup, subject: details ? details[1] : full, type: event.kind,
         elective: SESSION_ELECTIVE.test(event.subject) ? ELECTIVE : null,
         dates: [event.day], start: event.start || "", end: event.end || "", slot: event.start ? bell?.n || 1 : null,
         room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true,
       };
       return event.timeForListedTeacherOnly ? sessionWithTeacherTime(lesson) : studentLanguageLesson(lesson);
     }).filter(Boolean);
+  if (!projected.some((entry) => !entry.start)) return projected;
+  const timed = projected.filter((entry) => entry.start).concat(
+    lessonsOf(group.id).filter((entry) => datedAssessment(entry) && (entry.start || entry.slot) && matchesPrefs(entry))
+  );
+  return projected.filter((entry) => entry.start || !timed.some((other) =>
+    other.dates.includes(entry.dates[0]) && !lessonCancelOn(other, entry.dates[0]) &&
+    examKind(other) === examKind(entry) && sessionCourseKey(other.subject) === sessionCourseKey(entry.subject)));
 }
 
 function datedAssessment(lesson) {
