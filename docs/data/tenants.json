@@ -1239,5 +1239,6 @@
     "features": [],
     "tz": 7,
     "source": "https://college-novosibirsk.ru/obuchenie/raspisanie-zanyatiy/raspisanie-zanyatiy.php"
-  }
+  },
+  {"id": "mtuci-kt", "university": "МТУСИ", "faculty": "Колледж телекоммуникаций", "path": "mtuci-kt", "features": [], "short": "КТ"}
 ]
