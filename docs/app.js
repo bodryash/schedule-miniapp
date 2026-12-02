@@ -7001,8 +7001,10 @@ function renderExamBanner() {
   }
   const card = el("button", `exam-banner${days <= 3 ? " exam-banner--soon" : ""}`);
   card.type = "button";
+  const date = el("time", "exam-date", SHORT_DATE.format(new Date(next.day + "T12:00:00")));
+  date.dateTime = next.day;
   card.append(
-    el("span", "exam-icon", "🎓"),
+    date,
     el("span", "exam-text", `${next.kind} · ${next.subject}`),
     el("span", "exam-till", tillLabel(days))
   );
@@ -7678,6 +7680,11 @@ function renderMonth(group) {
       const slots = new Set(lessons.map((l) => l.lesson.slot));
       const cell = el("button", "mgrid-cell");
       cell.type = "button";
+      const assessments = lessons.map(({ lesson }) => datedAssessment(lesson)).filter((kind) => kind && kind !== t("Консультация"));
+      if (assessments.length) {
+        cell.classList.add("mgrid-cell--assessment");
+        cell.setAttribute("aria-label", [FULL_DATE.format(date), ...new Set(assessments)].join(" · "));
+      }
       if (past) cell.classList.add("mgrid-cell--past");
       if (iso === todayIso) cell.classList.add("mgrid-cell--today");
       // Без учёбы «свободный» — день без своих дел, а не без пар.
@@ -7700,7 +7707,11 @@ function renderMonth(group) {
         const ends = lessons.map((l) => l.end).filter(Boolean).sort();
         // Коротко, чтобы влезло в клетку: «9–16:15», ровные часы — без «:00».
         const short = (time) => time.replace(/^0/, "").replace(/:00$/, "");
-        if (starts.length) cell.append(el("span", "mgrid-time", `${short(starts[0])}–${short(ends[ends.length - 1])}`));
+        if (starts.length) {
+          const lastEnd = ends.at(-1);
+          const times = lastEnd && lastEnd > starts.at(-1) ? [starts[0], lastEnd] : [starts[0]];
+          cell.append(el("span", "mgrid-time", times.map(short).join("–")));
+        }
         const dots = el("span", "mgrid-dots");
         for (let i = 0; i < Math.min(slots.size, 6); i++) dots.append(el("i"));
         cell.append(dots);
@@ -7997,14 +8008,14 @@ function renderRibbon() {
   // и хранил пары прошлого дня — лента показывала их и в выходные.
   const group = activeGroup();
   const date = isoDate(dateOfDay(selectedDay, selectedWeek));
-  const examChips = new Set();
+  const examChips = new Map();
   const dayLessons = group ? ownLessonsForDay(group, selectedDay, selectedWeek) : [];
   for (const lesson of dayLessons) {
     if (lessonCancelOn(lesson, date)) continue;
     const time = timesOf(lesson, bells);
     if (!time) continue;
     const assessment = datedAssessment(lesson);
-    if (assessment) examChips.add([assessment, time.start].join(" · "));
+    if (assessment) examChips.set([assessment, time.start].join(" · "), assessment === t("Консультация") ? "warn" : "assessment");
     if (!time.end) continue;
     const start = minutes(time.start);
     const end = minutes(time.end);
@@ -8030,7 +8041,7 @@ function renderRibbon() {
     return c;
   };
   const pairs = (n) => t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
-  const chips = [...examChips].map((label) => chip(label, "warn"));
+  const chips = [...examChips].map(([label, kind]) => chip(label, kind));
   const today = isoDate(dateOfDay(selectedDay, selectedWeek)) === isoDate(new Date());
   // Неделя семестра и сессия — для дней без пар и после пар.
   const weeks = data.weeks || [];
@@ -8154,6 +8165,7 @@ function renderNowCard() {
     box.replaceChildren(...nodes);
     box.classList.toggle("nowcard--next", mode === "next");
   }
+  box.classList.toggle("nowcard--assessment", card.classList.contains("card--assessment"));
   box._card = card;
   box.hidden = false;
   // Строка «через N мин» под днями дублирует карточку — прячем, пока она есть.
@@ -10990,6 +11002,7 @@ let lastDayIndex = -1;
 function placeDayDrop() {
   const active = els.days.querySelector(":scope > .day.active");
   if (!active) return;
+  dayDrop.classList.toggle("days-drop--assessment", active.classList.contains("day--assessment"));
   // Первый раз ставим без движения — иначе капля выезжала бы из угла.
   if (!dayDropPlaced) dayDrop.classList.add("days-drop--still");
   // Копии плиток стоят в капле на тех же местах, что и сами плитки.
@@ -11137,9 +11150,6 @@ function renderDays() {
       const events = exams.get(isoDate(date));
       if (events) {
         btn.classList.add("day--assessment");
-        const badge = el("span", "day-assessment-mark", "🎓");
-        badge.setAttribute("aria-hidden", "true");
-        btn.append(badge);
         btn.title = events.map((event) => [event.start, event.kind, event.subject].filter(Boolean).join(" · ")).join("\n");
         btn.setAttribute("aria-label", FULL_DATE.format(date) + ". " + btn.title);
       }
@@ -13665,7 +13675,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   else if (first.elective === ELECTIVE) kind = " card--elective";
   else if (first.elective) kind = " card--optional";
   const card = el("article", `card${kind}`);
-  if (assessment) card.classList.add("card--assessment");
+  if (assessment && assessment !== t("Консультация")) card.classList.add("card--assessment");
   card.dataset.slot = first.slot;
   card.dataset.slots = slots.join(",");
   card.dataset.subject = first.subject;

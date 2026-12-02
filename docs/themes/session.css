@@ -127,27 +127,70 @@
   .session-switch button { font-size: .79rem; }
 }
 
-#days .day--assessment .day-assessment-mark {
-  position: absolute;
-  right: 2px;
-  bottom: 3px;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 15px;
-  height: 15px;
-  border: 1.5px solid #ba303a;
-  border-radius: 50%;
-  background: #fff3f2;
-  font: 9px/1 system-ui, sans-serif;
-  pointer-events: none;
+/* Цвет Дня донора. В светлой теме приглушаем красный для текста,
+   в тёмной добавляем светлый тон, чтобы цифры и предмет легко читались. */
+body {
+  --exam-red: #d7263d;
+  --exam-ink: color-mix(in srgb, var(--exam-red) 60%, var(--text));
+  --exam-tint: color-mix(in srgb, var(--exam-red) 9%, var(--bg));
+  --exam-edge: color-mix(in srgb, var(--exam-red) 30%, var(--bg));
 }
-#days .day--assessment { position: relative; }
-#days .days-drop .day--assessment { position: absolute; }
-.card--assessment .time .slot {
-  color: #a71f32;
-  background: #ffebed;
-  border: 1px solid #d86b78;
-  border-radius: 999px;
+
+#days > .day.day--assessment {
+  --accent: var(--exam-ink);
+}
+#days > .day.day--assessment:not(.active) .day-num,
+.month-view .mgrid-cell--assessment .mgrid-num {
+  color: var(--exam-ink) !important;
+}
+#days > .day--assessment:not(.active) .day-dots i {
+  background: var(--exam-ink);
+}
+#days > .days-drop.days-drop--assessment {
+  --accent: #bb233b;
+  --accent-text: #fff;
+}
+.month-view .mgrid-cell--assessment {
+  background-color: var(--exam-tint);
+  --accent: var(--exam-ink);
+}
+.month-view .mgrid-cell--assessment:not(.mgrid-cell--today) {
+  box-shadow: inset 0 0 0 1px var(--exam-edge);
+}
+
+#lessons article.card.card--assessment:not(.card--cancelled),
+.slide-ghost > article.card.card--assessment:not(.card--cancelled),
+article.lv-head.card--assessment:not(.card--cancelled) {
+  background: linear-gradient(90deg, var(--exam-red) 3px, transparent 3px), var(--exam-tint) !important;
+  border-color: var(--exam-edge);
+}
+article.card.card--assessment:not(.card--cancelled) :is(.subject, .card-start) {
+  color: var(--exam-ink);
+}
+.card--assessment:not(.card--cancelled) .time .slot,
+.exam-banner .exam-date {
+  color: var(--exam-ink);
+  background: var(--exam-tint);
+  border: 1px solid var(--exam-edge);
+}
+.card--assessment:not(.card--cancelled) .time .slot {
   padding: 2px 8px;
+  border-radius: 999px;
+}
+.exam-banner .exam-date {
+  flex: none;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: .76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#schedule .nowcard--assessment .nowcard-subject {
+  color: var(--exam-ink);
+}
+#schedule #ribbon .chip--assessment,
+#schedule .ribbon--chips .chip.chip--assessment {
+  color: #861d31 !important;
+  background: #ffe2e6 !important;
 }
