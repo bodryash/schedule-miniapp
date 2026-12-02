@@ -6832,6 +6832,7 @@ function weekDates(weeks, day, parity) {
  */
 const EXAM_BANNER_DAYS = 14;
 let examSheet = null;
+let closingExams = null;
 let examBox = null;
 
 // Печатные формы вузов используют и полные виды, и «консэкз», «зач.» и «экз».
@@ -7018,7 +7019,7 @@ function renderExamBanner() {
 function openExams() {
   if (!data) return;
   if (!examSheet) {
-    examSheet = el("div", "sheet-backdrop");
+    examSheet = el("div", "sheet-backdrop session-backdrop");
     examSheet.hidden = true;
     const sheet = el("div", "sheet sheet--abs sheet--exams");
     sheet.setAttribute("role", "dialog");
@@ -7042,6 +7043,7 @@ function openExams() {
     });
     document.body.append(examSheet);
   }
+  closingExams = null;
   renderExams();
   examSheet.classList.remove("sheet-backdrop--out");
   examSheet.hidden = false;
@@ -7054,11 +7056,17 @@ function closeExams() {
   if (!sheet || sheet.hidden || sheet.classList.contains("sheet-backdrop--out")) return;
   haptic("light");
   sheet.classList.add("sheet-backdrop--out");
-  setTimeout(() => {
-    if (!sheet.classList.contains("sheet-backdrop--out")) return;
+  const finish = () => {
+    if (closingExams !== finish) return;
+    closingExams = null;
     sheet.hidden = true;
     sheet.classList.remove("sheet-backdrop--out");
-  }, 260);
+  };
+  closingExams = finish;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
+  if (!sheet.getAnimations) return setTimeout(finish, SHEET_OUT);
+  const leaving = [...sheet.getAnimations(), ...sheet.querySelector(".sheet").getAnimations()];
+  Promise.allSettled(leaving.map((effect) => effect.finished)).then(finish);
 }
 
 function sessionCard(exam, featured) {
@@ -7082,7 +7090,7 @@ function sessionCard(exam, featured) {
   card.append(arrow);
   card.title = t("Открыть день");
   card.addEventListener("click", () => {
-    examSheet.hidden = true;
+    closeExams();
     openMonthDay(activeGroup(), ((date.getDay() + 6) % 7) + 1, weekOfDate(date));
   });
   return card;
@@ -7111,20 +7119,19 @@ function renderExams() {
   const past = exams.filter((e) => e.past).sort((a, b) => b.day.localeCompare(a.day) || a.start.localeCompare(b.start));
   const tabs = el("div", "session-switch");
   const agenda = el("div", "session-agenda");
+  const panels = [el("div", "session-panel"), el("div", "session-panel")];
+  agenda.append(...panels);
   body.append(tabs, agenda);
-  function show(history) {
-    for (const [index, button] of Array.from(tabs.children).entries()) {
-      button.setAttribute("aria-pressed", String(index === Number(history)));
-    }
-    agenda.replaceChildren();
+
+  function fill(panel, history) {
     const list = history ? past : upcoming;
     if (!list.length) {
-      agenda.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
+      panel.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
       return;
     }
     if (!history) {
-      agenda.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
-      if (list.length > 1) agenda.append(el("h3", "session-label", t("Далее по расписанию")));
+      panel.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
+      if (list.length > 1) panel.append(el("h3", "session-label", t("Далее по расписанию")));
     }
     let section, lastDay;
     for (const exam of history ? list : list.slice(1)) {
@@ -7132,10 +7139,25 @@ function renderExams() {
         lastDay = exam.day;
         section = el("section", "session-day");
         section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${exam.day}T12:00:00`))));
-        agenda.append(section);
+        panel.append(section);
       }
       section.append(sessionCard(exam, false));
     }
+  }
+
+  fill(panels[0], false);
+  fill(panels[1], true);
+
+  let selected = -1;
+  function show(history) {
+    const index = Number(history);
+    if (index === selected) return;
+    tabs.classList.toggle("session-switch--history", history);
+    panels.forEach((panel, i) => {
+      tabs.children[i].setAttribute("aria-pressed", String(i === index));
+      panel.inert = i !== index;
+    });
+    selected = index;
   }
   for (const [label, list] of [[t("Предстоящие"), upcoming], [t("Прошедшие"), past]]) {
     const button = el("button", "", label);

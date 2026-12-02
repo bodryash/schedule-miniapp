@@ -1,26 +1,45 @@
 /* Сессия использует те же акцент, фон и шрифты, что и расписание. */
 .sheet.sheet--exams {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 38rem);
   max-height: min(85dvh, 52rem);
   overscroll-behavior: contain;
 }
 .sheet--exams .sheet-top { margin-bottom: 0; }
-.sheet--exams .exam-body { gap: 0; }
+.sheet--exams .exam-body { min-height: 0; gap: 0; }
+.sheet--exams :is(.sheet-top, .session-group, .session-switch) { flex-shrink: 0; }
 .session-group {
   color: var(--muted);
   font-size: .875rem;
   margin: .25rem 0 1rem;
 }
 .session-switch {
-  display: flex;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .25rem;
   background: var(--card);
   border-radius: .95rem;
   padding: .25rem;
 }
+.session-switch::before {
+  content: "";
+  position: absolute;
+  inset-block: .25rem;
+  inset-inline-start: .25rem;
+  width: calc(50% - .375rem);
+  border-radius: .75rem;
+  background: var(--text);
+  pointer-events: none;
+  transition: transform 260ms cubic-bezier(.22,.75,.22,1);
+}
+.session-switch--history::before { transform: translateX(calc(100% + .25rem)); }
+.session-switch--history:dir(rtl)::before { transform: translateX(calc(-100% - .25rem)); }
 .session-switch button {
+  position: relative;
   display: flex;
-  flex: 1;
   justify-content: center;
   align-items: center;
   gap: .35em;
@@ -33,11 +52,34 @@
   font-size: .88rem;
   font-weight: 650;
   cursor: pointer;
+  transition: color 190ms ease;
 }
-.session-switch button[aria-pressed="true"] {
-  background: var(--text);
-  color: var(--bg);
+.session-switch button[aria-pressed="true"] { color: var(--bg); }
+
+.session-agenda {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  overflow: clip;
 }
+.session-panel {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(.22,.75,.22,1);
+}
+.session-panel[inert] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-12px);
+  transition: opacity 130ms ease, transform 260ms cubic-bezier(.22,.75,.22,1), visibility 0s 260ms;
+}
+.session-panel:last-child[inert] { transform: translateX(12px); }
 .session-switch button span { font-variant-numeric: tabular-nums; font-size: .82em; }
 .session-label, .session-day-name {
   font: inherit;
@@ -53,6 +95,7 @@
 }
 .session-day-name::first-letter, .session-time::first-letter { text-transform: uppercase; }
 .session-feature, .session-event {
+  transition: background-color 160ms ease, transform 160ms ease;
   display: flex;
   align-items: center;
   text-align: start;
@@ -121,6 +164,13 @@
 .sheet--exams :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 @media (hover: hover) {
   .session-event:hover, .session-feature:hover { background: var(--accent-soft); }
+}
+.session-event:active, .session-feature:active { transform: scale(.99); }
+@media (prefers-reduced-motion: reduce) {
+  .session-backdrop, .session-backdrop .sheet { animation: none !important; }
+  .session-switch::before, .session-switch button, .session-agenda .session-panel,
+  .session-event, .session-feature { transition: none; }
+  .session-event:active, .session-feature:active { transform: none; }
 }
 @media (max-width: 360px) {
   .session-feature { flex-wrap: wrap; }
