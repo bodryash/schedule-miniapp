@@ -244,3 +244,12 @@ article.card.card--assessment:not(.card--cancelled) :is(.subject, .card-start) {
   color: #861d31 !important;
   background: #ffe2e6 !important;
 }
+
+#lessons [data-session-target]:focus {
+  outline: 2px solid var(--exam-ink);
+  outline-offset: -2px;
+}
+#lessons .subgroups [data-session-target]:focus {
+  border-radius: .4rem;
+  outline-offset: 2px;
+}
