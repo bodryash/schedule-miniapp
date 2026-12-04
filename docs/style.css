@@ -5906,7 +5906,7 @@ body[data-head="pixel"] .splash-day {
 /* --- Значок перелетает с заставки на экран свободного дня --- */
 .free-fly {
   position: fixed;
-  z-index: 95;
+  z-index: 10001;
   display: grid;
   place-items: center;
   line-height: 1;
@@ -17936,3 +17936,23 @@ body.tint-vice .splash .vice-palm {
   background: var(--accent-soft);
 }
 .month-view button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Keep the next assessment visible during and after the splash handoff. */
+#schedule > .exam-box,
+body.app-reveal #schedule > .exam-box {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .free-day--landed .free-day-emoji { animation: none !important; }
+}
+
+@media (max-height: 600px) and (hover: none) {
+  #lessons > .free-day { padding-top: 8px; }
+  #lessons .free-day-stage { height: 92px; }
+}
+
+/* Карточку уже открывает заставка. Смена классов запуска не должна проявлять её повторно. */
+#schedule > #nowcard,
+body.app-reveal #schedule > #nowcard {
+  animation: none !important;
+}
