@@ -14407,6 +14407,12 @@ function dropSplash() {
 function flyEmoji(from, to, scene) {
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
+  if (!a.width || !b.width || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    from.style.visibility = "hidden";
+    scene.classList.remove("free-day--await");
+    scene.classList.add("free-day--landed");
+    return;
+  }
   const fly = el("span", "free-fly", from.textContent);
   fly.style.left = `${a.left}px`;
   fly.style.top = `${a.top}px`;
@@ -14417,7 +14423,7 @@ function flyEmoji(from, to, scene) {
   from.style.visibility = "hidden";
   const dx = b.left + b.width / 2 - (a.left + a.width / 2);
   const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-  const scale = b.height / a.height || 1;
+  const scale = parseFloat(getComputedStyle(to).fontSize) / parseFloat(getComputedStyle(from).fontSize) || 1;
   let landed = false;
   const land = () => {
     if (landed) return;
@@ -14436,7 +14442,7 @@ function flyEmoji(from, to, scene) {
     .animate(
       [
         { transform: "none" },
-        { transform: `translate(${dx * 0.45}px, ${dy * 0.3 - 26}px) scale(${scale * 1.18}) rotate(-8deg)`, offset: 0.45 },
+
         { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
       ],
       { duration: sp(680), easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" }
