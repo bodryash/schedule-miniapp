@@ -17950,3 +17950,9 @@ body.app-reveal #schedule > .exam-box {
   #lessons > .free-day { padding-top: 8px; }
   #lessons .free-day-stage { height: 92px; }
 }
+
+/* Карточку уже открывает заставка. Смена классов запуска не должна проявлять её повторно. */
+#schedule > #nowcard,
+body.app-reveal #schedule > #nowcard {
+  animation: none !important;
+}
