@@ -10495,7 +10495,31 @@ function onboardShow(step, direction) {
   onboard.box.scrollTop = 0;
 }
 
+let pickerClosing;
+
+function closePicker() {
+  if (pickerClosing || els.picker.hidden) return;
+  const destination = tab === "picker" ? "today" : tab;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !els.picker.animate) {
+    openTab(destination);
+    return;
+  }
+  const animation = els.picker.animate(
+    [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 8px" }],
+    { duration: 180, easing: "ease-in-out", fill: "forwards" }
+  );
+  pickerClosing = animation;
+  animation.finished.then(() => {
+    if (!els.picker.hidden) openTab(destination);
+  }, () => {}).finally(() => {
+    animation.cancel();
+    if (pickerClosing === animation) pickerClosing = null;
+  });
+}
+
 function showPicker() {
+  pickerClosing?.cancel();
+  pickerClosing = null;
   els.schedule.hidden = true;
   els.week.hidden = true;
   if (els.queues) els.queues.hidden = true;
@@ -15038,7 +15062,7 @@ async function init() {
     });
   }
   // Крестик закрывает настройки, не сохраняя изменений.
-  els.close.addEventListener("click", () => openTab(tab === "picker" ? "today" : tab));
+  els.close.addEventListener("click", closePicker);
 
   // Возврат в свёрнутое приложение — момент, когда расхождение с часами
   // максимально, а следующий тик ещё не наступил.
