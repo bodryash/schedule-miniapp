@@ -158,33 +158,14 @@ async function callTelegram(token, method, payload) {
   return response;
 }
 
-// Сохраняем только последнее подтверждение от Telegram. Явная отписка
-// удаляет его сразу, а временный сбой не меняет время подтверждения.
-const subscriptionConfirmed = new Map();
+// Объединяем только одновременные проверки. Каждый новый запуск
+// спрашивает Telegram заново, чтобы учитывать отписку.
 const subscriptionPending = new Map();
-const SUBSCRIPTION_FRESH_MS = 2 * 60_000;
-const SUBSCRIPTION_GRACE_MS = 15 * 60_000;
 
 async function raspnoteSubscription(env, userId) {
-  const confirmedAt = subscriptionConfirmed.get(userId);
-  if (confirmedAt !== undefined && Date.now() - confirmedAt < SUBSCRIPTION_FRESH_MS) return true;
-
   if (!subscriptionPending.has(userId)) {
-    subscriptionPending.set(userId, fetchRaspnoteSubscription(env, userId).then((subscribed) => {
-      if (subscribed === true) {
-        subscriptionConfirmed.delete(userId);
-        subscriptionConfirmed.set(userId, Date.now());
-        if (subscriptionConfirmed.size > 10_000) {
-          subscriptionConfirmed.delete(subscriptionConfirmed.keys().next().value);
-        }
-      } else if (subscribed === null && confirmedAt !== undefined
-        && Date.now() - confirmedAt < SUBSCRIPTION_GRACE_MS) {
-        return true;
-      } else {
-        subscriptionConfirmed.delete(userId);
-      }
-      return subscribed;
-    }).finally(() => subscriptionPending.delete(userId)));
+    subscriptionPending.set(userId, fetchRaspnoteSubscription(env, userId)
+      .finally(() => subscriptionPending.delete(userId)));
   }
   return subscriptionPending.get(userId);
 }
