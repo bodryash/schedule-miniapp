@@ -14802,11 +14802,54 @@ function reloadFreshPage() {
   return true;
 }
 
+async function canOpenTelegramApp() {
+  if (!tg?.initData || window.__webLogin) return true;
+
+  const result = await fetch(`${API_URL}/app/subscription`, {
+    method: "POST",
+    body: JSON.stringify({ initData: tg.initData }),
+    signal: AbortSignal.timeout(8500),
+  }).then((response) => response.json()).catch(() => null);
+
+  if (result?.ok && result.subscribed === true) return true;
+
+  if (result?.ok && result.subscribed === false) {
+    const message = "Сначала подпишитесь на канал @raspnote.";
+    const goToBot = () => {
+      const url = "https://t.me/FGPshedulebot?start=app_access";
+      try {
+        tg.openTelegramLink(url);
+        tg.close();
+      } catch {
+        location.replace(url);
+      }
+    };
+    try {
+      tg.showPopup({
+        message,
+        buttons: [
+          { id: "bot", type: "default", text: "Перейти к боту" },
+          { type: "close" },
+        ],
+      }, (id) => id === "bot" ? goToBot() : tg.close());
+    } catch {
+      alert(message);
+      goToBot();
+    }
+  } else {
+    fail(result?.error === "unauthorized"
+      ? "Откройте приложение заново через бота."
+      : "Не удалось проверить подписку. Откройте приложение ещё раз.");
+  }
+  return false;
+}
+
 async function init() {
   tg?.ready();
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  if (!(await canOpenTelegramApp())) return;
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
   // не нужна — прячем её с первого кадра, а не после загрузки.
