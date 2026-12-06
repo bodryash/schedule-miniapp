@@ -7,18 +7,18 @@ const gate = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="v
 const data = window.Telegram?.WebApp?.initData;
 if (data) fetch("/_beta/login", {method:"POST", body:data}).then(r => {
   if (r.ok) location.reload();
-  else document.getElementById("status").textContent = "Бета доступна только владельцу. Откройте её заново через /beta.";
+  else document.getElementById("status").textContent = "Бета доступна приглашённым аккаунтам. Откройте её заново через /beta.";
 }).catch(() => document.getElementById("status").textContent = "Не удалось войти. Откройте бету заново через /beta.");
 </script></html>`;
 
-export async function betaAccess(req, res, env, verify, readBody) {
+export async function betaAccess(req, res, env, verify, canAccess, readBody) {
   res.setHeader("Cache-Control", "private, no-store");
   if (req.url === "/_beta/login" && req.method === "POST") {
     const data = (await readBody(req)).toString("utf8");
     const params = new URLSearchParams(data);
     const age = Date.now()/1000 - Number(params.get("auth_date"));
     const user = !params.has("web") && age >= -30 && age < 300 && await verify(data, env.BOT_TOKEN);
-    if (!user || String(user.id) !== String(env.OWNER_ID)) {
+    if (!user || !(await canAccess(env, user.id))) {
       res.writeHead(403).end();
       return;
     }
