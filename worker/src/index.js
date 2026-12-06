@@ -1169,6 +1169,16 @@ async function groupHomework(env, groupId, range) {
 
 const isOwner = (env, id) => String(id) === String(env.OWNER_ID);
 
+// Отпечаток Telegram ID с ключом бота, чтобы не хранить сам ID в репозитории.
+const BETA_TESTER_FINGERPRINT = "876e942ecd935ef54d0276512e92e855f8e63ee64d694ba300c8f13a586ce091";
+
+export async function canAccessBeta(env, id) {
+  if (!Number.isSafeInteger(id) || id <= 0) return false;
+  return isOwner(env, id)
+    || toHex(await hmac(env.BOT_TOKEN, `beta-access:${id}`)) === BETA_TESTER_FINGERPRINT;
+}
+
+
 /** Может ли человек с этой подписью Telegram вносить домашку группе. */
 async function canEditHomework(env, initData, groupId) {
   if (!groupId) return false;
@@ -5778,17 +5788,17 @@ ${invite}`,
       return new Response("ok");
     }
 
-    // Тестовая версия приложения — только владельцу. Кнопка web_app, а не
-    // ссылка: так приложение получает подпись Telegram, как настоящее.
-    if (message && text.startsWith("/beta")) {
-      const owner = isOwner(env, message.chat.id);
+    // Кнопка web_app передаёт подпись Telegram для входа в закрытую бету.
+    if (message?.chat.type === "private" && /^\/beta(?:@\w+)?\s*$/.test(text)) {
+      const allowed = await canAccessBeta(env, message.from?.id);
       await callTelegram(env.BOT_TOKEN, "sendMessage", {
         chat_id: message.chat.id,
-        text: owner ? "🧪 Тестовая версия расписания (ветка beta). Студенты её не видят, обновляется сама после каждой выкладки." : "Команда недоступна.",
-        reply_markup: owner
+        text: allowed ? "🧪 Тестовая версия расписания (ветка beta)." : "Команда недоступна.",
+        reply_markup: allowed
           ? { inline_keyboard: [[{ text: "🧪 Открыть тестовую версию", web_app: { url: BETA_URL } }]] }
           : undefined,
       });
+      return new Response("ok");
     }
 
     // Удалить комментарий по номеру — только владелец.

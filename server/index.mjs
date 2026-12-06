@@ -51,7 +51,7 @@ if (TELEGRAM_BASE) {
     return direct(input, init);
   };
 }
-const { default: worker, verifyInitData } = await import("../worker/src/index.js");
+const { default: worker, verifyInitData, canAccessBeta } = await import("../worker/src/index.js");
 const PORT = Number(process.env.PORT || 8787);
 const DB_PATH = process.env.DB_PATH || join(here, "..", "data", "schedule.sqlite");
 // Сколько тела запроса принимаем: самое большое — план напоминаний на две
@@ -450,7 +450,7 @@ const server = createServer(async (req, res) => {
   const startedAt = performance.now();
   stats.requests += 1;
   if (req.url === "/_beta/check" || req.url === "/_beta/login") {
-    try { await betaAccess(req, res, env, verifyInitData, readBody); } catch { if (!res.headersSent) res.writeHead(403); res.end(); }
+    try { await betaAccess(req, res, env, verifyInitData, canAccessBeta, readBody); } catch { if (!res.headersSent) res.writeHead(403); res.end(); }
     return;
   }
   if (req.url !== "/healthz" && limited(req)) {
