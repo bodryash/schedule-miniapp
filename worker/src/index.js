@@ -4395,6 +4395,33 @@ export default {
       return fetch(`${MOVED_TO}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body });
     }
 
+    if (url.pathname === "/app/subscription" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const user = typeof body?.initData === "string"
+        ? await verifyInitData(body.initData, env.BOT_TOKEN)
+        : null;
+      if (!user?.id) return jsonReply({ ok: false, error: "unauthorized" });
+
+      try {
+        const response = await fetch(`https://api.telegram.org/bot${env.RASPNOTE_BOT_TOKEN || env.BOT_TOKEN}/getChatMember`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: "@raspnote", user_id: user.id }),
+          signal: AbortSignal.timeout(8000),
+        });
+        const data = await response.json();
+        if (response.ok && data.ok && data.result?.user?.id === user.id) {
+          const { status, is_member } = data.result;
+          const subscribed = ["creator", "administrator", "member"].includes(status)
+            || (status === "restricted" && is_member === true);
+          return jsonReply({ ok: true, subscribed });
+        }
+      } catch {
+        // При сбое Telegram подтверждение подписки нельзя выдать.
+      }
+      return jsonReply({ ok: false, error: "subscription_unavailable" });
+    }
+
     if (url.pathname === "/winter-theme" && request.method === "GET") {
       return jsonReply({ ok: true, enabled: await winterEnabled(env) });
     }
