@@ -159,19 +159,50 @@ async function callTelegram(token, method, payload) {
 }
 
 const SUBSCRIPTION_CHANNEL = "https://t.me/raspnote";
-const SUBSCRIPTION_PROMPT = "Сначала подпишитесь на @raspnote.\n\nЭто личный канал :Pасписания.";
+const SUBSCRIPTION_PROMPT = "Сначала подпишитесь на личный канал :Pасписания — @raspnote.";
 
 function appOpenButton(text, url = WEB_APP_URL) {
   return { text, callback_data: `app:open:${new URL(url).search}` };
 }
 
+// Сохраняем только последнее подтверждение от Telegram. Явная отписка
+// удаляет его сразу, а временный сбой не меняет время подтверждения.
+const subscriptionConfirmed = new Map();
+const subscriptionPending = new Map();
+const SUBSCRIPTION_FRESH_MS = 2 * 60_000;
+const SUBSCRIPTION_GRACE_MS = 15 * 60_000;
+
 async function raspnoteSubscription(env, userId) {
+  const confirmedAt = subscriptionConfirmed.get(userId);
+  if (confirmedAt !== undefined && Date.now() - confirmedAt < SUBSCRIPTION_FRESH_MS) return true;
+
+  if (!subscriptionPending.has(userId)) {
+    subscriptionPending.set(userId, fetchRaspnoteSubscription(env, userId).then((subscribed) => {
+      if (subscribed === true) {
+        subscriptionConfirmed.delete(userId);
+        subscriptionConfirmed.set(userId, Date.now());
+        if (subscriptionConfirmed.size > 10_000) {
+          subscriptionConfirmed.delete(subscriptionConfirmed.keys().next().value);
+        }
+      } else if (subscribed === null && confirmedAt !== undefined
+        && Date.now() - confirmedAt < SUBSCRIPTION_GRACE_MS) {
+        return true;
+      } else {
+        subscriptionConfirmed.delete(userId);
+      }
+      return subscribed;
+    }).finally(() => subscriptionPending.delete(userId)));
+  }
+  return subscriptionPending.get(userId);
+}
+
+async function fetchRaspnoteSubscription(env, userId) {
   try {
     const response = await fetch(`https://api.telegram.org/bot${env.RASPNOTE_BOT_TOKEN || env.BOT_TOKEN}/getChatMember`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: "@raspnote", user_id: userId }),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(3000),
     });
     const data = await response.json();
     if (!response.ok || data.ok !== true || data.result?.user?.id !== userId) return null;
