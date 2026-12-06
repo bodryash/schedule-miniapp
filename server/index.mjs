@@ -111,6 +111,7 @@ if (fresh) console.log(`Создана новая база: ${DB_PATH}`);
 const env = {
   STATS,
   BOT_TOKEN: process.env.BOT_TOKEN,
+  RASPNOTE_BOT_TOKEN: process.env.RASPNOTE_BOT_TOKEN,
   OWNER_ID: process.env.OWNER_ID,
   STATS_SALT: process.env.STATS_SALT,
   WEBHOOK_SECRET: process.env.WEBHOOK_SECRET,

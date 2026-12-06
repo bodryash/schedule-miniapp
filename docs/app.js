@@ -12615,6 +12615,25 @@ function pcDaySummary(group) {
   requestAnimationFrame(() => line.classList.add("splash-today--in"));
 }
 
+function telegramLoginWidget() {
+  window.onTelegramAuth = (user) => {
+    try {
+      localStorage.setItem("schedule.weblogin", JSON.stringify(user));
+    } catch {
+      // без памяти вход не сохранится
+    }
+    location.reload();
+  };
+  const widget = document.createElement("script");
+  widget.async = true;
+  widget.src = "https://telegram.org/js/telegram-widget.js?22";
+  widget.dataset.telegramLogin = "FGPshedulebot";
+  widget.dataset.size = "medium";
+  widget.dataset.radius = "12";
+  widget.dataset.onauth = "onTelegramAuth(user)";
+  return widget;
+}
+
 function initWebLogin() {
   // Название в меню слева (видно только на компьютере): знак :P и «:Расписание».
   if (els.tabs && !els.tabs.querySelector(".web-brand")) {
@@ -12655,29 +12674,12 @@ function initWebLogin() {
     box.append(out);
   } else {
     box.append(el("p", "web-login-hint", t("Войдите, чтобы работали Подслушка, напоминания и всё личное")));
-    window.onTelegramAuth = (user) => {
-      try {
-        localStorage.setItem("schedule.weblogin", JSON.stringify(user));
-      } catch {
-        // без памяти вход не сохранится
-      }
-      location.reload();
-    };
-    const widget = document.createElement("script");
-    widget.async = true;
-    widget.src = "https://telegram.org/js/telegram-widget.js?22";
-    widget.dataset.telegramLogin = "FGPshedulebot";
-    widget.dataset.size = "medium";
-    widget.dataset.radius = "12";
-    widget.dataset.onauth = "onTelegramAuth(user)";
-    widget.dataset.requestAccess = "write";
-    box.append(widget);
+    box.append(telegramLoginWidget());
   }
   const about = el("a", "web-about", t("Об этом приложении"));
   about.href = "about/";
   els.tabs.append(webSettingsButton(), webForumButton(), about, box);
 }
-initWebLogin();
 // Кнопка Подслушки «дышит», пока её сегодня не открывали: мягко привлекает
 // внимание, но не мешает тем, кто уже заходил.
 const FORUM_SEEN_KEY = "schedule.forumSeen";
@@ -14826,11 +14828,77 @@ function reloadFreshPage() {
   return true;
 }
 
+async function requireChannelSubscription() {
+  const dialog = el("dialog", "subscription-gate");
+  const title = el("h1", "", "Подписка на @raspnote");
+  title.id = "subscription-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const status = el("p", "", "Проверяем подписку…");
+  status.setAttribute("role", "status");
+  const channel = el("a", "", "Открыть канал");
+  channel.href = "https://t.me/raspnote";
+  channel.target = "_blank";
+  channel.rel = "noopener noreferrer";
+  const retry = el("button", "", "Проверить подписку");
+  retry.type = "button";
+  retry.hidden = true;
+  dialog.append(title, status, channel, retry);
+  dialog.addEventListener("cancel", (event) => event.preventDefault());
+  document.body.append(dialog);
+  dialog.showModal();
+
+  const showLogin = () => {
+    if (tg?.initData && !window.__webLogin) {
+      status.textContent = "Вход устарел. Закройте и снова откройте приложение в Telegram.";
+      return;
+    }
+    status.textContent = "Войдите через Telegram, чтобы подтвердить подписку.";
+    dialog.append(telegramLoginWidget());
+  };
+
+  if (!tg?.initData) {
+    showLogin();
+    return false;
+  }
+
+  return new Promise((resolve) => {
+    const check = async () => {
+      retry.disabled = true;
+      status.textContent = "Проверяем подписку…";
+      const result = await fetch(`${API_URL}/app/subscription`, {
+        method: "POST",
+        body: JSON.stringify({ initData: tg.initData }),
+        signal: AbortSignal.timeout(10000),
+      }).then((response) => response.json()).catch(() => null);
+
+      if (result?.ok && result.subscribed === true) {
+        dialog.close();
+        dialog.remove();
+        resolve(true);
+      } else if (result?.error === "unauthorized") {
+        retry.hidden = true;
+        showLogin();
+        resolve(false);
+      } else {
+        status.textContent = result?.ok && result.subscribed === false
+          ? "Подпишитесь на канал, затем нажмите «Проверить подписку»."
+          : "Проверка временно недоступна. Попробуйте ещё раз.";
+        retry.hidden = false;
+        retry.disabled = false;
+      }
+    };
+    retry.addEventListener("click", check);
+    check();
+  });
+}
+
 async function init() {
   tg?.ready();
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  if (!(await requireChannelSubscription())) return;
+  initWebLogin();
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
   // не нужна — прячем её с первого кадра, а не после загрузки.
