@@ -202,11 +202,15 @@ async function handleAppOpen(env, query, action, search) {
   await callTelegram(env.BOT_TOKEN, "answerCallbackQuery", answer).catch(() => {});
   if (answer.show_alert) return;
 
+  await sendAppAccess(env, chat.id, subscribed, search);
+}
+
+async function sendAppAccess(env, chatId, subscribed, search = "") {
   if (subscribed === true) {
     const url = new URL(WEB_APP_URL);
     if (search) url.search = search;
     await callTelegram(env.BOT_TOKEN, "sendMessage", {
-      chat_id: chat.id,
+      chat_id: chatId,
       text: "Расписание 👇",
       reply_markup: { inline_keyboard: [[{ text: "📅 Открыть приложение", web_app: { url: url.href } }]] },
     });
@@ -214,7 +218,7 @@ async function handleAppOpen(env, query, action, search) {
   }
 
   await callTelegram(env.BOT_TOKEN, "sendMessage", {
-    chat_id: chat.id,
+    chat_id: chatId,
     text: subscribed === false
       ? "Сначала подпишитесь на канал @raspnote."
       : "Сейчас не получилось проверить подписку. Попробуйте ещё раз.",
@@ -4463,6 +4467,18 @@ export default {
       return fetch(`${MOVED_TO}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body });
     }
 
+    if (url.pathname === "/app/subscription" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const user = typeof body?.initData === "string"
+        ? await verifyInitData(body.initData, env.BOT_TOKEN)
+        : null;
+      if (!user?.id) return jsonReply({ ok: false, error: "unauthorized" });
+      const subscribed = await raspnoteSubscription(env, user.id);
+      return jsonReply(subscribed === null
+        ? { ok: false, error: "subscription_unavailable" }
+        : { ok: true, subscribed });
+    }
+
     if (url.pathname === "/winter-theme" && request.method === "GET") {
       return jsonReply({ ok: true, enabled: await winterEnabled(env) });
     }
@@ -5238,6 +5254,12 @@ export default {
           stamp
         )
         .run();
+    }
+
+    if (message?.chat.type === "private" && message.from?.id
+      && /^\/start(?:@\w+)?\s+app_access$/.test(text)) {
+      await sendAppAccess(env, message.chat.id, await raspnoteSubscription(env, message.from.id));
+      return new Response("ok");
     }
 
     // Отвечаем только на команды; на всё остальное молчим, но подтверждаем
