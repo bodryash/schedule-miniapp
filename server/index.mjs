@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./d1.mjs";
 import { betaAccess } from "./beta-access.mjs";
+import { RASPNOTE_TOPIC_PATH, raspnoteDiscussion } from "./raspnote.mjs";
 import tls from "node:tls";
 
 // Node 24 по умолчанию шлёт в начале TLS ещё и пост-квантовый ключ — первый
@@ -464,6 +465,13 @@ const server = createServer(async (req, res) => {
       STATS.raw.prepare("SELECT 1").get();
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
+      return;
+    }
+
+    if (req.url === RASPNOTE_TOPIC_PATH && req.method === "POST") {
+      const result = await raspnoteDiscussion(req, STATS.raw, env.BOT_TOKEN, readBody);
+      res.writeHead(result.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(JSON.stringify(result.json));
       return;
     }
 
