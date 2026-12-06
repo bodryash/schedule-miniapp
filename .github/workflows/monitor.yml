@@ -60,17 +60,18 @@ jobs:
               code, _, html, _ = fetch(prod + "/?v=" + version)
               unauthorized, _, _, _ = fetch(endpoint, b'{"initData":"hash=invalid"}',
                   {"Origin":prod,"Content-Type":"text/plain"})
-              if code == 200 and b"app.js?session=12&v=" in html and unauthorized == 400:
+              if code == 200 and b"app.js?session=13&v=" in html and unauthorized == 400:
                   break
               time.sleep(8)
           else:
               raise SystemExit("Production subscription frontend or backend has not deployed")
 
-          code, _, script, _ = fetch(prod + "/app.js?session=12&v=" + version)
+          code, _, script, _ = fetch(prod + "/app.js?session=13&v=" + version)
           assert code == 200
           flow = script.split(b"function subscriptionPopup(",1)[1].split(b"async function init()",1)[0]
           assert flow.count(b"tg.showPopup(") == 1 and b"showModal" not in flow
           assert b"window.__webLogin" in flow and b"splash-subscription-status" in flow
+          assert "Открыть в браузере".encode() in flow
           data_code, _, data, _ = fetch(prod + "/data/schedule.json")
           assert data_code == 200 and "lessons" in json.loads(data)
           print("Production assets and ordinary browser schedule data: verified")
