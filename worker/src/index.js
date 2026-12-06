@@ -4453,6 +4453,11 @@ export default {
     }
 
     if (url.pathname === "/app/subscription" && request.method === "POST") {
+      // Совместимость с закэшированными версиями основного приложения.
+      // Сервер проверяет подписку только для закрытой беты.
+      if (request.headers.get("Origin") !== new URL(BETA_URL).origin) {
+        return jsonReply({ ok: true, subscribed: true });
+      }
       const body = await request.json().catch(() => null);
       const user = typeof body?.initData === "string"
         ? await verifyInitData(body.initData, env.BOT_TOKEN)
