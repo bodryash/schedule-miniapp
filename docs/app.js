@@ -14858,9 +14858,9 @@ async function canOpenTelegramApp() {
     const unauthorized = result?.error === "unauthorized";
     const notSubscribed = result?.ok === true && result.subscribed === false;
     const message = unauthorized
-      ? "Откройте бету заново через бота."
+      ? "Откройте приложение заново через бота."
       : notSubscribed
-        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте бету снова."
+        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте расписание снова."
         : "Не удалось проверить подписку. Попробуйте ещё раз.";
     const action = unauthorized ? null : notSubscribed
       ? { id: "channel", type: "default", text: "Открыть канал" }
