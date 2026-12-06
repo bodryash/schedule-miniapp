@@ -23,8 +23,9 @@
 1. **Данные и сервер** (`docs/data/**`, `server/`, `worker/`, `tools/`):
    ветка от свежего `origin/main` → PR в `main` → squash-слияние → затем
    `main` вливается в `beta` (`git checkout beta && git merge origin/main && git push`).
-2. **Только приложение** (`docs/app.js`, `docs/*.css`, `docs/index.html`):
-   сначала **только в `beta`**. В `main` — лишь когда владелец скажет «грузи».
+2. **Исправления приложения** (`docs/app.js`, `docs/*.css`, `docs/index.html`)
+   сразу идут в `main`. **Нововведения** сначала идут в закрытую `beta`.
+   Нововведения переносятся в `main` по команде владельца «грузи».
 3. После любых изменений данных расписания:
    ```bash
    python3 tools/landing_pages.py

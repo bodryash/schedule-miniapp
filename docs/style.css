@@ -12406,27 +12406,17 @@ body.onboarding #tabs {
   inset: 0;
   overflow-y: auto;
   padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
-  animation: onboard-in-next 300ms var(--ease-soft, ease) both;
+  --onboard-enter-x: 16px;
+  animation: onboard-in 220ms var(--ease-soft, ease) both;
 }
 
 .onboard-page--prev {
-  animation-name: onboard-in-prev;
+  --onboard-enter-x: -16px;
 }
 
-.onboard-page--out-left {
-  animation: onboard-out-left 300ms var(--ease-soft, ease) both;
-  pointer-events: none;
+@keyframes onboard-in {
+  from { transform: translateX(var(--onboard-enter-x)); opacity: 0; }
 }
-
-.onboard-page--out-right {
-  animation: onboard-out-right 300ms var(--ease-soft, ease) both;
-  pointer-events: none;
-}
-
-@keyframes onboard-in-next { from { transform: translateX(40%); opacity: 0; } }
-@keyframes onboard-in-prev { from { transform: translateX(-40%); opacity: 0; } }
-@keyframes onboard-out-left { to { transform: translateX(-40%); opacity: 0; } }
-@keyframes onboard-out-right { to { transform: translateX(40%); opacity: 0; } }
 
 .onboard-top {
   display: flex;
@@ -12584,9 +12574,7 @@ body.onboarding #tabs {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .onboard-page,
-  .onboard-page--out-left,
-  .onboard-page--out-right {
+  .onboard-page {
     animation: none;
   }
 }
@@ -16298,7 +16286,7 @@ section .ask {
 section {
   animation: none;
 }
-section > :not(.bar--schedule):not(.menu-pop):not(.sheet-backdrop) {
+section:not(.onboard):not(.pc-card) > :not(.bar--schedule):not(.menu-pop):not(.sheet-backdrop):not(.pc-aside) {
   animation: appear 300ms var(--ease-soft);
 }
 .bar--schedule {
@@ -17304,7 +17292,7 @@ body.sheet-open .bar-hint {
   100% { opacity: 0; }
 }
 /* Расписание под заставкой проступает из того же тумана. */
-body.app-reveal #schedule > * {
+body.app-reveal #schedule > :not(.pc-aside) {
   animation: app-fog-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes app-fog-in {
@@ -17365,7 +17353,7 @@ body.app-reveal #schedule > .bar--schedule,
 body.app-reveal #schedule > #days {
   animation: none !important;
 }
-body.app-reveal #schedule > :not(.bar--schedule):not(#days) {
+body.app-reveal #schedule > :not(.bar--schedule):not(#days):not(.pc-aside) {
   animation: app-fog-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 /* Смена раздела: шапка тоже не проявляется заново. */

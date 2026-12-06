@@ -10372,7 +10372,7 @@ function onboardFinish(role) {
 function onboardShow(step, direction) {
   onboard.current = step;
   const steps = ["who", "uni", "faculty", "course", "group"];
-  const page = el("div", `onboard-page onboard-page--${direction > 0 ? "next" : "prev"}`);
+  const page = el("div", direction > 0 ? "onboard-page" : "onboard-page onboard-page--prev");
   const top = el("div", "onboard-top");
   const back = el("button", "onboard-back", "←");
   back.type = "button";
@@ -10486,13 +10486,12 @@ function onboardShow(step, direction) {
   body.append(more);
   page.append(body);
 
-  const old = onboard.box.querySelector(".onboard-page:not(.onboard-page--out)");
-  if (old) {
-    old.classList.add("onboard-page--out", direction > 0 ? "onboard-page--out-left" : "onboard-page--out-right");
-    setTimeout(() => old.remove(), 320);
+  onboard.box.replaceChildren(page);
+  const title = body.querySelector("h1");
+  if (title) {
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
   }
-  onboard.box.append(page);
-  onboard.box.scrollTop = 0;
 }
 
 let pickerClosing;
