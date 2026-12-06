@@ -116,7 +116,7 @@ r = await api("post", { text: "куплю траву недорого", anon: tr
 sent.length = 0;
 r = await api("reply", { post: postId, text: "Во вторник в 14:00, смотри в расписании", anon: true }, 200);
 await settle();
-ok(sent.some((m) => m.method === "sendMessage" && String(m.chat_id) === "100" && /Ответили на ваш пост/.test(m.text || "") && m.reply_markup?.inline_keyboard?.[0]?.[0]?.web_app?.url?.includes("?forum=" + postId)), "автору поста пришло уведомление со ссылкой на тему");
+ok(sent.some((m) => m.method === "sendMessage" && String(m.chat_id) === "100" && /Ответили на ваш пост/.test(m.text || "") && m.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === "app:open:?forum=" + postId), "автору поста пришло уведомление со ссылкой на тему");
 ok(r.ok && !r.pending, "ответ публикуется сразу", JSON.stringify(r));
 const rep1 = r.reply;
 r = await api("reply", { post: postId, text: "Спасибо большое!", anon: true }, 100);
