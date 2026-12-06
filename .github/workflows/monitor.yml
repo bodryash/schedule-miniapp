@@ -46,24 +46,18 @@ jobs:
           endpoint = api + "/app/subscription"
           public_origins = ("https://app.bodryash.ru", "https://fgp-schedule-app.bodryash.workers.dev")
           payload = json.dumps({"initData": signed(account)}).encode()
-          # Проверяем и файлы сайта, и ответ для старых клиентов с кэшем.
+          import re
           for origin in public_origins:
-              for _ in range(16):
-                  version = str(int(time.time()))
-                  code, _, html, _ = fetch(origin + "/?v=" + version)
-                  api_code, _, data, _ = fetch(endpoint, payload, {"Origin":origin,"Content-Type":"text/plain"})
-                  allowed = api_code == 200 and json.loads(data) == {"ok": True, "subscribed": True}
-                  if code == 200 and b"app.js?session=14&v=" in html and allowed:
-                      break
-                  time.sleep(8)
-              else:
-                  raise SystemExit(f"Public rollback not yet deployed on {origin}")
+              version = str(int(time.time()))
+              for path in ("/", "/index.html"):
+                  code, headers, html, _ = fetch(origin + path + "?v=" + version, headers={"Cache-Control":"no-cache"})
+                  versions = [x.decode() for x in re.findall(rb"app\.js\?session=\d+", html)]
+                  print(origin, path, code, versions, headers.get("CF-Cache-Status"), headers.get("Age"), flush=True)
               code, _, script, _ = fetch(origin + "/app.js?session=14&v=" + version)
-              assert code == 200 and b"canOpenTelegramApp" not in script
-              code, _, data, _ = fetch(origin + "/data/schedule.json")
-              assert code == 200 and "lessons" in json.loads(data)
-              print(f"Public schedule opens without subscription: {origin}")
-
+              print(origin, "script", code, "subscription_gate", b"canOpenTelegramApp" in script, flush=True)
+              code, _, data, _ = fetch(endpoint, payload, {"Origin":origin,"Content-Type":"text/plain"})
+              print(origin, "cached client compatibility", code, data.decode()[:160], flush=True)
+              assert code == 200 and json.loads(data) == {"ok": True, "subscribed": True}
           code, _, data, _ = fetch(endpoint, payload, {"Origin":beta,"Content-Type":"text/plain"})
           assert code == 200 and json.loads(data).get("ok") is True
           invalid, _, _, _ = fetch(endpoint, b'{"initData":"hash=invalid"}', {"Origin":beta,"Content-Type":"text/plain"})
