@@ -14,11 +14,34 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           ACCOUNT: ${{ inputs.account }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
         run: |
           python3 - <<'PY'
-          import hmac, os
-          account = os.environ["ACCOUNT"]
-          assert account.isdecimal()
-          print("::add-mask::" + account)
-          print("beta fingerprint:", hmac.digest(os.environ["BOT_TOKEN"].encode(), ("beta-access:" + account).encode(), "sha256").hex())
+          import hashlib, hmac, json, os, time, urllib.error, urllib.parse, urllib.request
+          account = int(os.environ["ACCOUNT"])
+          print(f"::add-mask::{account}")
+          owner = int(os.environ["OWNER_ID"])
+          token = os.environ["BOT_TOKEN"].encode()
+          key = hmac.digest(b"WebAppData", token, "sha256")
+
+          def login(tg_id):
+              values = {"auth_date": str(int(time.time())), "user": json.dumps({"id": tg_id})}
+              canonical = "\n".join(f"{k}={v}" for k,v in sorted(values.items()))
+              values["hash"] = hmac.new(key, canonical.encode(), hashlib.sha256).hexdigest()
+              req = urllib.request.Request("https://beta.bodryash.ru/_beta/login", data=urllib.parse.urlencode(values).encode())
+              try:
+                  with urllib.request.urlopen(req, timeout=8) as response:
+                      return response.status
+              except urllib.error.HTTPError as exc:
+                  return exc.code
+
+          for _ in range(12):
+              if login(account) == 204:
+                  break
+              time.sleep(8)
+          else:
+              raise SystemExit("Invited account not accepted")
+          assert login(owner) == 204, "Owner access failed"
+          assert login(1) == 403, "Uninvited account was accepted"
+          print("Live beta login: invited account and owner accepted; unrelated account denied")
           PY
