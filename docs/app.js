@@ -14826,77 +14826,60 @@ function reloadFreshPage() {
   return true;
 }
 
+function subscriptionPopup(message, action) {
+  const buttons = action ? [action] : [];
+  buttons.push({ type: "close" });
+  return new Promise((resolve) => {
+    try {
+      tg.showPopup({ message, buttons }, resolve);
+    } catch {
+      if (action) {
+        resolve(confirm(message) ? action.id : null);
+      } else {
+        alert(message);
+        resolve(null);
+      }
+    }
+  });
+}
+
 async function canOpenTelegramApp() {
   if (!tg?.initData || window.__webLogin) return true;
 
-  const check = () => fetch(`${API_URL}/app/subscription`, {
-    method: "POST",
-    body: JSON.stringify({ initData: tg.initData }),
-    signal: AbortSignal.timeout(4500),
-  }).then((response) => response.json()).catch(() => null);
+  for (;;) {
+    const result = await fetch(`${API_URL}/app/subscription`, {
+      method: "POST",
+      body: JSON.stringify({ initData: tg.initData }),
+      signal: AbortSignal.timeout(4500),
+    }).then((response) => response.json()).catch(() => null);
 
-  const result = await check();
-  if (result?.ok === true && result.subscribed === true) return true;
+    if (result?.ok === true && result.subscribed === true) return true;
 
-  return new Promise((resolve) => {
-    const dialog = el("dialog", "beta-subscription");
-    const text = el("p");
-    text.id = "beta-subscription-message";
-    text.setAttribute("aria-live", "polite");
-    dialog.setAttribute("aria-labelledby", text.id);
+    const unauthorized = result?.error === "unauthorized";
+    const notSubscribed = result?.ok === true && result.subscribed === false;
+    const message = unauthorized
+      ? "Откройте бету заново через бота."
+      : notSubscribed
+        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте бету снова."
+        : "Не удалось проверить подписку. Попробуйте ещё раз.";
+    const action = unauthorized ? null : notSubscribed
+      ? { id: "channel", type: "default", text: "Открыть канал" }
+      : { id: "retry", type: "default", text: "Проверить ещё раз" };
+    const choice = await subscriptionPopup(message, action);
+    if (choice === "retry") continue;
 
-    const finish = (allowed) => {
-      dialog.remove();
-      resolve(allowed);
-      if (!allowed) tg.close();
-    };
-    const channel = el("button", "primary", "Открыть канал");
-    channel.type = "button";
-    channel.addEventListener("click", () => {
+    if (choice === "channel") {
       const url = "https://t.me/raspnote";
       try {
         tg.openTelegramLink(url);
       } catch {
-        window.open(url, "_blank", "noopener");
+        location.replace(url);
+        return false;
       }
-    });
-    const retry = el("button", "", "Проверить ещё раз");
-    retry.type = "button";
-    const update = (response) => {
-      if (response?.ok === true && response.subscribed === true) {
-        finish(true);
-        return;
-      }
-      const unauthorized = response?.error === "unauthorized";
-      const notSubscribed = response?.ok === true && response.subscribed === false;
-      channel.hidden = !notSubscribed;
-      retry.hidden = unauthorized;
-      retry.disabled = false;
-      retry.classList.toggle("primary", !notSubscribed);
-      text.textContent = unauthorized
-        ? "Откройте бету заново через бота."
-        : notSubscribed
-          ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. Затем нажмите «Проверить ещё раз»."
-          : "Не удалось проверить подписку. Попробуйте ещё раз.";
-    };
-    retry.addEventListener("click", async () => {
-      retry.disabled = true;
-      text.textContent = "Проверяем подписку…";
-      const response = await check();
-      if (dialog.isConnected) update(response);
-    });
-    const close = el("button", "", "Закрыть");
-    close.type = "button";
-    close.addEventListener("click", () => finish(false));
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      finish(false);
-    });
-    dialog.append(text, channel, retry, close);
-    update(result);
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+    }
+    tg.close();
+    return false;
+  }
 }
 
 async function init() {
