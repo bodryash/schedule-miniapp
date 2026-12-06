@@ -14832,13 +14832,13 @@ async function canOpenTelegramApp() {
   const result = await fetch(`${API_URL}/app/subscription`, {
     method: "POST",
     body: JSON.stringify({ initData: tg.initData }),
-    signal: AbortSignal.timeout(8500),
+    signal: AbortSignal.timeout(5000),
   }).then((response) => response.json()).catch(() => null);
 
   if (result?.ok && result.subscribed === true) return true;
 
   if (result?.ok && result.subscribed === false) {
-    const message = "Сначала подпишитесь на @raspnote.\n\nЭто личный канал :Pасписания.";
+    const message = "Сначала подпишитесь на личный канал :Pасписания — @raspnote.";
     const goToBot = () => {
       const url = "https://t.me/FGPshedulebot?start=app_access";
       try {
@@ -14873,6 +14873,7 @@ async function init() {
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  const tenantsReady = loadTenants();
   if (!(await canOpenTelegramApp())) return;
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
@@ -14883,7 +14884,7 @@ async function init() {
   // Страховка: что бы ни случилось с загрузкой, заставка не зависнет.
   setTimeout(dropSplash, SPLASH_MAX + 1500);
 
-  await loadTenants();
+  await tenantsReady;
 
   // Переводы названий грузим вместе с расписанием; не загрузились —
   // покажем по-русски, но расписание откроется.
