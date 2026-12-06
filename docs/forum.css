@@ -3381,3 +3381,29 @@ body.fm-open .minihead {
     visibility: hidden;
   }
 }
+
+.fm-attendance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px 4px;
+}
+.fm-attendance button {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.fm-attendance button[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+.fm-attendance button:disabled {
+  opacity: 0.55;
+}
+.fm-attendance-status:not(:empty) {
+  flex-basis: 100%;
+}

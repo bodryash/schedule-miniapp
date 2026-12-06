@@ -2027,8 +2027,42 @@
     });
     acts.append(votes, talk);
     box.append(acts);
+    if (post.event) box.append(attendanceControl(post.id));
     queueMicrotask(() => paintThreadPost(false));
     return box;
+  }
+
+  function attendanceControl(post) {
+    const panel = document.createElement("div");
+    panel.className = "fm-attendance";
+    const status = Object.assign(document.createElement("span"), { className: "fm-attendance-status" });
+    status.setAttribute("role", "status");
+    let mine = 0;
+    const buttons = [[1, t("Пойду")], [-1, t("Не пойду")]].map(([choice, label]) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: label, disabled: true });
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => update(mine === choice ? 0 : choice));
+      return { button, choice, label };
+    });
+    async function update(choice) {
+      buttons.forEach(({ button }) => { button.disabled = true; });
+      try {
+        const result = await request("attendance", { post, choice });
+        mine = result.mine;
+        for (const { button, choice: value, label } of buttons) {
+          button.textContent = `${label} · ${value === 1 ? result.going : result.declined}`;
+          button.setAttribute("aria-pressed", String(mine === value));
+        }
+        status.textContent = "";
+      } catch (error) {
+        status.textContent = errorText(error);
+      } finally {
+        buttons.forEach(({ button }) => { button.disabled = false; });
+      }
+    }
+    panel.append(...buttons.map(({ button }) => button), status);
+    update();
+    return panel;
   }
 
   function paintThreadPost(animated) {

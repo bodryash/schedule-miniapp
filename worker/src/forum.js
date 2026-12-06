@@ -39,6 +39,7 @@ const REPLY_GAP_SEC = 8;
 // уходит на проверку, владелец получает предупреждение.
 const FLOOD_POSTS_PER_HOUR = 25;
 const TAG_MAX = 40;
+const EVENT_TAG = "Афиша";
 
 /* ---------- Фото в постах: правила ----------
  * • одно фото на пост, только в постах (не в ответах);
@@ -363,6 +364,7 @@ function viewPost(env, row, user, perm, vote) {
     hue: who.hue,
     anon: Boolean(row.anon),
     tag: row.tag || "",
+    event: row.tag === EVENT_TAG && isOwner(env, row.tg_id) && row.hidden === 0 ? true : undefined,
     pinned: Boolean(row.pinned),
     // Под своим именем человек сам выбрал быть узнаваемым: даём ссылку на его
     // профиль Telegram (если у него есть @ник). У анонимов её нет никогда.
@@ -490,11 +492,12 @@ export async function forumApi(env, action, body, user, notify, tell) {
 
   // Забаненный (общий бан /ban) читает, но не пишет, не жалуется и не лайкает.
   const ban = owner ? null : await activeBan(env, user.id);
-  const writing = ["post", "reply", "like", "vote", "report", "edit"].includes(action);
-  if (ban && writing) return fail("banned", 403, { banned: ban });
+  const writing = ["post", "reply", "like", "vote", "report", "edit", "attendance"].includes(action);
+  if (ban && writing && !(action === "attendance" && body.choice === undefined)) return fail("banned", 403, { banned: ban });
 
   if (action === "list") return list(env, body, user, who, ban);
   if (action === "poll") return poll(env, body, user, who);
+  if (action === "attendance") return attendance(env, body, user);
   if (action === "replies") return replies(env, body, user, who, ban);
   if (action === "post") return createPost(env, body, user, who, notify);
   if (action === "reply") return createReply(env, body, user, who, notify, tell);
@@ -606,6 +609,28 @@ async function poll(env, body, user, who) {
     review = r?.n || 0;
   }
   return { status: 200, json: { ok: true, count: row?.n || 0, review } };
+}
+
+async function attendance(env, body, user) {
+  const post = Number(body.post);
+  const choice = body.choice;
+  if (!Number.isSafeInteger(post) || post < 1 || ![undefined, 0, 1, -1].includes(choice)) return fail("bad request");
+  const row = await env.STATS.prepare("SELECT tg_id, tag FROM forum_posts WHERE id = ? AND hidden = 0").bind(post).first();
+  if (!row || row.tag !== EVENT_TAG || !isOwner(env, row.tg_id)) return fail("not found", 404);
+  if (choice === 0) {
+    await env.STATS.prepare("DELETE FROM forum_attendance WHERE post = ? AND tg_id = ?").bind(post, user.id).run();
+  } else if (choice !== undefined) {
+    await env.STATS.prepare(
+      "INSERT INTO forum_attendance (post, tg_id, choice) VALUES (?, ?, ?) ON CONFLICT(post, tg_id) DO UPDATE SET choice = excluded.choice"
+    ).bind(post, user.id, choice).run();
+  }
+  const counts = await env.STATS.prepare(
+    `SELECT COUNT(CASE WHEN choice = 1 THEN 1 END) AS going,
+            COUNT(CASE WHEN choice = -1 THEN 1 END) AS declined,
+            COALESCE(MAX(CASE WHEN tg_id = ? THEN choice END), 0) AS mine
+     FROM forum_attendance WHERE post = ?`
+  ).bind(user.id, post).first();
+  return { status: 200, json: { ok: true, ...counts } };
 }
 
 async function replies(env, body, user, who, ban) {
