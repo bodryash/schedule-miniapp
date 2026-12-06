@@ -15121,12 +15121,15 @@ async function init() {
   // Пришли по ссылке «поделиться» — спросим, когда заставка уйдёт.
   setTimeout(acceptShared, SPLASH_MIN + 600);
   setTimeout(acceptInvite, SPLASH_MIN + 700);
-  // Из бота: «вам ответили» — кнопка ведёт прямо в это обсуждение.
-  const talk = Number(new URLSearchParams(location.search).get("forum"));
-  const talkReply = Number(new URLSearchParams(location.search).get("reply")) || 0;
+  // Прямой запуск из Telegram и кнопки в сообщениях бота открывают одну и ту же тему.
+  const launchParams = new URLSearchParams(location.search);
+  const startParam = tg?.initDataUnsafe?.start_param || launchParams.get("tgWebAppStartParam") || "";
+  const discussion = /^f_([1-9][0-9]{0,8})(?:_([1-9][0-9]{0,8}))?$/.exec(startParam);
+  const talk = Number(discussion ? discussion[1] : launchParams.get("forum"));
+  const talkReply = Number(discussion ? discussion[2] : launchParams.get("reply")) || 0;
   if (talk > 0) setTimeout(() => openForum({ thread: talk, reply: talkReply }), SPLASH_MIN + 900);
   // Из «Поделиться результатом» в 2048 — сразу в игру.
-  if (new URLSearchParams(location.search).get("game")) setTimeout(openGame, SPLASH_MIN + 900);
+  if (launchParams.get("game")) setTimeout(openGame, SPLASH_MIN + 900);
 }
 
 init();
