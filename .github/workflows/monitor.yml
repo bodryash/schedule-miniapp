@@ -43,33 +43,45 @@ jobs:
               except urllib.error.HTTPError as exc:
                   return exc.code, exc.headers, exc.read(), round(time.monotonic() - started, 2)
 
-          code, headers, _, duration = fetch(beta + "/_beta/login", init_data.encode())
-          print("Invited account beta login:", code, duration)
-          cookie = headers.get("Set-Cookie", "").split(";", 1)[0]
-          for path in ("/", "/?v=account-check", "/app.js?session=6&v=account-check", "/data/tenants.json"):
-              code, headers, body, duration = fetch(beta + path, headers={"Cookie":cookie})
-              print(path, "status", code, "time", duration, "size", len(body))
-          for _ in range(12):
+          prod = "https://app.bodryash.ru"
+          endpoint = api + "/app/subscription"
+          expected = {}
+          for label, tg_id in (("owner", owner), ("invited", account)):
+              code, _, body, _ = fetch("https://api.telegram.org/bot" + token.decode() + "/getChatMember",
+                  json.dumps({"chat_id":"@raspnote","user_id":tg_id}).encode(),
+                  {"Content-Type":"application/json"})
+              assert code == 200, f"Telegram membership fetch failed for {label}"
+              member = json.loads(body)["result"]
+              expected[label] = member["status"] in ("creator","administrator","member") or (
+                  member["status"] == "restricted" and member.get("is_member") is True)
+
+          for _ in range(16):
               version = str(int(time.time()))
-              code, _, html, _ = fetch(beta + "/?v=" + version, headers={"Cookie":cookie})
-              if code == 200 and b"app.js?session=11&v=" in html:
-                  script_code, _, script, _ = fetch(beta + "/app.js?session=11&v=" + version, headers={"Cookie":cookie})
-                  style_code, _, style, _ = fetch(beta + "/style.css?session=11&v=" + version, headers={"Cookie":cookie})
-                  assert script_code == style_code == 200
-                  flow = script.split(b"function subscriptionPopup(", 1)[1].split(b"async function init()", 1)[0]
-                  assert flow.count(b"tg.showPopup(") == 1 and b"showModal" not in flow
-                  assert "личный канал :Pасписания — @raspnote".encode() in flow
-                  assert b".beta-subscription" not in style
-                  print("Live beta popup recovery: deployed")
+              code, _, html, _ = fetch(prod + "/?v=" + version)
+              unauthorized, _, _, _ = fetch(endpoint, b'{"initData":"hash=invalid"}',
+                  {"Origin":prod,"Content-Type":"text/plain"})
+              if code == 200 and b"app.js?session=12&v=" in html and unauthorized == 400:
                   break
               time.sleep(8)
           else:
-              raise SystemExit("Beta session 11 did not deploy")
-          payload = json.dumps({"initData": init_data}).encode()
-          code, _, body, duration = fetch(api + "/app/subscription", payload, {"Origin":beta, "Content-Type":"text/plain"})
-          print("Invited account subscription check:", code, duration, body.decode()[:200])
-          code, _, body, duration = fetch("https://api.telegram.org/bot"+token.decode()+"/getChatMember",
-              json.dumps({"chat_id":"@raspnote","user_id":account}).encode(), {"Content-Type":"application/json"})
-          result = json.loads(body)
-          print("Telegram membership:", code, duration, result.get("result",{}).get("status"), result.get("error_code"))
+              raise SystemExit("Production subscription frontend or backend has not deployed")
+
+          code, _, script, _ = fetch(prod + "/app.js?session=12&v=" + version)
+          assert code == 200
+          flow = script.split(b"function subscriptionPopup(",1)[1].split(b"async function init()",1)[0]
+          assert flow.count(b"tg.showPopup(") == 1 and b"showModal" not in flow
+          assert b"window.__webLogin" in flow and b"splash-subscription-status" in flow
+          data_code, _, data, _ = fetch(prod + "/data/schedule.json")
+          assert data_code == 200 and "lessons" in json.loads(data)
+          print("Production assets and ordinary browser schedule data: verified")
+
+          for origin in (prod, beta, "https://fgp-schedule-app.bodryash.workers.dev"):
+              for label, tg_id in (("owner", owner), ("invited", account)):
+                  code, headers, body, duration = fetch(endpoint,
+                      json.dumps({"initData":signed(tg_id)}).encode(),
+                      {"Origin":origin,"Content-Type":"text/plain"})
+                  result = json.loads(body)
+                  assert code == 200 and result == {"ok":True,"subscribed":expected[label]}, (origin, label, code, result)
+                  assert headers.get("Access-Control-Allow-Origin") == "*"
+                  print(f"Live {origin}: {label} subscribed={expected[label]}, {duration}s")
           PY
