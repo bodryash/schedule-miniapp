@@ -17944,17 +17944,3 @@ body.app-reveal #schedule > .exam-box {
 body.app-reveal #schedule > #nowcard {
   animation: none !important;
 }
-
-.subscription-gate {
-  width: min(26rem, calc(100% - 2rem));
-  padding: 1.5rem;
-  border: 1px solid currentColor;
-  border-radius: 1rem;
-  background: Canvas;
-  color: CanvasText;
-}
-.subscription-gate::backdrop { background: #101320c9; }
-.subscription-gate h1 { margin: 0; font-size: 1.4rem; }
-.subscription-gate a,
-.subscription-gate button { display: block; margin-top: 0.8rem; }
-.subscription-gate button[hidden] { display: none; }
