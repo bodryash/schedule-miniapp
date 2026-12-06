@@ -1,4 +1,4 @@
-name: Подготовка доступа в бету
+name: Проверка свободного открытия расписания
 on:
   workflow_dispatch:
     inputs:
@@ -64,3 +64,15 @@ jobs:
           assert invalid == 400
           print("Beta still enforces signed subscription check")
           PY
+      - name: Проверить резервные страницы через curl
+        run: |
+          set -eu
+          for base in https://fgp-schedule-app.bodryash.workers.dev https://bodryash.github.io/schedule-miniapp; do
+            page=$(mktemp)
+            script=$(mktemp)
+            curl -fsSL -m 12 "$base/" -o "$page"
+            grep -q 'app.js?session=14&v=' "$page"
+            curl -fsSL -m 12 "$base/app.js?session=14&v=$(date +%s)" -o "$script"
+            ! grep -q 'canOpenTelegramApp' "$script"
+            echo "Public asset verified: $base"
+          done
