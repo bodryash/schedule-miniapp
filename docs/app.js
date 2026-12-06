@@ -14826,12 +14826,56 @@ function reloadFreshPage() {
   return true;
 }
 
-function telegramSubscriptionChoice(message, buttons, fallback) {
+function telegramSubscriptionChoice(message, notSubscribed) {
   return new Promise((resolve) => {
+    const dialog = el("dialog", "beta-subscription");
+    const text = el("p", "", message);
+    text.id = "beta-subscription-message";
+    dialog.setAttribute("aria-labelledby", text.id);
+    dialog.append(text);
+
+    const finish = (choice) => {
+      dialog.remove();
+      resolve(choice);
+    };
+    const openChannel = () => {
+      const url = "https://t.me/raspnote";
+      try {
+        tg.openTelegramLink(url);
+      } catch {
+        window.open(url, "_blank", "noopener");
+      }
+    };
+    const addButton = (label, onClick, className = "") => {
+      const button = el("button", className, label);
+      button.type = "button";
+      button.addEventListener("click", onClick);
+      dialog.append(button);
+    };
+
+    const buttons = [{ id: "retry", type: "default", text: "Проверить ещё раз" }];
+    if (notSubscribed) {
+      buttons.unshift({ id: "channel", type: "default", text: "Открыть канал" });
+      addButton("Открыть канал", openChannel, "primary");
+    }
+    buttons.push({ type: "close" });
+    addButton("Проверить ещё раз", () => finish("retry"), notSubscribed ? "" : "primary");
+    addButton("Закрыть", () => finish(null));
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      finish(null);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+
     try {
-      tg.showPopup({ message, buttons }, resolve);
+      tg.showPopup({ message, buttons }, (choice) => {
+        if (!dialog.isConnected) return;
+        if (choice === "channel") openChannel();
+        else finish(choice);
+      });
     } catch {
-      resolve(confirm(message) ? fallback : null);
+      // Некоторые клиенты Telegram показывают только диалог страницы.
     }
   });
 }
@@ -14853,25 +14897,13 @@ async function canOpenTelegramApp() {
     }
 
     const notSubscribed = result?.ok === true && result.subscribed === false;
-    const buttons = [{ id: "retry", type: "default", text: "Проверить ещё раз" }];
-    if (notSubscribed) buttons.unshift({ id: "channel", type: "default", text: "Открыть канал" });
-    buttons.push({ type: "close" });
     const choice = await telegramSubscriptionChoice(
       notSubscribed
-        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте бету снова."
+        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. Затем нажмите «Проверить ещё раз»."
         : "Не удалось проверить подписку. Попробуйте ещё раз.",
-      buttons,
-      notSubscribed ? "channel" : "retry"
+      notSubscribed
     );
     if (choice === "retry") continue;
-    if (choice === "channel") {
-      const url = "https://t.me/raspnote";
-      try {
-        tg.openTelegramLink(url);
-      } catch {
-        location.replace(url);
-      }
-    }
     tg.close();
     return false;
   }

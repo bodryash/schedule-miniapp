@@ -328,7 +328,7 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?v=" + window.__v;
+      link.href = "style.css?session=7&v=" + window.__v;
       link.onload = link.onerror = function () { resolve(); };
       document.head.appendChild(link);
     });
@@ -1092,7 +1092,7 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?v=' + window.__v + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=6&v=' + window.__v + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=7&v=' + window.__v + '"><\/scr' + 'ipt>');
   </script>
 </body>
 </html>

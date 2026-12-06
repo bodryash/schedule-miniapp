@@ -17944,3 +17944,23 @@ body.app-reveal #schedule > .exam-box {
 body.app-reveal #schedule > #nowcard {
   animation: none !important;
 }
+
+.beta-subscription {
+  max-width: min(23rem, calc(100% - 2rem));
+  padding: 1.25rem;
+  border: 0;
+  border-radius: 1rem;
+  color: var(--text, CanvasText);
+  background: var(--surface, Canvas);
+}
+.beta-subscription::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.beta-subscription p {
+  margin: 0 0 1rem;
+}
+.beta-subscription button {
+  display: block;
+  width: 100%;
+  margin-top: .5rem;
+}
