@@ -171,22 +171,38 @@ async function raspnoteSubscription(env, userId) {
 }
 
 async function fetchRaspnoteSubscription(env, userId) {
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${env.RASPNOTE_BOT_TOKEN || env.BOT_TOKEN}/getChatMember`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: "@raspnote", user_id: userId }),
-      signal: AbortSignal.timeout(3000),
-    });
-    const data = await response.json();
-    if (!response.ok || data.ok !== true || data.result?.user?.id !== userId) return null;
-
-    const { status, is_member } = data.result;
-    return ["creator", "administrator", "member"].includes(status)
-      || (status === "restricted" && is_member === true);
-  } catch {
-    return null;
+  const url = `https://api.telegram.org/bot${env.RASPNOTE_BOT_TOKEN || env.BOT_TOKEN}/getChatMember`;
+  const body = JSON.stringify({ chat_id: "@raspnote", user_id: userId });
+  let retryDelay = 0;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (retryDelay) await new Promise((resolve) => setTimeout(resolve, retryDelay));
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+        signal: AbortSignal.timeout(2500),
+      });
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.ok === true && data.result?.user?.id === userId) {
+        const { status, is_member } = data.result;
+        return ["creator", "administrator", "member"].includes(status)
+          || (status === "restricted" && is_member === true);
+      }
+      const code = data?.error_code || response.status;
+      if (code === 429) {
+        retryDelay = (Number(data?.parameters?.retry_after) || 1) * 1000;
+        if (retryDelay > 2000) return null;
+      } else if (code >= 500) {
+        retryDelay = 300;
+      } else {
+        return null;
+      }
+    } catch {
+      retryDelay = 300;
+    }
   }
+  return null;
 }
 
 async function hmac(key, message) {
