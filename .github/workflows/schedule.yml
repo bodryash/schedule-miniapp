@@ -94,7 +94,12 @@ jobs:
             echo "Расписание не изменилось, коммита нет."
           else
             git commit -m "Расписание обновлено из присланного PDF"
-            git push
+            for attempt in 1 2 3; do
+              git fetch origin main
+              git rebase FETCH_HEAD
+              if git push origin HEAD:main; then break; fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+            done
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
