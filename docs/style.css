@@ -17944,3 +17944,21 @@ body.app-reveal #schedule > .exam-box {
 body.app-reveal #schedule > #nowcard {
   animation: none !important;
 }
+
+.splash-subscription-status {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .75rem;
+  padding: 1.5rem;
+  background: var(--bg);
+  color: var(--text);
+  text-align: center;
+}
+.splash-subscription-status p {
+  max-width: 24rem;
+  margin: 0 0 .5rem;
+}

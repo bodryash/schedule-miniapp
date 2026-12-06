@@ -14827,18 +14827,40 @@ function reloadFreshPage() {
 }
 
 function subscriptionPopup(message, action) {
-  const buttons = action ? [action] : [];
-  buttons.push({ type: "close" });
+  const buttons = action ? [action, { type: "close" }] : [{ type: "close" }];
   return new Promise((resolve) => {
-    try {
-      tg.showPopup({ message, buttons }, resolve);
-    } catch {
+    let status;
+    const finish = (choice) => {
+      clearTimeout(timer);
+      status?.remove();
+      resolve(choice);
+    };
+    const showStatus = () => {
+      if (status) return;
+      status = el("div", "splash-subscription-status");
+      const text = el("p", "", message);
+      text.setAttribute("role", "status");
+      status.append(text);
       if (action) {
-        resolve(confirm(message) ? action.id : null);
-      } else {
-        alert(message);
-        resolve(null);
+        const button = el("button", "primary", action.text);
+        button.type = "button";
+        button.addEventListener("click", () => finish(action.id));
+        status.append(button);
       }
+      const close = el("button", "", "Закрыть");
+      close.type = "button";
+      close.addEventListener("click", () => finish(null));
+      status.append(close);
+      (els.splash || document.body).append(status);
+    };
+    // Некоторые клиенты принимают вызов, но не показывают окно и не отвечают.
+    // Оставляем выход на самой заставке без второго диалога.
+    const timer = setTimeout(showStatus, 2000);
+    try {
+      tg.showPopup({ message, buttons }, finish);
+    } catch {
+      clearTimeout(timer);
+      showStatus();
     }
   });
 }
