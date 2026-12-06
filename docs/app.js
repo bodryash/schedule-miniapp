@@ -14802,8 +14802,8 @@ function reloadFreshPage() {
   return true;
 }
 
-function subscriptionPopup(message, action) {
-  const buttons = action ? [action, { type: "close" }] : [{ type: "close" }];
+function subscriptionPopup(message, actions) {
+  const buttons = [...actions, { type: "close" }];
   return new Promise((resolve) => {
     let status;
     const finish = (choice) => {
@@ -14817,7 +14817,7 @@ function subscriptionPopup(message, action) {
       const text = el("p", "", message);
       text.setAttribute("role", "status");
       status.append(text);
-      if (action) {
+      for (const action of actions) {
         const button = el("button", "primary", action.text);
         button.type = "button";
         button.addEventListener("click", () => finish(action.id));
@@ -14848,7 +14848,7 @@ async function canOpenTelegramApp() {
     const result = await fetch(`${API_URL}/app/subscription`, {
       method: "POST",
       body: JSON.stringify({ initData: tg.initData }),
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(8500),
     }).then((response) => response.json()).catch(() => null);
 
     if (result?.ok === true && result.subscribed === true) return true;
@@ -14860,11 +14860,29 @@ async function canOpenTelegramApp() {
       : notSubscribed
         ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте расписание снова."
         : "Не удалось проверить подписку. Попробуйте ещё раз.";
-    const action = unauthorized ? null : notSubscribed
-      ? { id: "channel", type: "default", text: "Открыть канал" }
-      : { id: "retry", type: "default", text: "Проверить ещё раз" };
-    const choice = await subscriptionPopup(message, action);
+    const actions = unauthorized ? [] : notSubscribed
+      ? [{ id: "channel", type: "default", text: "Открыть канал" }]
+      : [
+          { id: "retry", type: "default", text: "Проверить ещё раз" },
+          { id: "browser", type: "default", text: "Открыть в браузере" },
+        ];
+    const choice = await subscriptionPopup(message, actions);
     if (choice === "retry") continue;
+    if (choice === "browser") {
+      const url = new URL(location.href);
+      if (url.origin === "https://beta.bodryash.ru") {
+        url.hostname = "app.bodryash.ru";
+      }
+      // Подписанные параметры Telegram остаются в мини-приложении.
+      url.hash = "";
+      url.searchParams.delete("tgWebAppData");
+      try {
+        tg.openLink(url.href);
+      } catch {
+        window.open(url.href, "_blank", "noopener");
+      }
+      continue;
+    }
 
     if (choice === "channel") {
       const url = "https://t.me/raspnote";
