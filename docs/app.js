@@ -14802,53 +14802,11 @@ function reloadFreshPage() {
   return true;
 }
 
-async function canOpenTelegramApp() {
-  if (!tg?.initData || window.__webLogin) return true;
-
-  const result = await fetch(`${API_URL}/app/subscription`, {
-    method: "POST",
-    body: JSON.stringify({ initData: tg.initData }),
-    signal: AbortSignal.timeout(5000),
-  }).then((response) => response.json()).catch(() => null);
-
-  if (result?.error === "unauthorized") {
-    fail("Откройте приложение заново через бота.");
-    return false;
-  }
-  if (result?.ok !== true || result.subscribed !== false) return true;
-
-  const message = "Сначала подпишитесь на личный канал :Pасписания — @raspnote.";
-  const goToBot = () => {
-    const url = "https://t.me/FGPshedulebot?start=app_access";
-    try {
-      tg.openTelegramLink(url);
-      tg.close();
-    } catch {
-      location.replace(url);
-    }
-  };
-  try {
-    tg.showPopup({
-      message,
-      buttons: [
-        { id: "bot", type: "default", text: "Перейти к боту" },
-        { type: "close" },
-      ],
-    }, (id) => id === "bot" ? goToBot() : tg.close());
-  } catch {
-    alert(message);
-    goToBot();
-  }
-  return false;
-}
-
 async function init() {
   tg?.ready();
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
-  const tenantsReady = loadTenants();
-  if (!(await canOpenTelegramApp())) return;
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
   // не нужна — прячем её с первого кадра, а не после загрузки.
@@ -14858,7 +14816,7 @@ async function init() {
   // Страховка: что бы ни случилось с загрузкой, заставка не зависнет.
   setTimeout(dropSplash, SPLASH_MAX + 1500);
 
-  await tenantsReady;
+  await loadTenants();
 
   // Переводы названий грузим вместе с расписанием; не загрузились —
   // покажем по-русски, но расписание откроется.
