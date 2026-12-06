@@ -159,6 +159,7 @@ async function callTelegram(token, method, payload) {
 }
 
 const SUBSCRIPTION_CHANNEL = "https://t.me/raspnote";
+const SUBSCRIPTION_PROMPT = "Сначала подпишитесь на @raspnote.\n\nЭто личный канал :Pасписания.";
 
 function appOpenButton(text, url = WEB_APP_URL) {
   return { text, callback_data: `app:open:${new URL(url).search}` };
@@ -196,7 +197,7 @@ async function handleAppOpen(env, query, action, search) {
   const subscribed = await raspnoteSubscription(env, query.from.id);
   const answer = { callback_query_id: query.id };
   if (action === "join" && subscribed === false) {
-    answer.text = "Сначала подпишитесь на канал @raspnote.";
+    answer.text = SUBSCRIPTION_PROMPT;
     answer.show_alert = true;
   }
   await callTelegram(env.BOT_TOKEN, "answerCallbackQuery", answer).catch(() => {});
@@ -220,7 +221,7 @@ async function sendAppAccess(env, chatId, subscribed, search = "") {
   await callTelegram(env.BOT_TOKEN, "sendMessage", {
     chat_id: chatId,
     text: subscribed === false
-      ? "Сначала подпишитесь на канал @raspnote."
+      ? SUBSCRIPTION_PROMPT
       : "Сейчас не получилось проверить подписку. Попробуйте ещё раз.",
     reply_markup: {
       inline_keyboard: [

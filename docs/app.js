@@ -14838,7 +14838,7 @@ async function canOpenTelegramApp() {
   if (result?.ok && result.subscribed === true) return true;
 
   if (result?.ok && result.subscribed === false) {
-    const message = "Сначала подпишитесь на канал @raspnote.";
+    const message = "Сначала подпишитесь на @raspnote.\n\nЭто личный канал :Pасписания.";
     const goToBot = () => {
       const url = "https://t.me/FGPshedulebot?start=app_access";
       try {
