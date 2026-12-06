@@ -14875,6 +14875,7 @@ async function canOpenTelegramApp() {
       }
       // Подписанные параметры Telegram остаются в мини-приложении.
       url.hash = "";
+      url.searchParams.delete("tgWebAppData");
       try {
         tg.openLink(url.href);
       } catch {
