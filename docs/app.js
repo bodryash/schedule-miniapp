@@ -14802,11 +14802,97 @@ function reloadFreshPage() {
   return true;
 }
 
+function subscriptionPopup(message, action) {
+  const buttons = action ? [action, { type: "close" }] : [{ type: "close" }];
+  return new Promise((resolve) => {
+    let status;
+    const finish = (choice) => {
+      clearTimeout(timer);
+      status?.remove();
+      resolve(choice);
+    };
+    const showStatus = () => {
+      if (status) return;
+      status = el("div", "splash-subscription-status");
+      const text = el("p", "", message);
+      text.setAttribute("role", "status");
+      status.append(text);
+      if (action) {
+        const button = el("button", "primary", action.text);
+        button.type = "button";
+        button.addEventListener("click", () => finish(action.id));
+        status.append(button);
+      }
+      const close = el("button", "", "Закрыть");
+      close.type = "button";
+      close.addEventListener("click", () => finish(null));
+      status.append(close);
+      (els.splash || document.body).append(status);
+    };
+    // Некоторые клиенты принимают вызов, но не показывают окно и не отвечают.
+    // Оставляем выход на самой заставке без второго диалога.
+    const timer = setTimeout(showStatus, 2000);
+    try {
+      tg.showPopup({ message, buttons }, finish);
+    } catch {
+      clearTimeout(timer);
+      showStatus();
+    }
+  });
+}
+
+async function canOpenTelegramApp() {
+  if (!tg?.initData || window.__webLogin) return true;
+
+  for (;;) {
+    const result = await fetch(`${API_URL}/app/subscription`, {
+      method: "POST",
+      body: JSON.stringify({ initData: tg.initData }),
+      signal: AbortSignal.timeout(4500),
+    }).then((response) => response.json()).catch(() => null);
+
+    if (result?.ok === true && result.subscribed === true) return true;
+
+    const unauthorized = result?.error === "unauthorized";
+    const notSubscribed = result?.ok === true && result.subscribed === false;
+    const message = unauthorized
+      ? "Откройте приложение заново через бота."
+      : notSubscribed
+        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте расписание снова."
+        : "Не удалось проверить подписку. Попробуйте ещё раз.";
+    const action = unauthorized ? null : notSubscribed
+      ? { id: "channel", type: "default", text: "Открыть канал" }
+      : { id: "retry", type: "default", text: "Проверить ещё раз" };
+    const choice = await subscriptionPopup(message, action);
+    if (choice === "retry") continue;
+
+    if (choice === "channel") {
+      const url = "https://t.me/raspnote";
+      try {
+        tg.openTelegramLink(url);
+      } catch {
+        location.replace(url);
+        return false;
+      }
+    }
+    tg.close();
+    return false;
+  }
+}
+
 async function init() {
   tg?.ready();
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  const scheduleReady = loadTenants()
+    .then(() => fetch(dataFile("schedule.json"), { cache: "no-cache" }))
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((schedule) => ({ schedule }), (error) => ({ error }));
+  if (!(await canOpenTelegramApp())) return;
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
   // не нужна — прячем её с первого кадра, а не после загрузки.
@@ -14816,7 +14902,13 @@ async function init() {
   // Страховка: что бы ни случилось с загрузкой, заставка не зависнет.
   setTimeout(dropSplash, SPLASH_MAX + 1500);
 
-  await loadTenants();
+  const { schedule, error } = await scheduleReady;
+  if (error) {
+    fail(t("Не удалось загрузить расписание. Попробуйте позже."));
+    console.error(error);
+    return;
+  }
+  data = scopeData(schedule);
 
   // Переводы названий грузим вместе с расписанием; не загрузились —
   // покажем по-русски, но расписание откроется.
@@ -14834,15 +14926,6 @@ async function init() {
           tenant().path ? dictionary(dataFile("subjects.json")) : Promise.resolve({}),
         ]).then(([common, own]) => ({ ...common, ...own }));
 
-  try {
-    const res = await fetch(dataFile("schedule.json"), { cache: "no-cache" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    data = scopeData(await res.json());
-  } catch (e) {
-    fail(t("Не удалось загрузить расписание. Попробуйте позже."));
-    console.error(e);
-    return;
-  }
   SUBJECTS = await subjects;
   // Преподаватель с парами на других факультетах вуза — догружаем их в фоне.
   setTimeout(loadForeignTeacher, 0);

@@ -4437,11 +4437,6 @@ export default {
     }
 
     if (url.pathname === "/app/subscription" && request.method === "POST") {
-      // Старые версии боевого приложения ещё могут вызывать эту проверку.
-      // Подписку проверяет только закрытая бета, которая использует тот же API.
-      if (request.headers.get("Origin") !== BETA_URL.replace(/\/$/, "")) {
-        return jsonReply({ ok: true, subscribed: true });
-      }
       const body = await request.json().catch(() => null);
       const user = typeof body?.initData === "string"
         ? await verifyInitData(body.initData, env.BOT_TOKEN)
