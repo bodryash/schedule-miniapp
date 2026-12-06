@@ -238,7 +238,7 @@ async function handleAppOpen(env, query, action, search) {
 }
 
 async function sendAppAccess(env, chatId, subscribed, search = "") {
-  if (subscribed === true) {
+  if (subscribed !== false) {
     const url = new URL(WEB_APP_URL);
     if (search) url.search = search;
     await callTelegram(env.BOT_TOKEN, "sendMessage", {
@@ -251,9 +251,7 @@ async function sendAppAccess(env, chatId, subscribed, search = "") {
 
   await callTelegram(env.BOT_TOKEN, "sendMessage", {
     chat_id: chatId,
-    text: subscribed === false
-      ? SUBSCRIPTION_PROMPT
-      : "Сейчас не получилось проверить подписку. Попробуйте ещё раз.",
+    text: SUBSCRIPTION_PROMPT,
     reply_markup: {
       inline_keyboard: [
         [{ text: "Подписаться на @raspnote", url: SUBSCRIPTION_CHANNEL }],

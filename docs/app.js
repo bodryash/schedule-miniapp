@@ -14811,35 +14811,33 @@ async function canOpenTelegramApp() {
     signal: AbortSignal.timeout(5000),
   }).then((response) => response.json()).catch(() => null);
 
-  if (result?.ok && result.subscribed === true) return true;
+  if (result?.error === "unauthorized") {
+    fail("Откройте приложение заново через бота.");
+    return false;
+  }
+  if (result?.ok !== true || result.subscribed !== false) return true;
 
-  if (result?.ok && result.subscribed === false) {
-    const message = "Сначала подпишитесь на личный канал :Pасписания — @raspnote.";
-    const goToBot = () => {
-      const url = "https://t.me/FGPshedulebot?start=app_access";
-      try {
-        tg.openTelegramLink(url);
-        tg.close();
-      } catch {
-        location.replace(url);
-      }
-    };
+  const message = "Сначала подпишитесь на личный канал :Pасписания — @raspnote.";
+  const goToBot = () => {
+    const url = "https://t.me/FGPshedulebot?start=app_access";
     try {
-      tg.showPopup({
-        message,
-        buttons: [
-          { id: "bot", type: "default", text: "Перейти к боту" },
-          { type: "close" },
-        ],
-      }, (id) => id === "bot" ? goToBot() : tg.close());
+      tg.openTelegramLink(url);
+      tg.close();
     } catch {
-      alert(message);
-      goToBot();
+      location.replace(url);
     }
-  } else {
-    fail(result?.error === "unauthorized"
-      ? "Откройте приложение заново через бота."
-      : "Не удалось проверить подписку. Откройте приложение ещё раз.");
+  };
+  try {
+    tg.showPopup({
+      message,
+      buttons: [
+        { id: "bot", type: "default", text: "Перейти к боту" },
+        { type: "close" },
+      ],
+    }, (id) => id === "bot" ? goToBot() : tg.close());
+  } catch {
+    alert(message);
+    goToBot();
   }
   return false;
 }
