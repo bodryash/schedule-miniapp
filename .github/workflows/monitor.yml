@@ -48,9 +48,20 @@ jobs:
           cookie = headers.get("Set-Cookie", "").split(";", 1)[0]
           for path in ("/", "/?v=account-check", "/app.js?session=6&v=account-check", "/data/tenants.json"):
               code, headers, body, duration = fetch(beta + path, headers={"Cookie":cookie})
-              print(path, "status", code, "time", duration, "size", len(body),
-                    "new shell", b"app.js?session=6&v=" in body,
-                    "beta gate", b"/_beta/login" in body)
+              print(path, "status", code, "time", duration, "size", len(body))
+          for _ in range(12):
+              version = str(int(time.time()))
+              code, _, html, _ = fetch(beta + "/?v=" + version, headers={"Cookie":cookie})
+              if code == 200 and b"app.js?session=7&v=" in html:
+                  script_code, _, script, _ = fetch(beta + "/app.js?session=7&v=" + version, headers={"Cookie":cookie})
+                  style_code, _, style, _ = fetch(beta + "/style.css?session=7&v=" + version, headers={"Cookie":cookie})
+                  assert script_code == style_code == 200
+                  assert b"dialog.showModal()" in script and b".beta-subscription::backdrop" in style
+                  print("Live beta fallback dialog: deployed")
+                  break
+              time.sleep(8)
+          else:
+              raise SystemExit("Beta session 7 did not deploy")
           payload = json.dumps({"initData": init_data}).encode()
           code, _, body, duration = fetch(api + "/app/subscription", payload, {"Origin":beta, "Content-Type":"text/plain"})
           print("Invited account subscription check:", code, duration, body.decode()[:200])
