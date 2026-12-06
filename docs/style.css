@@ -17964,3 +17964,7 @@ body.app-reveal #schedule > #nowcard {
   width: 100%;
   margin-top: .5rem;
 }
+
+.beta-subscription button[hidden] {
+  display: none;
+}

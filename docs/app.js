@@ -14826,87 +14826,77 @@ function reloadFreshPage() {
   return true;
 }
 
-function telegramSubscriptionChoice(message, notSubscribed) {
+async function canOpenTelegramApp() {
+  if (!tg?.initData || window.__webLogin) return true;
+
+  const check = () => fetch(`${API_URL}/app/subscription`, {
+    method: "POST",
+    body: JSON.stringify({ initData: tg.initData }),
+    signal: AbortSignal.timeout(4500),
+  }).then((response) => response.json()).catch(() => null);
+
+  const result = await check();
+  if (result?.ok === true && result.subscribed === true) return true;
+
   return new Promise((resolve) => {
     const dialog = el("dialog", "beta-subscription");
-    const text = el("p", "", message);
+    const text = el("p");
     text.id = "beta-subscription-message";
+    text.setAttribute("aria-live", "polite");
     dialog.setAttribute("aria-labelledby", text.id);
-    dialog.append(text);
 
-    const finish = (choice) => {
+    const finish = (allowed) => {
       dialog.remove();
-      resolve(choice);
+      resolve(allowed);
+      if (!allowed) tg.close();
     };
-    const openChannel = () => {
+    const channel = el("button", "primary", "Открыть канал");
+    channel.type = "button";
+    channel.addEventListener("click", () => {
       const url = "https://t.me/raspnote";
       try {
         tg.openTelegramLink(url);
       } catch {
         window.open(url, "_blank", "noopener");
       }
+    });
+    const retry = el("button", "", "Проверить ещё раз");
+    retry.type = "button";
+    const update = (response) => {
+      if (response?.ok === true && response.subscribed === true) {
+        finish(true);
+        return;
+      }
+      const unauthorized = response?.error === "unauthorized";
+      const notSubscribed = response?.ok === true && response.subscribed === false;
+      channel.hidden = !notSubscribed;
+      retry.hidden = unauthorized;
+      retry.disabled = false;
+      retry.classList.toggle("primary", !notSubscribed);
+      text.textContent = unauthorized
+        ? "Откройте бету заново через бота."
+        : notSubscribed
+          ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. Затем нажмите «Проверить ещё раз»."
+          : "Не удалось проверить подписку. Попробуйте ещё раз.";
     };
-    const addButton = (label, onClick, className = "") => {
-      const button = el("button", className, label);
-      button.type = "button";
-      button.addEventListener("click", onClick);
-      dialog.append(button);
-    };
-
-    const buttons = [{ id: "retry", type: "default", text: "Проверить ещё раз" }];
-    if (notSubscribed) {
-      buttons.unshift({ id: "channel", type: "default", text: "Открыть канал" });
-      addButton("Открыть канал", openChannel, "primary");
-    }
-    buttons.push({ type: "close" });
-    addButton("Проверить ещё раз", () => finish("retry"), notSubscribed ? "" : "primary");
-    addButton("Закрыть", () => finish(null));
+    retry.addEventListener("click", async () => {
+      retry.disabled = true;
+      text.textContent = "Проверяем подписку…";
+      const response = await check();
+      if (dialog.isConnected) update(response);
+    });
+    const close = el("button", "", "Закрыть");
+    close.type = "button";
+    close.addEventListener("click", () => finish(false));
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
-      finish(null);
+      finish(false);
     });
+    dialog.append(text, channel, retry, close);
+    update(result);
     document.body.append(dialog);
     dialog.showModal();
-
-    try {
-      tg.showPopup({ message, buttons }, (choice) => {
-        if (!dialog.isConnected) return;
-        if (choice === "channel") openChannel();
-        else finish(choice);
-      });
-    } catch {
-      // Некоторые клиенты Telegram показывают только диалог страницы.
-    }
   });
-}
-
-async function canOpenTelegramApp() {
-  if (!tg?.initData || window.__webLogin) return true;
-
-  for (;;) {
-    const result = await fetch(`${API_URL}/app/subscription`, {
-      method: "POST",
-      body: JSON.stringify({ initData: tg.initData }),
-      signal: AbortSignal.timeout(4500),
-    }).then((response) => response.json()).catch(() => null);
-
-    if (result?.ok && result.subscribed === true) return true;
-    if (result?.error === "unauthorized") {
-      fail("Откройте бету заново через бота.");
-      return false;
-    }
-
-    const notSubscribed = result?.ok === true && result.subscribed === false;
-    const choice = await telegramSubscriptionChoice(
-      notSubscribed
-        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. Затем нажмите «Проверить ещё раз»."
-        : "Не удалось проверить подписку. Попробуйте ещё раз.",
-      notSubscribed
-    );
-    if (choice === "retry") continue;
-    tg.close();
-    return false;
-  }
 }
 
 async function init() {
