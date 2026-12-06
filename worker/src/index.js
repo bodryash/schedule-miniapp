@@ -158,6 +158,75 @@ async function callTelegram(token, method, payload) {
   return response;
 }
 
+const SUBSCRIPTION_CHANNEL = "https://t.me/raspnote";
+
+function appOpenButton(text, url = WEB_APP_URL) {
+  return { text, callback_data: `app:open:${new URL(url).search}` };
+}
+
+async function raspnoteSubscription(env, userId) {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${env.RASPNOTE_BOT_TOKEN || env.BOT_TOKEN}/getChatMember`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: "@raspnote", user_id: userId }),
+      signal: AbortSignal.timeout(6000),
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok !== true || data.result?.user?.id !== userId) return null;
+
+    const { status, is_member } = data.result;
+    return ["creator", "administrator", "member"].includes(status)
+      || (status === "restricted" && is_member === true);
+  } catch {
+    return null;
+  }
+}
+
+async function handleAppOpen(env, query, action, search) {
+  const chat = query.message?.chat;
+  if (chat?.type !== "private" || chat.id !== query.from?.id) {
+    await callTelegram(env.BOT_TOKEN, "answerCallbackQuery", {
+      callback_query_id: query.id,
+      text: "Откройте расписание в личном чате с ботом.",
+    });
+    return;
+  }
+
+  const subscribed = await raspnoteSubscription(env, query.from.id);
+  const answer = { callback_query_id: query.id };
+  if (action === "join" && subscribed === false) {
+    answer.text = "Сначала подпишитесь на канал @raspnote.";
+    answer.show_alert = true;
+  }
+  await callTelegram(env.BOT_TOKEN, "answerCallbackQuery", answer).catch(() => {});
+  if (answer.show_alert) return;
+
+  if (subscribed === true) {
+    const url = new URL(WEB_APP_URL);
+    if (search) url.search = search;
+    await callTelegram(env.BOT_TOKEN, "sendMessage", {
+      chat_id: chat.id,
+      text: "Расписание 👇",
+      reply_markup: { inline_keyboard: [[{ text: "📅 Открыть приложение", web_app: { url: url.href } }]] },
+    });
+    return;
+  }
+
+  await callTelegram(env.BOT_TOKEN, "sendMessage", {
+    chat_id: chat.id,
+    text: subscribed === false
+      ? "Сначала подпишитесь на канал @raspnote."
+      : "Сейчас не получилось проверить подписку. Попробуйте ещё раз.",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "Подписаться на @raspnote", url: SUBSCRIPTION_CHANNEL }],
+        [{ text: "Проверить подписку", callback_data: `app:join:${search}` }],
+      ],
+    },
+  });
+}
+
 async function hmac(key, message) {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -673,9 +742,8 @@ async function drainOutbox(env, limit = BATCH) {
         env,
         row.chat_id,
         job,
-        // Рассылка идёт в личные чаты — там кнопка web_app разрешена.
         job.button
-          ? { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] }
+          ? { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] }
           : undefined
       );
       // Заблокировавшие бота и удалённые аккаунты — не ошибка рассылки.
@@ -1440,7 +1508,7 @@ async function handleStarosta(env, text) {
   await callTelegram(env.BOT_TOKEN, "sendMessage", {
     chat_id: person.tg_id,
     text: `Вас назначили старостой группы ${group.title}.\n\nОткройте расписание: у пар появилась кнопка «＋ ДЗ». Домашку увидит вся группа.`,
-    reply_markup: { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] },
+    reply_markup: { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] },
   }).catch(() => null);
 
   return `Готово: ${escape(personLabel(person))} — староста ${escape(group.title)}. Кнопка «＋ ДЗ» появится у него при следующем открытии расписания.`;
@@ -1453,7 +1521,7 @@ async function handleStarosta(env, text) {
  * кнопками. Права появляются только после его «Назначить».
  */
 async function requestStarosta(env, from) {
-  const open = { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] };
+  const open = { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] };
   const noGroup = {
     text: "Заявка подаётся на ту группу, которая выбрана у вас в расписании.\n\nОткройте расписание, выберите в настройках свой вуз, факультет и группу — и напишите сюда «я староста» ещё раз.",
     reply_markup: open,
@@ -1537,7 +1605,7 @@ async function decideStarosta(env, id, approve) {
     await callTelegram(env.BOT_TOKEN, "sendMessage", {
       chat_id: request.tg_id,
       text: `Вас назначили старостой группы ${title} ✅\n\nОткройте расписание: у пар появилась кнопка «＋ ДЗ» — домашнее задание увидит вся группа.`,
-      reply_markup: { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] },
+      reply_markup: { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] },
     }).catch(() => null);
     return { note: "Назначен", line: `✅ Назначен: ${escape(who)} — староста ${escape(title)}` };
   }
@@ -2002,7 +2070,7 @@ async function drainAlerts(env) {
   )
     .bind(ALERT_BATCH)
     .all();
-  const open = { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] };
+  const open = { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] };
   for (const alert of results) {
     // То же: занимаем сообщение до отправки, второй проход его уже не возьмёт.
     const claim = await env.STATS.prepare("UPDATE alerts SET sent = 3 WHERE id = ? AND sent = 0").bind(alert.id).run();
@@ -3253,7 +3321,7 @@ async function notifyConnected(env, ids, title, target = null) {
       chat_id: id,
       parse_mode: "HTML",
       text: `🎉 Спасибо! Твоё расписание подключено${title ? ` — <b>${escape(title)}</b>` : ""}.\n\nЗа помощь выдаю тебе зелёную тему волонтёра 💚 Она уже в приложении.\n\nПоделись, пожалуйста, ботом с одногруппниками и друзьями: https://t.me/FGPshedulebot\n\n— Команда :Расписания`,
-      reply_markup: { inline_keyboard: [[{ text: "📅 Открыть моё расписание", web_app: { url } }]] },
+      reply_markup: { inline_keyboard: [[appOpenButton("📅 Открыть моё расписание", url)]] },
     }).catch((e) => ({ ok: false, description: String(e) }));
     const why = r?.ok ? undefined : r?.description || (await r?.text?.().catch(() => ""))?.slice(0, 200);
     // Не дошло — отметку снимаем, чтобы можно было отправить ещё раз.
@@ -4395,33 +4463,6 @@ export default {
       return fetch(`${MOVED_TO}${url.pathname}${url.search}`, { method: request.method, headers: request.headers, body });
     }
 
-    if (url.pathname === "/app/subscription" && request.method === "POST") {
-      const body = await request.json().catch(() => null);
-      const user = typeof body?.initData === "string"
-        ? await verifyInitData(body.initData, env.BOT_TOKEN)
-        : null;
-      if (!user?.id) return jsonReply({ ok: false, error: "unauthorized" });
-
-      try {
-        const response = await fetch(`https://api.telegram.org/bot${env.RASPNOTE_BOT_TOKEN || env.BOT_TOKEN}/getChatMember`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ chat_id: "@raspnote", user_id: user.id }),
-          signal: AbortSignal.timeout(8000),
-        });
-        const data = await response.json();
-        if (response.ok && data.ok && data.result?.user?.id === user.id) {
-          const { status, is_member } = data.result;
-          const subscribed = ["creator", "administrator", "member"].includes(status)
-            || (status === "restricted" && is_member === true);
-          return jsonReply({ ok: true, subscribed });
-        }
-      } catch {
-        // При сбое Telegram подтверждение подписки нельзя выдать.
-      }
-      return jsonReply({ ok: false, error: "subscription_unavailable" });
-    }
-
     if (url.pathname === "/winter-theme" && request.method === "GET") {
       return jsonReply({ ok: true, enabled: await winterEnabled(env) });
     }
@@ -4645,7 +4686,7 @@ export default {
               parse_mode: "HTML",
               disable_notification: true,
               link_preview_options: { is_disabled: true },
-              reply_markup: { inline_keyboard: [[{ text: "Открыть обсуждение", web_app: { url: `${WEB_APP_URL}?forum=${postId}` } }]] },
+              reply_markup: { inline_keyboard: [[appOpenButton("Открыть обсуждение", `${WEB_APP_URL}?forum=${postId}`)]] },
             });
           result = await forumApi(env, forumAction, body, user, notify, tell);
         } catch (error) {
@@ -4952,6 +4993,12 @@ export default {
       return new Response("ok");
     }
 
+    const appOpen = update.callback_query?.data?.match(/^app:(open|join):((?:\?(?:game=1|(?:grp|cfg)=[a-z0-9]{8}|forum=\d+(?:&reply=\d+)?))?)$/);
+    if (appOpen) {
+      await handleAppOpen(env, update.callback_query, appOpen[1], appOpen[2]);
+      return new Response("ok");
+    }
+
     // «Мои пары» в чате курса: ответ видит только нажавший (временное сообщение).
     const mine = update.callback_query?.data?.match(/^my:([01])$/);
     if (mine) {
@@ -5240,7 +5287,7 @@ export default {
       await callTelegram(env.BOT_TOKEN, "sendMessage", {
         chat_id: message.chat.id,
         text: "🎮 «Сессия 2048» — турнир вузов в приложении расписания.\n\nСобирайте плитки от «Пары» до «Аспирантуры» и выше: попыток сколько угодно, ваш рекорд идёт в счёт вашего факультета.",
-        reply_markup: { inline_keyboard: [[{ text: "🎮 Играть", web_app: { url: `${WEB_APP_URL}?game=1` } }]] },
+        reply_markup: { inline_keyboard: [[appOpenButton("🎮 Играть", `${WEB_APP_URL}?game=1`)]] },
       });
     }
 
@@ -5254,7 +5301,7 @@ export default {
           : "Эта ссылка больше не работает — попросите прислать новую.",
         parse_mode: "HTML",
         reply_markup: found.ok
-          ? { inline_keyboard: [[{ text: "📅 Добавить расписание", web_app: { url: `${WEB_APP_URL}?cfg=${shared[1]}` } }]] }
+          ? { inline_keyboard: [[appOpenButton("📅 Добавить расписание", `${WEB_APP_URL}?cfg=${shared[1]}`)]] }
           : undefined,
       });
     }
@@ -5280,7 +5327,7 @@ export default {
         chat_id: message.chat.id,
         text: shown ? `💬 Подслушка · ${kindName}\n\n«${escape(snippet)}»` : "Этого сообщения уже нет в Подслушке.",
         parse_mode: "HTML",
-        reply_markup: { inline_keyboard: [[{ text: shown ? "💬 Открыть обсуждение" : "💬 Открыть Подслушку", web_app: { url: shown ? link : WEB_APP_URL } }]] },
+        reply_markup: { inline_keyboard: [[appOpenButton(shown ? "💬 Открыть обсуждение" : "💬 Открыть Подслушку", shown ? link : WEB_APP_URL)]] },
       });
     }
 
@@ -5301,7 +5348,7 @@ export default {
           : "Эта ссылка больше не работает — откройте расписание и выберите группу сами.",
         parse_mode: "HTML",
         reply_markup: {
-          inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: found.ok ? `${WEB_APP_URL}?grp=${invited[1]}` : WEB_APP_URL } }]],
+          inline_keyboard: [[appOpenButton("📅 Открыть расписание", found.ok ? `${WEB_APP_URL}?grp=${invited[1]}` : WEB_APP_URL)]],
         },
       });
     }
@@ -5316,7 +5363,7 @@ export default {
         text: res.ok
           ? `👋 Тебя позвал${who ? ` ${escape(who)}` : " друг"}!\n\nЗдесь расписание твоей группы: пары, замены, аудитории и напоминания — без PDF и чатов на 47 сообщений.\n\nОткрой и выбери свою группу 👇`
           : "Открывай расписание 👇",
-        reply_markup: { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] },
+        reply_markup: { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] },
       });
     }
 
@@ -5347,7 +5394,7 @@ export default {
 ${invite}`,
         reply_markup: {
           inline_keyboard: [
-            [{ text: zh ? "📅 打开课表" : ko ? "📅 시간표 열기" : "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }],
+            [appOpenButton(zh ? "📅 打开课表" : ko ? "📅 시간표 열기" : "📅 Открыть расписание")],
           ],
         },
       });
@@ -5396,7 +5443,7 @@ ${invite}`,
         await callTelegram(env.BOT_TOKEN, "sendMessage", {
           chat_id: message.chat.id,
           text: "Расписание открывается кнопкой ниже 👇\n\nЧтобы получать пары на день сообщением, включите в приложении «Утром в 7:30» — в настройках, раздел напоминаний.",
-          reply_markup: { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] },
+          reply_markup: { inline_keyboard: [[appOpenButton("📅 Открыть расписание")]] },
         }).catch(() => {});
       }
       if (photo) {
