@@ -3231,7 +3231,7 @@ async function grantVolunteer(env, from) {
  * (widget_query) — иначе листание дней в виджете «нет связи».
  */
 async function ensureWidgetUpdates(env) {
-  if (!env.BOT_TOKEN || new Date().getUTCMinutes() % 5) return;
+  if (!env.BOT_TOKEN || (globalThis.SCHEDULE_WIDGET_STATS?.webhook && new Date().getUTCMinutes() % 5)) return;
   const res = await callTelegram(env.BOT_TOKEN, "getWebhookInfo", {}).catch(() => null);
   const result = res ? (await res.json().catch(() => ({})))?.result : null;
   const ws = (globalThis.SCHEDULE_WIDGET_STATS ||= { queries: 0, last: "", data: "" });
@@ -3247,11 +3247,12 @@ async function ensureWidgetUpdates(env) {
     : "нет ответа";
   if (!result?.url || !env.WEBHOOK_SECRET) return;
   const allowed = Array.isArray(result.allowed_updates) && result.allowed_updates.length ? result.allowed_updates : null;
-  if (allowed && allowed.includes("widget_query")) return;
+  const legacyWebhook = OWN_SERVER && /^https:\/\/fgp-schedule-bot\.bodryash\.workers\.dev\/?$/.test(result.url);
+  if (!legacyWebhook && allowed?.includes("widget_query")) return;
   // Без списка Telegram шлёт типы «по умолчанию» — новые виджетные туда
   // могут не входить, поэтому задаём список явно.
   const want = [...new Set([...(allowed || ["message", "edited_message", "callback_query", "inline_query", "chosen_inline_result", "my_chat_member", "chat_member", "pre_checkout_query", "message_reaction"]), "widget_query"])];
-  const r = await callTelegram(env.BOT_TOKEN, "setWebhook", { url: result.url, secret_token: env.WEBHOOK_SECRET, allowed_updates: want }).catch(() => null);
+  const r = await callTelegram(env.BOT_TOKEN, "setWebhook", { url: legacyWebhook ? "https://api.bodryash.ru/" : result.url, secret_token: env.WEBHOOK_SECRET, allowed_updates: want, drop_pending_updates: false }).catch(() => null);
   ws.set = r ? await r.text().catch(() => "") : "ошибка";
 }
 
