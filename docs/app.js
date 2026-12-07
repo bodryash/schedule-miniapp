@@ -7171,12 +7171,55 @@ function sessionCard(exam, featured) {
   return card;
 }
 
+async function openExamMaterials(body) {
+  const back = el("button", "session-send", t("Назад к сессии"));
+  back.type = "button";
+  back.onclick = renderExams;
+  const list = el("div", "session-materials");
+  body.replaceChildren(back, el("h3", "session-day-name", t("Регламенты и билеты")), list);
+  list.append(el("p", "session-empty-copy", t("Загрузка…")));
+  try {
+    const response = await fetch(new URL("data/fgp-exam-materials.json", document.baseURI));
+    if (!response.ok) throw new Error();
+    const subjects = await response.json();
+    list.replaceChildren();
+    if (!subjects.length) list.append(el("p", "session-empty-copy", t("Материалы 3-го курса пока не добавлены.")));
+    for (const subject of subjects) {
+      list.append(el("h4", "session-day-name", subject.name));
+      for (const item of subject.documents) {
+        const details = el("details", "session-material");
+        details.append(el("summary", "session-send", item.title));
+        for (const paragraph of item.paragraphs) details.append(el("p", "session-empty-copy", paragraph));
+        if (item.file) {
+          const link = el("a", "session-send", t("Открыть оригинал"));
+          link.href = item.file;
+          link.target = "_blank";
+          link.rel = "noopener";
+          details.append(link);
+        }
+        list.append(details);
+      }
+    }
+  } catch {
+    list.replaceChildren(el("p", "session-empty-copy", t("Не удалось загрузить материалы.")));
+    const retry = el("button", "session-send", t("Попробовать снова"));
+    retry.onclick = () => openExamMaterials(body);
+    list.append(retry);
+  }
+}
+
 function renderExams() {
   const body = examSheet.querySelector(".exam-body");
   body.replaceChildren();
   const exams = sessionExams(true);
   const group = activeGroup();
   if (group) body.append(el("div", "session-group", group.title || group.id));
+  if (tenantId() === "msu-fgp" && Number(group?.course) === 3) {
+    const materials = el("button", "session-card", t("Регламенты и билеты"));
+    materials.type = "button";
+    materials.addEventListener("click", () => openExamMaterials(body));
+    body.append(materials);
+  }
   if (!exams.length) {
     body.append(el("h3", "session-empty-title", t("Экзаменов в расписании пока нет")),
       el("p", "session-empty-copy", t("Когда вуз выложит расписание сессии, экзамены и зачёты появятся здесь сами. Если ваш факультет присылает сессию файлом — пришлите его боту.")));
