@@ -14866,7 +14866,7 @@ function subscriptionPopup(message, actions) {
 }
 
 async function canOpenTelegramApp() {
-  if (!tg?.initData || window.__webLogin) return true;
+  if (!tg?.initData) return true;
 
   for (;;) {
     const result = await fetch(`${API_URL}/app/subscription`, {
@@ -14875,6 +14875,11 @@ async function canOpenTelegramApp() {
       signal: AbortSignal.timeout(8500),
     }).then((response) => response.json()).catch(() => null);
 
+    if (result?.error === "schedule_unavailable") {
+      fail(t("Не удалось загрузить расписание. Попробуйте позже."));
+      return false;
+    }
+    if (window.__webLogin) return true;
     if (result?.ok === true && result.subscribed === true) return true;
 
     const unauthorized = result?.error === "unauthorized";
