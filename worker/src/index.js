@@ -5230,12 +5230,26 @@ export default {
 
     const message = update.message;
     const text = message?.text ?? "";
-    const restriction = /^\/(shadowban|unshadowban)(?:@FGPshedulebot)?(?:\s+([1-9]\d{0,15}))?\s*$/i.exec(text);
+    const restriction = /^\/(shadowban|unshadowban)(?:@FGPshedulebot)?(?:\s+([^\s]+))?\s*$/i.exec(text);
     if (restriction && message.chat.type === "private" && isOwner(env, message.from?.id)) {
-      const id = restriction[2];
+      const target = restriction[2] || "";
       const command = restriction[1].toLowerCase();
-      let answer = "Укажите Telegram ID после команды.";
-      if (id && Number.isSafeInteger(Number(id))) {
+      let answer = "Укажите @username или числовой Telegram ID после команды.";
+      let id = /^[1-9]\d{0,15}$/.test(target) ? Number(target) : null;
+      if (/^@[a-z0-9_]{3,32}$/i.test(target)) {
+        const person = await findPerson(env, target);
+        answer = "Не удалось подтвердить " + target + ". Укажите Telegram ID.";
+        if (person?.tg_id > 0) {
+          const chat = await callTelegram(env.BOT_TOKEN, "getChat", { chat_id: person.tg_id })
+            .then(response => response.json()).catch(() => null);
+          const info = chat?.result;
+          const names = info ? [info.username, ...(info.active_usernames || [])] : [];
+          if (info?.type === "private" && names.some(name => name?.toLowerCase() === target.slice(1).toLowerCase())) {
+            id = info.id;
+          }
+        }
+      }
+      if (Number.isSafeInteger(id) && id > 0) {
         if (isOwner(env, id)) answer = "Доступ владельца защищён.";
         else {
           const key = "schedule_restriction:" + id;
