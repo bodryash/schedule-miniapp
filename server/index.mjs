@@ -40,15 +40,16 @@ globalThis.SCHEDULE_READ_DATA = (path) => {
 // Cloudflare, worker/tg-proxy.js), все запросы к Telegram идут через него.
 const TELEGRAM_API = "https://api.telegram.org";
 const TELEGRAM_BASE = (process.env.TELEGRAM_API_BASE || "").replace(/\/+$/, "");
+const nativeFetch = globalThis.fetch;
+let telegramOrigin = TELEGRAM_BASE || TELEGRAM_API;
 if (TELEGRAM_BASE) {
-  const direct = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     if (typeof input === "string" && input.startsWith(`${TELEGRAM_API}/`)) {
-      input = TELEGRAM_BASE + input.slice(TELEGRAM_API.length);
+      input = telegramOrigin + input.slice(TELEGRAM_API.length);
     } else if (input instanceof URL && input.origin === TELEGRAM_API) {
-      input = TELEGRAM_BASE + input.pathname + input.search;
+      input = telegramOrigin + input.pathname + input.search;
     }
-    return direct(input, init);
+    return nativeFetch(input, init);
   };
 }
 const { default: worker, verifyInitData, canAccessBeta } = await import("../worker/src/index.js");
@@ -438,12 +439,23 @@ function vitals() {
 async function checkTelegram() {
   if (Date.now() - watch.telegram < 5 * 60000) return;
   watch.telegram = Date.now();
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/getMe`, { signal: AbortSignal.timeout(10000) });
-    watch.telegramOk = res.ok;
-  } catch {
-    watch.telegramOk = false;
+  // Probe with a read-only method. Never replay a message on a second route.
+  const routes = [...new Set([telegramOrigin, TELEGRAM_BASE, TELEGRAM_API].filter(Boolean))];
+  for (const origin of routes) {
+    try {
+      const res = await nativeFetch(`${origin}/bot${env.BOT_TOKEN}/getMe`, {
+        signal: AbortSignal.timeout(10000), redirect: "error",
+      });
+      if (res.ok && (await res.json()).ok === true) {
+        telegramOrigin = origin;
+        watch.telegramOk = true;
+        return;
+      }
+    } catch {
+      // Try the other configured route before reporting an outage.
+    }
   }
+  watch.telegramOk = false;
 }
 
 const server = createServer(async (req, res) => {
