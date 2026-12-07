@@ -4453,15 +4453,14 @@ export default {
     }
 
     if (url.pathname === "/app/subscription" && request.method === "POST") {
-      // Совместимость с закэшированными версиями основного приложения.
-      // Сервер проверяет подписку только для закрытой беты.
-      if (request.headers.get("Origin") !== new URL(BETA_URL).origin) {
+      const body = await request.json().catch(() => null);
+      const user = typeof body?.initData === "string" ? await verifyInitData(body.initData, env.BOT_TOKEN) : null;
+      if (user?.id && !isOwner(env, user.id) && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key = ?").bind("schedule_restriction:" + user.id).first()) {
+        return jsonReply({ ok: false, error: "schedule_unavailable" });
+      }
+      if (request.headers.get("Origin") !== new URL(BETA_URL).origin || (user && new URLSearchParams(body.initData).get("web") === "1")) {
         return jsonReply({ ok: true, subscribed: true });
       }
-      const body = await request.json().catch(() => null);
-      const user = typeof body?.initData === "string"
-        ? await verifyInitData(body.initData, env.BOT_TOKEN)
-        : null;
       if (!user?.id) return jsonReply({ ok: false, error: "unauthorized" });
       const subscribed = await raspnoteSubscription(env, user.id);
       return jsonReply(subscribed === null
@@ -5231,6 +5230,28 @@ export default {
 
     const message = update.message;
     const text = message?.text ?? "";
+    const restriction = /^\/(shadowban|unshadowban)(?:@FGPshedulebot)?(?:\s+([1-9]\d{0,15}))?\s*$/i.exec(text);
+    if (restriction && message.chat.type === "private" && isOwner(env, message.from?.id)) {
+      const id = restriction[2];
+      const command = restriction[1].toLowerCase();
+      let answer = "Укажите Telegram ID после команды.";
+      if (id && Number.isSafeInteger(Number(id))) {
+        if (isOwner(env, id)) answer = "Доступ владельца защищён.";
+        else {
+          const key = "schedule_restriction:" + id;
+          if (command === "shadowban") {
+            await env.STATS.prepare("INSERT OR REPLACE INTO forum_settings (key, value) VALUES (?, ?)").bind(key, new Date().toISOString()).run();
+            answer = "Доступ к расписанию закрыт для " + id;
+          } else {
+            await env.STATS.prepare("DELETE FROM forum_settings WHERE key = ?").bind(key).run();
+            answer = "Доступ к расписанию открыт для " + id;
+          }
+        }
+      }
+      await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: answer });
+      return new Response("ok");
+    }
+
 
     // Запоминаем, кому потом можно написать. Telegram список пользователей
     // не отдаёт, так что кроме этой записи взять его неоткуда. Лежит в базе,
