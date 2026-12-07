@@ -14807,6 +14807,17 @@ async function init() {
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  if (tg?.initData) {
+    const access = await fetch(`${API_URL}/app/subscription`, {
+      method: "POST", body: JSON.stringify({ initData: tg.initData }),
+      signal: AbortSignal.timeout(4000),
+    }).then(r => r.json()).catch(() => null);
+    if (access?.error === "schedule_unavailable") {
+      fail(t("Не удалось загрузить расписание. Попробуйте позже."));
+      return;
+    }
+  }
+
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
   // не нужна — прячем её с первого кадра, а не после загрузки.
