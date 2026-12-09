@@ -8706,6 +8706,7 @@ function initFlash() {
  * контрольная). Группы — по курсу факультета, предмет — по началу названия.
  */
 const SPECIALS = [
+  { tenant: "msu-fgp", course: 3, date: "2026-12-15", subject: /английский/i, decks: ["fgp-dec15-lsp2", "fgp-dec15-economics", "fgp-dec15-lsp1"], studySource: "https://docs.google.com/spreadsheets/d/1dON_VX3wBV7uk0TFm3lZ4He8DXOd8dlPSH6IEoUaR2Y/edit" },
   { tenant: "msu-fgp", course: 3, date: "2026-10-27", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Устная часть", icon: "🎤", decks: ["fgp-lsp-10", "fgp-lsp-1"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-28", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Письменная часть · изложение", icon: "✍️" },
 ];
@@ -8718,6 +8719,19 @@ function applySpecials() {
   if (!rule || els.lessons.querySelector(".special")) return;
   const cards = [...els.lessons.querySelectorAll(":scope > article.card")].filter((c) => rule.subject.test(c.dataset.subject || ""));
   if (!cards.length) return;
+  if (rule.studySource) {
+    const panel = el("div", "special");
+    const study = el("button", "special-study", t("🃏 Учить выражения"));
+    study.type = "button";
+    study.addEventListener("click", () => { haptic("light"); openFlash(rule.decks); });
+    const source = el("a", "special-study", "Google Sheets ↗");
+    source.href = rule.studySource;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    panel.append(study, source);
+    cards[0].before(panel);
+    return;
+  }
   const start = cards.map((c) => c.dataset.start).filter(Boolean).sort()[0] || "";
   const end = cards.map((c) => c.dataset.end).filter(Boolean).sort().at(-1) || "";
   const box = el("div", "special");
