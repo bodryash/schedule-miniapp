@@ -2525,7 +2525,7 @@ function showHypeIntro(name, party) {
     el("div", "hype-intro-kicker", copy.kicker),
     el("div", "hype-intro-title", copy.title),
     el("div", "hype-intro-sub", user.username ? `@${user.username} · ${copy.sub}` : copy.sub),
-    el("div", "hype-intro-tap", "нажмите, чтобы войти")
+    el("div", "hype-intro-tap", t("нажмите, чтобы войти"))
   );
   let gone = false;
   const close = () => {
@@ -8749,7 +8749,7 @@ function applySpecials() {
   head.append(el("span", "special-badge", rule.kind), el("span", "special-time", start && end ? `${start} – ${end}` : ""));
   const title = el("div", "special-title");
   title.append(el("span", "special-icon", rule.icon), el("span", null, rule.title));
-  box.append(head, title, el("div", "special-part", rule.part), el("div", "special-luck", "Удачи! 🍀"));
+  box.append(head, title, el("div", "special-part", rule.part), el("div", "special-luck", t("Удачи! 🍀")));
   if (rule.decks) {
     const study = el("button", "special-study", t("🃏 Учить выражения"));
     study.type = "button";
@@ -12044,10 +12044,10 @@ const CREATOR_WORDS = ["бодрин", "бодрин федор", "федор м
 
 function renderCreatorCard() {
   const card = el("article", "teacher-card");
-  card.append(el("div", "teacher-avatar", "Б"));
+  card.append(el("div", "teacher-avatar", t("Б")));
   const body = el("div", "teacher-body");
-  body.append(el("div", "teacher-name", "Бодрин Фёдор Михайлович"));
-  body.append(el("div", "teacher-meta", "создатель расписания · 0 пар, зато все остальные ✨"));
+  body.append(el("div", "teacher-name", t("Бодрин Фёдор Михайлович")));
+  body.append(el("div", "teacher-meta", t("создатель расписания · 0 пар, зато все остальные ✨")));
   const link = el("a", "teacher-email", "✉️ hello@bodryash.ru");
   link.href = "mailto:hello@bodryash.ru";
   body.append(link);
@@ -12663,7 +12663,7 @@ function initWebLogin() {
   if (els.tabs && !els.tabs.querySelector(".web-brand")) {
     const brand = el("a", "web-brand");
     brand.href = "/?app=1";
-    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", ":Расписание"));
+    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", t(":Расписание")));
     els.tabs.prepend(brand);
   }
   const inTelegram = Boolean(tg?.initData) && !window.__webLogin;
@@ -14890,7 +14890,7 @@ function subscriptionPopup(message, actions) {
         button.addEventListener("click", () => finish(action.id));
         status.append(button);
       }
-      const close = el("button", "", "Закрыть");
+      const close = el("button", "", t("Закрыть"));
       close.type = "button";
       close.addEventListener("click", () => finish(null));
       status.append(close);
@@ -15461,9 +15461,9 @@ function openDonor() {
   };
   const when = el("div", "donor-when");
   when.append(
-    el("div", "donor-chip", "📅 9–13 ноября"),
-    el("div", "donor-chip", "📅 16–17 ноября"),
-    el("div", "donor-chip donor-chip--wide", "📍 Ломоносовский проспект, 27к10")
+    el("div", "donor-chip", t("📅 9–13 ноября")),
+    el("div", "donor-chip", t("📅 16–17 ноября")),
+    el("div", "donor-chip donor-chip--wide", t("📍 Ломоносовский проспект, 27к10"))
   );
   const bonus = el("div", "donor-bonus");
   for (const [big, small] of [
