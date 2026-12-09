@@ -8,18 +8,16 @@
   --display-face: "Cormorant Schedule", Georgia, serif;
   --paper: #f8f2e8;
   --surface: #fffaf2;
-  --ink: #271e25;
-  --quiet: #72646a;
+  --ink: #282620;
+  --quiet: #695f54;
   --wine: #913642;
   --rule: #ddcfc8;
-  --wash: radial-gradient(ellipse at 99% 0%, #c0ddd1, transparent 58%),
-    radial-gradient(ellipse at 0% 100%, #eca98c, transparent 62%), #f1d9ca;
+  --wash: linear-gradient(115deg, var(--surface), var(--paper));
 }
 html[data-scheme="dark"] {
-  --paper: #17151c; --surface: #24202a; --ink: #f9f0e8; --quiet: #c5b6be;
-  --wine: #ffacb6; --rule: #473b49;
-  --wash: radial-gradient(ellipse at 97% 0%, #265453, transparent 60%),
-    radial-gradient(ellipse at 0% 100%, #71354c, transparent 66%), #282337;
+  --paper: #191917; --surface: #252520; --ink: #f9f0e8; --quiet: #c8beb0;
+  --wine: #ffacb6; --rule: #48443d;
+  --wash: linear-gradient(115deg, var(--surface), var(--paper));
 }
 body[data-shell] {
   --bg: var(--paper); --card: var(--surface); --text: var(--ink); --muted: var(--quiet);
@@ -42,7 +40,7 @@ body[data-shell] .bar .date {
   font-size: clamp(2.3rem, 7.8vw, 4.15rem); line-height: 1.04;
   color: var(--ink);
 }
-body[data-shell] :is(.card,.pc-card,.dl-item,.session-card,.fm-post,.fm-sheet,.ask,.exam-box) {
+body[data-shell] :is(.card,.pc-card,.dl-item,.session-card,.fm-post,.fm-sheet,.ask) {
   border-radius: 22px; border: 1px solid var(--rule);
   box-shadow: 0 4px 18px color-mix(in srgb, var(--ink) 5%, transparent);
 }
@@ -50,7 +48,7 @@ body[data-shell] :is(.card,.pc-card,.dl-item,.session-card,.fm-post) { backgroun
 body[data-shell] .card .subject { font-weight: 650; letter-spacing: -.025em; }
 body[data-shell] .day.active { background: var(--ink); color: var(--paper); border-radius: 20px; }
 body[data-shell] #nowcard {
-  background: radial-gradient(ellipse at right top,#704e72,transparent 65%), #342c41;
+  background: #30332e;
   color: #fff7ef; border-radius: 24px; box-shadow: none;
 }
 body[data-shell] #nowcard .nowcard-label { color: #ffe0c8; }
@@ -68,9 +66,33 @@ body[data-shell] #lessons .card .subject,
 body[data-shell] #nowcard .nowcard-subject { font-family: Manrope, system-ui, sans-serif; font-weight: 650; }
 @media (prefers-color-scheme: dark) {
   html:not([data-scheme="light"]) {
-    --paper: #17151c; --surface: #24202a; --ink: #f9f0e8; --quiet: #c5b6be;
-    --wine: #ffacb6; --rule: #473b49;
-    --wash: radial-gradient(ellipse at 97% 0%, #265453, transparent 60%),
-      radial-gradient(ellipse at 0% 100%, #71354c, transparent 66%), #282337;
+    --paper: #191917; --surface: #252520; --ink: #f9f0e8; --quiet: #c8beb0;
+    --wine: #ffacb6; --rule: #48443d;
+    --wash: linear-gradient(115deg, var(--surface), var(--paper));
   }
 }
+
+/* Дата и плашка ближайшего события */
+body[data-shell] .bar.bar--schedule .date,
+body[data-shell] .bar.bar--schedule .date * {
+  font-family: Georgia, "Times New Roman", serif !important;
+  font-size: clamp(2.45rem, 8.7vw, 4.2rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.06;
+  letter-spacing: -.045em;
+}
+body[data-shell] #schedule > .exam-box:not(:empty) {
+  width: 100%; box-sizing: border-box; margin: 0 0 10px;
+  padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+body[data-shell] #schedule .exam-banner {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; width: 100%; box-sizing: border-box;
+  margin: 0; padding: 10px 12px; gap: 8px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--wine);
+}
+body[data-shell] .exam-banner .exam-text {
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.25;
+}
+body[data-shell] .exam-banner .exam-till { color: var(--wine); }
