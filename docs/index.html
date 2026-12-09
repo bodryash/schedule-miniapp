@@ -359,7 +359,6 @@
   </script>
   <noscript><link rel="stylesheet" href="style.css"></noscript>
   <link rel="preload" href="palm.svg" as="image" type="image/svg+xml">
-  <link rel="stylesheet" href="themes/newyear.css?v=4">
   <link rel="stylesheet" href="themes/session.css">
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
@@ -388,11 +387,8 @@
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
   <script>
     try {
-      document.body.toggleAttribute("data-winter-intro", localStorage.getItem("schedule.winter2026") === "1");
       document.body.dataset.digits = localStorage.getItem("schedule.digits") || "tall";
       document.body.dataset.head = localStorage.getItem("schedule.head") || "tall";
-      const introTheme = localStorage.getItem("schedule.ownerTheme") ?? localStorage.getItem("schedule.colorTheme");
-      if (introTheme === "newyear") document.body.dataset.winterIntro = "true";
     } catch (e) {
       document.body.dataset.digits = document.body.dataset.head = "tall";
     }
