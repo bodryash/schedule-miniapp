@@ -1,0 +1,76 @@
+@font-face {
+  font-family: "Cormorant Schedule";
+  src: url("../fonts/cormorant-medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+:root {
+  --display-face: "Cormorant Schedule", Georgia, serif;
+  --paper: #f8f2e8;
+  --surface: #fffaf2;
+  --ink: #271e25;
+  --quiet: #72646a;
+  --wine: #913642;
+  --rule: #ddcfc8;
+  --wash: radial-gradient(ellipse at 99% 0%, #c0ddd1, transparent 58%),
+    radial-gradient(ellipse at 0% 100%, #eca98c, transparent 62%), #f1d9ca;
+}
+html[data-scheme="dark"] {
+  --paper: #17151c; --surface: #24202a; --ink: #f9f0e8; --quiet: #c5b6be;
+  --wine: #ffacb6; --rule: #473b49;
+  --wash: radial-gradient(ellipse at 97% 0%, #265453, transparent 60%),
+    radial-gradient(ellipse at 0% 100%, #71354c, transparent 66%), #282337;
+}
+body[data-shell] {
+  --bg: var(--paper); --card: var(--surface); --text: var(--ink); --muted: var(--quiet);
+  background-color: var(--bg); color: var(--text);
+}
+body[data-shell]:not([class*="tint-"]):not(.volunteer):not(.glam) {
+  --accent: var(--wine); --accent-soft: color-mix(in srgb, var(--wine) 12%, transparent);
+}
+body[data-shell] .bar.bar--schedule {
+  background: var(--wash) !important; color: var(--ink);
+  border-radius: 0 0 28px 28px; border-bottom: 1px solid var(--rule);
+  box-shadow: none;
+}
+body[data-shell] .bar .date, body[data-shell] .bar .date *,
+body[data-shell] :is(.free-day-title,.session-day-name,.session-empty-title,.fm-nav-title,.sheet h2,.group-name,.splash-name) {
+  font-family: var(--display-face) !important; font-weight: 500 !important;
+  letter-spacing: -.035em; text-transform: none;
+}
+body[data-shell] .bar .date {
+  font-size: clamp(2.3rem, 7.8vw, 4.15rem); line-height: 1.04;
+  color: var(--ink);
+}
+body[data-shell] :is(.card,.pc-card,.dl-item,.session-card,.fm-post,.fm-sheet,.ask,.exam-box) {
+  border-radius: 22px; border: 1px solid var(--rule);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+body[data-shell] :is(.card,.pc-card,.dl-item,.session-card,.fm-post) { background-color: var(--surface); }
+body[data-shell] .card .subject { font-weight: 650; letter-spacing: -.025em; }
+body[data-shell] .day.active { background: var(--ink); color: var(--paper); border-radius: 20px; }
+body[data-shell] #nowcard {
+  background: radial-gradient(ellipse at right top,#704e72,transparent 65%), #342c41;
+  color: #fff7ef; border-radius: 24px; box-shadow: none;
+}
+body[data-shell] #nowcard .nowcard-label { color: #ffe0c8; }
+body[data-shell] .nowcard-subject { font-family: var(--display-face); font-size: 1.8rem; line-height: 1.08; }
+body[data-shell] :is(.sheet,.menu-pop,.fm-sheet) { border-color: var(--rule); background-color: var(--surface); }
+body[data-shell] #tabs { border-color: var(--rule); background-color: var(--surface); }
+body[data-shell] .session-switch { background: var(--paper); border-radius: 18px; }
+@media (min-width: 900px) {
+  body[data-shell] .bar.bar--schedule { border-radius: 28px; padding-inline: 24px; }
+  body[data-shell] .pc-card { padding: 20px; margin-bottom: 12px; }
+}
+body[data-shell] #schedule > .bar.bar--schedule::before,
+body[data-shell] section > .bar.bar--schedule::before { background: var(--wash) !important; }
+body[data-shell] #lessons .card .subject,
+body[data-shell] #nowcard .nowcard-subject { font-family: Manrope, system-ui, sans-serif; font-weight: 650; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-scheme="light"]) {
+    --paper: #17151c; --surface: #24202a; --ink: #f9f0e8; --quiet: #c5b6be;
+    --wine: #ffacb6; --rule: #473b49;
+    --wash: radial-gradient(ellipse at 97% 0%, #265453, transparent 60%),
+      radial-gradient(ellipse at 0% 100%, #71354c, transparent 66%), #282337;
+  }
+}
