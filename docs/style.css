@@ -17277,19 +17277,20 @@ body.sheet-open .bar-hint {
    Надписи расплываются и тают, подложка растворяется следом — приложение
    проступает сквозь туман. */
 .splash[data-intro].splash--gone {
-  animation: splash-fog-out 640ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+  animation: splash-lift-out 380ms cubic-bezier(.32,0,.24,1) forwards !important;
   box-shadow: none;
 }
 .splash[data-intro].splash--gone > * {
-  transform: scale(1.06) !important;
-  filter: blur(14px);
-  opacity: 0;
-  transition: transform 640ms cubic-bezier(0.4, 0, 0.2, 1), filter 520ms ease, opacity 480ms ease !important;
+  filter: none;
+  transition: none !important;
 }
-@keyframes splash-fog-out {
-  0% { opacity: 1; }
-  35% { opacity: 1; }
-  100% { opacity: 0; }
+@keyframes splash-lift-out {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translateY(-12px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #splash[data-intro] *, body.app-reveal #schedule > * { animation-duration: .01ms !important; }
+  #splash[data-intro].splash--gone { animation: none !important; opacity: 0; }
 }
 /* Расписание под заставкой проступает из того же тумана. */
 body.app-reveal #schedule > :not(.pc-aside) {
