@@ -26,7 +26,6 @@
   <meta name="theme-color" content="#4c6ef5">
 
   <script src="vendor/telegram-web-app.js"></script>
-  <script src="site-language.js"></script>
   <!-- Новый посетитель сайта bodryash.ru (не из Telegram, ничего ещё не
        настраивал) — сначала на визитку с рассказом о функциях. Кнопка
        «Открыть» на визитке ведёт сюда с ?app=1. -->
@@ -35,11 +34,10 @@
       try {
         var wa = window.Telegram && window.Telegram.WebApp;
         if (wa && wa.initData) return;
-        if (!["bodryash.ru", "beta.bodryash.ru"].includes(location.hostname)) return;
-        if (location.hash || Array.from(new URLSearchParams(location.search).keys()).some(k => !["lang", "app"].includes(k))) return;
+        if (location.hostname !== "bodryash.ru") return;
         if (/[?&]app=1/.test(location.search)) { localStorage.setItem("schedule.seenAbout", "1"); return; }
         if (localStorage.getItem("schedule.prefs") || localStorage.getItem("schedule.seenAbout") || localStorage.getItem("schedule.weblogin")) return;
-        location.replace("/about/" + location.search);
+        location.replace("/about/");
       } catch (e) {}
     })();
   </script>
@@ -338,7 +336,7 @@
     // Язык: выбранный в настройках, иначе китайский или корейский — если
     // Telegram или браузер на этом языке. Английский сам не включаем: многие
     // русские студенты держат Telegram на английском.
-    window.__lang = window.siteLanguage?.language() || (function () {
+    window.__lang = (function () {
       var known = { ru: 1, en: 1, zh: 1, ko: 1 };
       // Из адреса — сразу после переключения: память телефона может быть
       // недоступна, и тогда выбор иначе бы не применился.
@@ -355,15 +353,6 @@
       return "ru";
     })();
     document.documentElement.lang = window.__lang;
-    if (window.siteLanguage && !window.Telegram?.WebApp?.initData && window.__lang !== "en") {
-      window.siteLanguage.checkCountry().then(function (lang) {
-        if (lang === "en" && document.visibilityState === "visible") {
-          const url = new URL(location.href);
-          url.searchParams.set("lang", "en");
-          location.replace(url);
-        }
-      });
-    }
     if (window.__lang !== "ru") {
       document.write('<scr' + 'ipt src="i18n.js?v=' + window.__v + '"><\/scr' + 'ipt>');
     }
@@ -469,7 +458,7 @@
           }
         } catch (e) {}
         // Одно появление и уход: заставка расходится, как туман.
-        document.getElementById("splash").dataset.intro = "rise";
+        document.getElementById("splash").dataset.intro = "blur";
         // Вся заставка — в одном ускоренном темпе с первого кадра. Раньше
         // ускорение включалось позже, с кодом приложения, и подхватывало
         // уже идущие анимации на ходу: дата и размытие шли вразнобой.
