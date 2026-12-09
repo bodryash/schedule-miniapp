@@ -382,7 +382,13 @@
       #tabs .tab[hidden] { display: none; }
     }
   </style>
-<link rel="stylesheet" href="themes/editorial.css?v=3">
+  <style>
+    body[data-head="tall"] .bar.bar--schedule .date,
+    body[data-head="tall"] .bar.bar--schedule .date * {
+      font-family: Georgia, "Times New Roman", serif !important;
+      font-weight: 700 !important;
+    }
+  </style>
 </head>
 <body data-shell="2">
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
