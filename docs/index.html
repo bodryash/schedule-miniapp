@@ -354,7 +354,7 @@
     })();
     document.documentElement.lang = window.__lang;
     if (window.__lang !== "ru") {
-      document.write('<scr' + 'ipt src="i18n.js?v=' + window.__v + '"><\/scr' + 'ipt>');
+      document.write('<scr' + 'ipt src="i18n.js?en=2&v=' + window.__v + '"><\/scr' + 'ipt>');
     }
   </script>
   <noscript><link rel="stylesheet" href="style.css"></noscript>
@@ -520,7 +520,7 @@
     <label>
       Язык · Language · 语言 · 언어
       <select id="lang">
-        <option value="ru">🇷🇺 Русский</option>
+        <option value="ru" data-i18n>🇷🇺 Русский</option>
         <option value="en">🇬🇧 English</option>
         <option value="zh">🇨🇳 中文</option>
         <option value="ko">🇰🇷 한국어</option>
@@ -638,15 +638,15 @@
       <label id="remind-wake-row" hidden>
         <span data-i18n>Сколько ехать до вуза</span>
         <select id="remind-wake-lead">
-          <option value="15">15 мин</option>
-          <option value="20">20 мин</option>
-          <option value="30">30 мин</option>
-          <option value="40">40 мин</option>
-          <option value="50">50 мин</option>
-          <option value="60">1 час</option>
-          <option value="75">1 ч 15 мин</option>
-          <option value="90">1,5 часа</option>
-          <option value="120">2 часа</option>
+          <option value="15" data-i18n>15 мин</option>
+          <option value="20" data-i18n>20 мин</option>
+          <option value="30" data-i18n>30 мин</option>
+          <option value="40" data-i18n>40 мин</option>
+          <option value="50" data-i18n>50 мин</option>
+          <option value="60" data-i18n>1 час</option>
+          <option value="75" data-i18n>1 ч 15 мин</option>
+          <option value="90" data-i18n>1,5 часа</option>
+          <option value="120" data-i18n>2 часа</option>
         </select>
       </label>
       <p class="hint" id="remind-wake-hint" hidden data-i18n>Бот напишет, когда выходить, чтобы успеть к первой паре: время дороги до её начала.</p>
@@ -656,7 +656,7 @@
     <fieldset id="owner-themes" hidden>
       <legend>Темы (видите только вы)</legend>
       <div id="owner-theme-list" class="owner-theme-list"></div>
-      <p class="hint">Примерить любую тему у себя. Другим людям это не выдаёт — для них по-прежнему /theme в боте.</p>
+      <p class="hint" data-i18n>Примерить любую тему у себя. Другим людям это не выдаёт — для них по-прежнему /theme в боте.</p>
     </fieldset>
 
     <fieldset id="volunteer-row" hidden>
@@ -789,7 +789,7 @@
   <div id="flash" class="flash" hidden>
     <div class="flash-top">
       <button id="flash-back" class="flash-icon" type="button" aria-label="Назад">‹</button>
-      <div class="flash-title" id="flash-title">Карточки</div>
+      <div class="flash-title" id="flash-title" data-i18n>Карточки</div>
       <button id="flash-close" class="flash-icon" type="button" aria-label="Закрыть">×</button>
     </div>
     <div id="flash-body" class="flash-body"></div>
@@ -1068,7 +1068,7 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?v=' + window.__v + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=14&v=' + window.__v + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=14&en=2&v=' + window.__v + '"><\/scr' + 'ipt>');
   </script>
 </body>
 </html>

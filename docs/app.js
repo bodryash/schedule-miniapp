@@ -8134,11 +8134,11 @@ function renderRibbon() {
     c.append(el("span", "chip-dot"), document.createTextNode(text));
     return c;
   };
-  const pairs = (n) => t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
+  const pairs = (n) => LANG === "en" ? `${n} ${n === 1 ? "class" : "classes"}` : t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
   const chips = [...examChips].map(([label, kind]) => chip(label, kind));
   const [nextEvent] = sessionExams();
   if (nextEvent) {
-    const countdown = chip(nextEvent.kind + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
+    const countdown = chip(t(nextEvent.kind) + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
     countdown.title = tr(nextEvent.subject);
     chips.unshift(countdown);
   }
