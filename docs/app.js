@@ -1820,6 +1820,7 @@ const MSU_THEME_KEY = "schedule.msuTheme";
 const COLOR_THEMES = [
   // Обычный — цвет меняется с чётностью недели (синий / оранжевый).
   ["plain", "Обычный", ["#2ea6ff", "#f0821e"]],
+  ["newyear", "Новый год", ["#17745c", "#dfaa4e"]],
   ["ocean", "Бирюза", ["#0ea5e9", "#0ea5e9"]],
   ["mint", "Мята", ["#10b981", "#10b981"]],
   ["sunset", "Закат", ["#f97316", "#f97316"]],
@@ -1881,6 +1882,30 @@ function initVolunteer() {
 }
 
 let grantedTheme = "";
+// Только кэш общего переключателя для запуска офлайн. Личные настройки и выдачи остаются на своих местах.
+let winterOn = false;
+try { winterOn = localStorage.getItem("schedule.winter2026") === "1"; } catch {}
+let winterRequest = false;
+async function refreshWinterTheme() {
+  if (document.hidden || winterRequest) return;
+  winterRequest = true;
+  try {
+    const response = await fetch(`${API_URL}/winter-theme`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const { enabled } = await response.json();
+    if (typeof enabled !== "boolean") return;
+    try { localStorage.setItem("schedule.winter2026", enabled ? "1" : "0"); } catch {}
+    if (enabled === winterOn) return;
+    winterOn = enabled;
+    document.body.toggleAttribute("data-winter-intro", enabled);
+    applyTheme();
+  } catch {
+    // Без связи оставляем последний полученный режим.
+  } finally {
+    winterRequest = false;
+  }
+}
+
 function ownGlam() {
   try {
     // Раньше гламур хранился по-разному — любую непустую запись считаем «да».
@@ -2106,8 +2131,7 @@ function ensureWinterSnow() {
 function applyTheme(granted = grantedTheme) {
   rememberLook();
   grantedTheme = giftedTheme() || granted || "";
-  const preview = notices.owner ? ownerTheme() : null;
-  const tried = preview === "newyear" ? null : preview;
+  const tried = winterOn ? "newyear" : notices.owner ? ownerTheme() : null;
   if (tried !== null) {
     document.body.classList.remove("neon", "neon-day", "donor-days");
     for (const cls of Object.values(THEMES)) document.body.classList.toggle(cls, THEMES[tried] === cls);
@@ -2127,9 +2151,9 @@ function applyTheme(granted = grantedTheme) {
   const box = document.getElementById("volunteer-theme");
   if (row) row.hidden = !volunteer;
   if (box) box.checked = volunteer && !volunteerOff();
-  const selected = colorTheme();
-  const own = selected === "newyear" ? "" : selected;
-  const worn = grantedTheme === "newyear" || (volunteer && volunteerOff()) ? "" : grantedTheme;
+  const own = colorTheme();
+  // Новогоднюю тему можно примерить поверх выданной и вернуть прежнее оформление.
+  const worn = own === "newyear" || (volunteer && volunteerOff()) ? "" : grantedTheme;
   const ownName = own === "msu" ? (inMsu() ? "msu" : "") : THEMES[own] ? own : "";
   // 31 октября у всех Хеллоуин, выданная тема всё равно сильнее.
   // Красное оформление Дня донора выключено для всех: дни донора и плашка остаются.
@@ -2501,7 +2525,7 @@ function showHypeIntro(name, party) {
     el("div", "hype-intro-kicker", copy.kicker),
     el("div", "hype-intro-title", copy.title),
     el("div", "hype-intro-sub", user.username ? `@${user.username} · ${copy.sub}` : copy.sub),
-    el("div", "hype-intro-tap", t("нажмите, чтобы войти"))
+    el("div", "hype-intro-tap", "нажмите, чтобы войти")
   );
   let gone = false;
   const close = () => {
@@ -8528,6 +8552,14 @@ function showDeckList() {
   upload.addEventListener("click", () => flashEl("flash-file").click());
   const hint = el("p", "hint", t("Каждая строка вида «expression — перевод» станет карточкой. Файл остаётся только в вашем телефоне."));
   body.replaceChildren(list, upload, hint);
+  const sheet = flash.builtin.find(deck => deck.source?.startsWith("https://docs.google.com/spreadsheets/"));
+  if (sheet) {
+    const link = el("a", "deck-upload", "Google Sheets ↗");
+    link.href = sheet.source;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    list.after(link);
+  }
 }
 
 function startDeck(deck, favOnly = false) {
@@ -8706,7 +8738,7 @@ function initFlash() {
  * контрольная). Группы — по курсу факультета, предмет — по началу названия.
  */
 const SPECIALS = [
-  { tenant: "msu-fgp", course: 3, date: "2026-12-15", subject: /английский/i, decks: ["fgp-dec15-lsp2", "fgp-dec15-economics", "fgp-dec15-lsp1"], studySource: "https://docs.google.com/spreadsheets/d/1dON_VX3wBV7uk0TFm3lZ4He8DXOd8dlPSH6IEoUaR2Y/edit" },
+  { tenant: "msu-fgp", course: 3, date: "2026-12-15", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Лексика · LSP", icon: "🎤", decks: ["fgp-dec15-lsp2", "fgp-dec15-economics", "fgp-dec15-lsp1"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-27", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Устная часть", icon: "🎤", decks: ["fgp-lsp-10", "fgp-lsp-1"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-28", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Письменная часть · изложение", icon: "✍️" },
 ];
@@ -8719,19 +8751,6 @@ function applySpecials() {
   if (!rule || els.lessons.querySelector(".special")) return;
   const cards = [...els.lessons.querySelectorAll(":scope > article.card")].filter((c) => rule.subject.test(c.dataset.subject || ""));
   if (!cards.length) return;
-  if (rule.studySource) {
-    const panel = el("div", "special");
-    const study = el("button", "special-study", t("🃏 Учить выражения"));
-    study.type = "button";
-    study.addEventListener("click", () => { haptic("light"); openFlash(rule.decks); });
-    const source = el("a", "special-study", "Google Sheets ↗");
-    source.href = rule.studySource;
-    source.target = "_blank";
-    source.rel = "noopener noreferrer";
-    panel.append(study, source);
-    cards[0].before(panel);
-    return;
-  }
   const start = cards.map((c) => c.dataset.start).filter(Boolean).sort()[0] || "";
   const end = cards.map((c) => c.dataset.end).filter(Boolean).sort().at(-1) || "";
   const box = el("div", "special");
@@ -8739,7 +8758,7 @@ function applySpecials() {
   head.append(el("span", "special-badge", rule.kind), el("span", "special-time", start && end ? `${start} – ${end}` : ""));
   const title = el("div", "special-title");
   title.append(el("span", "special-icon", rule.icon), el("span", null, rule.title));
-  box.append(head, title, el("div", "special-part", rule.part), el("div", "special-luck", t("Удачи! 🍀")));
+  box.append(head, title, el("div", "special-part", rule.part), el("div", "special-luck", "Удачи! 🍀"));
   if (rule.decks) {
     const study = el("button", "special-study", t("🃏 Учить выражения"));
     study.type = "button";
@@ -12034,10 +12053,10 @@ const CREATOR_WORDS = ["бодрин", "бодрин федор", "федор м
 
 function renderCreatorCard() {
   const card = el("article", "teacher-card");
-  card.append(el("div", "teacher-avatar", t("Б")));
+  card.append(el("div", "teacher-avatar", "Б"));
   const body = el("div", "teacher-body");
-  body.append(el("div", "teacher-name", t("Бодрин Фёдор Михайлович")));
-  body.append(el("div", "teacher-meta", t("создатель расписания · 0 пар, зато все остальные ✨")));
+  body.append(el("div", "teacher-name", "Бодрин Фёдор Михайлович"));
+  body.append(el("div", "teacher-meta", "создатель расписания · 0 пар, зато все остальные ✨"));
   const link = el("a", "teacher-email", "✉️ hello@bodryash.ru");
   link.href = "mailto:hello@bodryash.ru";
   body.append(link);
@@ -12653,7 +12672,7 @@ function initWebLogin() {
   if (els.tabs && !els.tabs.querySelector(".web-brand")) {
     const brand = el("a", "web-brand");
     brand.href = "/?app=1";
-    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", t(":Расписание")));
+    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", ":Расписание"));
     els.tabs.prepend(brand);
   }
   const inTelegram = Boolean(tg?.initData) && !window.__webLogin;
@@ -14880,7 +14899,7 @@ function subscriptionPopup(message, actions) {
         button.addEventListener("click", () => finish(action.id));
         status.append(button);
       }
-      const close = el("button", "", t("Закрыть"));
+      const close = el("button", "", "Закрыть");
       close.type = "button";
       close.addEventListener("click", () => finish(null));
       status.append(close);
@@ -15039,7 +15058,7 @@ async function init() {
   initVolunteer();
   initMsuTheme();
   applyTheme();
- 
+  refreshWinterTheme();
   applyDecor();
   applyBackground();
   initCustomLook();
@@ -15206,15 +15225,16 @@ async function init() {
   // максимально, а следующий тик ещё не наступил.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !els.schedule.hidden) refreshNow();
-    if (!document.hidden) { checkForUpdate(); }
+    if (!document.hidden) { checkForUpdate(); refreshWinterTheme(); }
   });
   // iOS возвращает ярлык с экрана «Домой» из памяти, без visibilitychange.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) { checkForUpdate(); }
+    if (event.persisted) { checkForUpdate(); refreshWinterTheme(); }
   });
   checkForUpdate();
 
   // Открытый на весь день экран тоже получает команду включения или возврата.
+  setInterval(refreshWinterTheme, 60_000);
   const openedOn = isoDate(new Date());
   setInterval(() => {
     // Приложение могли оставить открытым до следующего дня — тогда неделя и
@@ -15450,9 +15470,9 @@ function openDonor() {
   };
   const when = el("div", "donor-when");
   when.append(
-    el("div", "donor-chip", t("📅 9–13 ноября")),
-    el("div", "donor-chip", t("📅 16–17 ноября")),
-    el("div", "donor-chip donor-chip--wide", t("📍 Ломоносовский проспект, 27к10"))
+    el("div", "donor-chip", "📅 9–13 ноября"),
+    el("div", "donor-chip", "📅 16–17 ноября"),
+    el("div", "donor-chip donor-chip--wide", "📍 Ломоносовский проспект, 27к10")
   );
   const bonus = el("div", "donor-bonus");
   for (const [big, small] of [

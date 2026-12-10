@@ -359,6 +359,7 @@
   </script>
   <noscript><link rel="stylesheet" href="style.css"></noscript>
   <link rel="preload" href="palm.svg" as="image" type="image/svg+xml">
+  <link rel="stylesheet" href="themes/newyear.css?v=4">
   <link rel="stylesheet" href="themes/session.css">
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
@@ -382,20 +383,16 @@
       #tabs .tab[hidden] { display: none; }
     }
   </style>
-  <style>
-    body[data-head="tall"] .bar.bar--schedule .date,
-    body[data-head="tall"] .bar.bar--schedule .date * {
-      font-family: Georgia, "Times New Roman", serif !important;
-      font-weight: 700 !important;
-    }
-  </style>
 </head>
 <body data-shell="2">
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
   <script>
     try {
+      document.body.toggleAttribute("data-winter-intro", localStorage.getItem("schedule.winter2026") === "1");
       document.body.dataset.digits = localStorage.getItem("schedule.digits") || "tall";
       document.body.dataset.head = localStorage.getItem("schedule.head") || "tall";
+      const introTheme = localStorage.getItem("schedule.ownerTheme") ?? localStorage.getItem("schedule.colorTheme");
+      if (introTheme === "newyear") document.body.dataset.winterIntro = "true";
     } catch (e) {
       document.body.dataset.digits = document.body.dataset.head = "tall";
     }
@@ -543,7 +540,7 @@
     <label>
       Язык · Language · 语言 · 언어
       <select id="lang">
-        <option value="ru" data-i18n>🇷🇺 Русский</option>
+        <option value="ru">🇷🇺 Русский</option>
         <option value="en">🇬🇧 English</option>
         <option value="zh">🇨🇳 中文</option>
         <option value="ko">🇰🇷 한국어</option>
@@ -661,15 +658,15 @@
       <label id="remind-wake-row" hidden>
         <span data-i18n>Сколько ехать до вуза</span>
         <select id="remind-wake-lead">
-          <option value="15" data-i18n>15 мин</option>
-          <option value="20" data-i18n>20 мин</option>
-          <option value="30" data-i18n>30 мин</option>
-          <option value="40" data-i18n>40 мин</option>
-          <option value="50" data-i18n>50 мин</option>
-          <option value="60" data-i18n>1 час</option>
-          <option value="75" data-i18n>1 ч 15 мин</option>
-          <option value="90" data-i18n>1,5 часа</option>
-          <option value="120" data-i18n>2 часа</option>
+          <option value="15">15 мин</option>
+          <option value="20">20 мин</option>
+          <option value="30">30 мин</option>
+          <option value="40">40 мин</option>
+          <option value="50">50 мин</option>
+          <option value="60">1 час</option>
+          <option value="75">1 ч 15 мин</option>
+          <option value="90">1,5 часа</option>
+          <option value="120">2 часа</option>
         </select>
       </label>
       <p class="hint" id="remind-wake-hint" hidden data-i18n>Бот напишет, когда выходить, чтобы успеть к первой паре: время дороги до её начала.</p>
@@ -679,7 +676,7 @@
     <fieldset id="owner-themes" hidden>
       <legend>Темы (видите только вы)</legend>
       <div id="owner-theme-list" class="owner-theme-list"></div>
-      <p class="hint" data-i18n>Примерить любую тему у себя. Другим людям это не выдаёт — для них по-прежнему /theme в боте.</p>
+      <p class="hint">Примерить любую тему у себя. Другим людям это не выдаёт — для них по-прежнему /theme в боте.</p>
     </fieldset>
 
     <fieldset id="volunteer-row" hidden>
@@ -812,7 +809,7 @@
   <div id="flash" class="flash" hidden>
     <div class="flash-top">
       <button id="flash-back" class="flash-icon" type="button" aria-label="Назад">‹</button>
-      <div class="flash-title" id="flash-title" data-i18n>Карточки</div>
+      <div class="flash-title" id="flash-title">Карточки</div>
       <button id="flash-close" class="flash-icon" type="button" aria-label="Закрыть">×</button>
     </div>
     <div id="flash-body" class="flash-body"></div>
