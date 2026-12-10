@@ -1954,12 +1954,6 @@ body.glam-noir .room-badge {
 
 /* --- Сессия --- */
 
-/* Учебные недели кончились: интерфейс тревожный, но читаемый. */
-body.exams:not(.glam):not(.glam-noir):not(.champion) {
-  --accent: #e03131;
-  --accent-soft: rgba(224, 49, 49, 0.14);
-}
-
 body.exams .freedom {
   font-weight: 700;
 }
