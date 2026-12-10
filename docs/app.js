@@ -2089,8 +2089,7 @@ function renderViceSky(on) {
 function applyTheme(granted = grantedTheme) {
   rememberLook();
   grantedTheme = giftedTheme() || granted || "";
-  const winter = season() === "winter";
-  const tried = !winter && notices.owner ? ownerTheme() : null;
+  const tried = notices.owner ? ownerTheme() : null;
   if (tried !== null) {
     document.body.classList.remove("neon", "neon-day", "donor-days");
     for (const cls of Object.values(THEMES)) document.body.classList.toggle(cls, THEMES[tried] === cls);
@@ -2109,7 +2108,7 @@ function applyTheme(granted = grantedTheme) {
   const box = document.getElementById("volunteer-theme");
   if (row) row.hidden = !volunteer;
   if (box) box.checked = volunteer && !volunteerOff();
-  const own = winter ? "plain" : colorTheme();
+  const own = colorTheme();
   const worn = volunteer && volunteerOff() ? "" : grantedTheme;
   const ownName = own === "msu" ? (inMsu() ? "msu" : "") : THEMES[own] ? own : "";
   // 31 октября у всех Хеллоуин, выданная тема всё равно сильнее.
@@ -7946,8 +7945,6 @@ function initScrollChrome() {
   for (const node of watched) observer.observe(node, { childList: true, subtree: true, characterData: true, attributes: true });
   syncMini();
 
-  let last = 0;
-  let travel = 0;
   let frame = 0;
   let lastK = -1;
   const desktopTabs = document.getElementById("tabs");
@@ -7973,33 +7970,12 @@ function initScrollChrome() {
     }
     document.body.classList.toggle("head-compact", onSchedule && y > 96);
 
-    if (PC_WIDE?.matches) {
-      document.body.classList.remove("tabs-mini");
-      return;
-    }
-    // Панель: копим путь в одну сторону, чтобы дрожь пальца её не дёргала.
-    const delta = y - last;
-    last = y;
-    travel = Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
-    const atEnd = y + window.innerHeight >= page.scrollHeight - 4;
-    if (y < 40 || atEnd || travel < -24) document.body.classList.remove("tabs-mini");
-    else if (travel > 24) document.body.classList.add("tabs-mini");
   };
   window.addEventListener("scroll", () => {
     if (!frame) frame = requestAnimationFrame(update);
   }, { passive: true });
   PC_WIDE?.addEventListener("change", update);
   update();
-  // Свёрнутую панель раскрывает и касание по ней.
-  document.getElementById("tabs")?.addEventListener("click", (event) => {
-    if (!document.body.classList.contains("tabs-mini")) return;
-    document.body.classList.remove("tabs-mini");
-    travel = 0;
-    // Нажали на уже открытый раздел — это «наверх»: нажатие пропускаем дальше.
-    if (event.target.closest?.(".tab")?.dataset.tab === tab) return;
-    event.stopPropagation();
-    event.preventDefault();
-  }, true);
 }
 
 function initOverscroll() {
@@ -8091,11 +8067,11 @@ function renderRibbon() {
     c.append(el("span", "chip-dot"), document.createTextNode(text));
     return c;
   };
-  const pairs = (n) => t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
+  const pairs = (n) => LANG === "en" ? `${n} ${n === 1 ? "class" : "classes"}` : t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
   const chips = [...examChips].map(([label, kind]) => chip(label, kind));
   const [nextEvent] = sessionExams();
   if (nextEvent) {
-    const countdown = chip(nextEvent.kind + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
+    const countdown = chip(t(nextEvent.kind) + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
     countdown.title = tr(nextEvent.subject);
     chips.unshift(countdown);
   }
