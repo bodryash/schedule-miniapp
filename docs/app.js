@@ -1796,7 +1796,7 @@ function initReminders() {
 
 // Брутал выдаёт владелец командой /theme, гламур человек находит сам —
 // словом «гламур» в поиске по МФК. Тема с сервера сильнее найденной.
-const THEMES = { newyear: "newyear", glam: "glam", brutal: "glam-noir", champion: "champion", volunteer: "volunteer", cska: "cska", nokia: "nokia", ocean: "tint-ocean", sunset: "tint-sunset", mint: "tint-mint", lavender: "tint-lavender", graphite: "tint-graphite", cherry: "tint-cherry", vice: "tint-vice", devil: "devil", msu: "msu", birthday: "birthday", halloween: "halloween", trump: "trump", putin: "putin", magnate: "magnate" };
+const THEMES = { glam: "glam", brutal: "glam-noir", champion: "champion", volunteer: "volunteer", cska: "cska", nokia: "nokia", ocean: "tint-ocean", sunset: "tint-sunset", mint: "tint-mint", lavender: "tint-lavender", graphite: "tint-graphite", cherry: "tint-cherry", vice: "tint-vice", devil: "devil", msu: "msu", birthday: "birthday", halloween: "halloween", trump: "trump", putin: "putin", magnate: "magnate" };
 const GLAM_KEY = "schedule.glam";
 // Зелёную тему волонтёра человек может выключить сам и вернуть обратно.
 // Остальные выданные темы так не умеют.
@@ -1820,7 +1820,6 @@ const MSU_THEME_KEY = "schedule.msuTheme";
 const COLOR_THEMES = [
   // Обычный — цвет меняется с чётностью недели (синий / оранжевый).
   ["plain", "Обычный", ["#2ea6ff", "#f0821e"]],
-  ["newyear", "Новый год", ["#17745c", "#dfaa4e"]],
   ["ocean", "Бирюза", ["#0ea5e9", "#0ea5e9"]],
   ["mint", "Мята", ["#10b981", "#10b981"]],
   ["sunset", "Закат", ["#f97316", "#f97316"]],
@@ -1882,30 +1881,6 @@ function initVolunteer() {
 }
 
 let grantedTheme = "";
-// Только кэш общего переключателя для запуска офлайн. Личные настройки и выдачи остаются на своих местах.
-let winterOn = false;
-try { winterOn = localStorage.getItem("schedule.winter2026") === "1"; } catch {}
-let winterRequest = false;
-async function refreshWinterTheme() {
-  if (document.hidden || winterRequest) return;
-  winterRequest = true;
-  try {
-    const response = await fetch(`${API_URL}/winter-theme`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    if (!response.ok) return;
-    const { enabled } = await response.json();
-    if (typeof enabled !== "boolean") return;
-    try { localStorage.setItem("schedule.winter2026", enabled ? "1" : "0"); } catch {}
-    if (enabled === winterOn) return;
-    winterOn = enabled;
-    document.body.toggleAttribute("data-winter-intro", enabled);
-    applyTheme();
-  } catch {
-    // Без связи оставляем последний полученный режим.
-  } finally {
-    winterRequest = false;
-  }
-}
-
 function ownGlam() {
   try {
     // Раньше гламур хранился по-разному — любую непустую запись считаем «да».
@@ -1927,7 +1902,7 @@ function setOwnGlam(on) {
 // Владелец примеряет темы у себя прямо в настройках. Выбор лежит только в его
 // браузере и сильнее темы с сервера; «как выдано» возвращает обычный порядок.
 const OWNER_THEME_KEY = "schedule.ownerTheme";
-const THEME_TITLES = { newyear: "Новый год",
+const THEME_TITLES = { 
   "": "Обычная", glam: "Гламур", brutal: "Брутал", champion: "Чемпион", volunteer: "Волонтёр", cska: "ЦСКА", nokia: "Нокия",
   ocean: "Океан", sunset: "Закат", mint: "Мята", lavender: "Лаванда", graphite: "Графит", cherry: "Вишня", devil: "Дьявол", msu: "МГУ", trump: "Трамп", putin: "Путин", magnate: "Магнат",
 };
@@ -2049,7 +2024,7 @@ function rememberLook() {
     const pick = (name, fallback) => style.getPropertyValue(name).trim() || fallback;
     try {
       localStorage.setItem(
-        "schedule.look",
+        "schedule.look.snow",
         JSON.stringify({
           cls,
           bg: style.backgroundColor && style.backgroundColor !== "rgba(0, 0, 0, 0)" ? style.backgroundColor : pick("--bg", "#ffffff"),
@@ -2111,31 +2086,14 @@ function renderViceSky(on) {
   document.body.append(sky);
 }
 
-// Telegram иногда открывает старую разметку из памяти. Добавляем снег при
-// выборе темы и используем уже существующий слой, если он есть в разметке.
-function ensureWinterSnow() {
-  if (!document.querySelector('link[href^="themes/newyear.css"]')) {
-    const link = el("link");
-    link.rel = "stylesheet";
-    link.href = "themes/newyear.css?v=4";
-    document.head.append(link);
-  }
-  const header = els.dateLabel?.closest(".bar--schedule");
-  if (!header || header.querySelector(".winter-snowfall")) return;
-  const snow = el("span", "winter-snowfall");
-  snow.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 12; i++) snow.append(el("i"));
-  header.prepend(snow);
-}
-
 function applyTheme(granted = grantedTheme) {
   rememberLook();
   grantedTheme = giftedTheme() || granted || "";
-  const tried = winterOn ? "newyear" : notices.owner ? ownerTheme() : null;
+  const winter = season() === "winter";
+  const tried = !winter && notices.owner ? ownerTheme() : null;
   if (tried !== null) {
     document.body.classList.remove("neon", "neon-day", "donor-days");
     for (const cls of Object.values(THEMES)) document.body.classList.toggle(cls, THEMES[tried] === cls);
-    if (tried === "newyear") ensureWinterSnow();
     renderChampion(tried === "champion");
     renderVolunteer(tried === "volunteer");
     renderCska(tried === "cska");
@@ -2151,16 +2109,14 @@ function applyTheme(granted = grantedTheme) {
   const box = document.getElementById("volunteer-theme");
   if (row) row.hidden = !volunteer;
   if (box) box.checked = volunteer && !volunteerOff();
-  const own = colorTheme();
-  // Новогоднюю тему можно примерить поверх выданной и вернуть прежнее оформление.
-  const worn = own === "newyear" || (volunteer && volunteerOff()) ? "" : grantedTheme;
+  const own = winter ? "plain" : colorTheme();
+  const worn = volunteer && volunteerOff() ? "" : grantedTheme;
   const ownName = own === "msu" ? (inMsu() ? "msu" : "") : THEMES[own] ? own : "";
   // 31 октября у всех Хеллоуин, выданная тема всё равно сильнее.
   // Красное оформление Дня донора выключено для всех: дни донора и плашка остаются.
   const donor = false;
   document.body.classList.toggle("donor-days", donor);
   const name = worn || (isHalloween() ? "halloween" : "") || (donor ? "cherry" : "") || ownName || (ownGlam() ? "glam" : "");
-  if (name === "newyear") ensureWinterSnow();
   // Неон — свои классы, не из THEMES; под выданной темой не включаем.
   document.body.classList.toggle("neon", !worn && own === "neon");
   document.body.classList.toggle("neon-day", !worn && own === "neon-day");
@@ -7340,7 +7296,6 @@ function closeRoomMap() {
 const DECOR_KEY = "schedule.decor";
 let skyLayer = null;
 let seasonLayer = null;
-let garland = null;
 
 function decorOn() {
   // Фон — только сплошной светлый или тёмный: неба, облаков и сезонных
@@ -8509,6 +8464,14 @@ function showDeckList() {
   upload.addEventListener("click", () => flashEl("flash-file").click());
   const hint = el("p", "hint", t("Каждая строка вида «expression — перевод» станет карточкой. Файл остаётся только в вашем телефоне."));
   body.replaceChildren(list, upload, hint);
+  const sheet = flash.builtin.find(deck => deck.source?.startsWith("https://docs.google.com/spreadsheets/"));
+  if (sheet) {
+    const link = el("a", "deck-upload", "Google Sheets ↗");
+    link.href = sheet.source;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    list.after(link);
+  }
 }
 
 function startDeck(deck, favOnly = false) {
@@ -8687,6 +8650,7 @@ function initFlash() {
  * контрольная). Группы — по курсу факультета, предмет — по началу названия.
  */
 const SPECIALS = [
+  { tenant: "msu-fgp", course: 3, date: "2026-12-15", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Лексика · LSP", icon: "🎤", decks: ["fgp-dec15-lsp2", "fgp-dec15-economics", "fgp-dec15-lsp1"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-27", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Устная часть", icon: "🎤", decks: ["fgp-lsp-10", "fgp-lsp-1"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-28", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Письменная часть · изложение", icon: "✍️" },
 ];
@@ -9164,19 +9128,6 @@ function applyDecor() {
   }
   document.body.dataset.daypart = daypart();
   placeSky();
-  // Гирлянда — в декабре, над датой.
-  const december = new Date().getMonth() === 11;
-  if (on && december && !garland) {
-    garland = el("div", "garland");
-    garland.setAttribute("aria-hidden", "true");
-    for (let i = 0; i < 14; i++) {
-      const bulb = el("i");
-      bulb.style.setProperty("--i", i);
-      garland.append(bulb);
-    }
-    (document.querySelector(".date") || els.days)?.before(garland);
-  }
-  if (garland) garland.hidden = !(on && december);
   renderSeason();
 }
 
@@ -9185,7 +9136,7 @@ function renderSeason() {
   const free = Boolean(els.lessons?.querySelector(".free-day"));
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const kind = season();
-  const show = decorOn() && free && !calm && kind !== "summer";
+  const show = !calm && (kind === "winter" || (decorOn() && free && kind !== "summer"));
   if (!show) {
     seasonLayer?.remove();
     seasonLayer = null;
@@ -9200,7 +9151,7 @@ function renderSeason() {
   for (let i = 0; i < 9; i++) {
     const bit = el("span", "season-bit", glyphs[i % glyphs.length]);
     bit.style.left = `${(i * 37 + 7) % 96}%`;
-    bit.style.setProperty("--d", `${(i * 1.7) % 9}s`);
+    bit.style.setProperty("--d", `${kind === "winter" ? -(i * 3.7 + 1) : (i * 1.7) % 9}s`);
     bit.style.setProperty("--t", `${11 + (i % 4) * 2.5}s`);
     bit.style.setProperty("--s", `${0.75 + (i % 3) * 0.2}`);
     bit.style.setProperty("--x", `${(i % 2 ? 1 : -1) * (18 + (i % 3) * 10)}px`);
@@ -14043,8 +13994,6 @@ function helloLines() {
   if (isHalloween()) return { title: t("С Хэллоуином!"), wish: "", custom: false };
   const now = new Date();
   const hour = now.getHours();
-  const festive = window.newYearGreeting?.(now, LANG);
-  if (festive) return { title: festive[0], subtitle: festive[1], wish: "", custom: false };
   const hi = hour >= 5 && hour < 11 ? "Доброе утро" : hour >= 11 && hour < 17 ? "Добрый день" : hour >= 17 && hour < 23 ? "Добрый вечер" : "Доброй ночи";
   // Пожелание своё на каждый день, а не на каждое открытие.
   const wish =
@@ -14887,7 +14836,6 @@ async function init() {
   initVolunteer();
   initMsuTheme();
   applyTheme();
-  refreshWinterTheme();
   applyDecor();
   applyBackground();
   initCustomLook();
@@ -15054,16 +15002,15 @@ async function init() {
   // максимально, а следующий тик ещё не наступил.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !els.schedule.hidden) refreshNow();
-    if (!document.hidden) { checkForUpdate(); refreshWinterTheme(); }
+    if (!document.hidden) { checkForUpdate(); }
   });
   // iOS возвращает ярлык с экрана «Домой» из памяти, без visibilitychange.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) { checkForUpdate(); refreshWinterTheme(); }
+    if (event.persisted) { checkForUpdate(); }
   });
   checkForUpdate();
 
   // Открытый на весь день экран тоже получает команду включения или возврата.
-  setInterval(refreshWinterTheme, 60_000);
   const openedOn = isoDate(new Date());
   setInterval(() => {
     // Приложение могли оставить открытым до следующего дня — тогда неделя и

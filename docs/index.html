@@ -359,7 +359,7 @@
   </script>
   <noscript><link rel="stylesheet" href="style.css"></noscript>
   <link rel="preload" href="palm.svg" as="image" type="image/svg+xml">
-  <link rel="stylesheet" href="themes/newyear.css?v=4">
+  <link rel="stylesheet" href="themes/newyear.css?v=5">
   <link rel="stylesheet" href="themes/session.css">
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
@@ -388,11 +388,8 @@
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
   <script>
     try {
-      document.body.toggleAttribute("data-winter-intro", localStorage.getItem("schedule.winter2026") === "1");
       document.body.dataset.digits = localStorage.getItem("schedule.digits") || "tall";
       document.body.dataset.head = localStorage.getItem("schedule.head") || "tall";
-      const introTheme = localStorage.getItem("schedule.ownerTheme") ?? localStorage.getItem("schedule.colorTheme");
-      if (introTheme === "newyear") document.body.dataset.winterIntro = "true";
     } catch (e) {
       document.body.dataset.digits = document.body.dataset.head = "tall";
     }
@@ -442,7 +439,7 @@
         // Тема и цвета с прошлого раза: заставка сразу в своих цветах, а не
         // в цветах Telegram с перекраской через пару секунд.
         try {
-          var look = JSON.parse(localStorage.getItem("schedule.look") || "null");
+          var look = JSON.parse(localStorage.getItem("schedule.look.snow") || "null");
           if (look && look.bg) {
             (look.cls || []).forEach(function (c) { document.body.classList.add(c); });
             var splash = document.getElementById("splash");
@@ -470,16 +467,6 @@
             if (document.body.contains(splash)) requestAnimationFrame(tick);
           })();
         })();
-        window.newYearGreeting = function (date, lang) {
-          if (date.getMonth() !== 11) return "";
-          var greetings = {
-            ru: ["С наступающими!", "экзаменами :P"],
-            en: ["Happy upcoming…", "exams :P"],
-            zh: ["提前祝你快乐！", "考试快乐 :P"],
-            ko: ["미리 축하해요!", "다가오는 시험을요 :P"]
-          };
-          return greetings[lang] || greetings.ru;
-        };
         var day = new Date();
         var locale = { ru: "ru-RU", en: "en-GB", zh: "zh-CN", ko: "ko-KR" }[window.__lang] || "ru-RU";
         var text = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(day);
@@ -490,14 +477,13 @@
         var custom = "";
         try { custom = localStorage.getItem("schedule.hello") || ""; } catch (e) {}
         var halloween = day.getMonth() === 9 && day.getDate() === 31;
-        var festive = window.newYearGreeting(day, window.__lang);
-        if ((festive || (window.__lang || "ru") === "ru") && !custom && !halloween) {
+        if (((window.__lang || "ru") === "ru") && !custom && !halloween) {
           var hour = day.getHours();
-          var title = (festive && festive[0]) || (hour >= 5 && hour < 11 ? "Доброе утро" : hour < 17 ? "Добрый день" : hour < 23 ? "Добрый вечер" : "Доброй ночи") + "!";
+          var title = (hour >= 5 && hour < 11 ? "Доброе утро" : hour >= 11 && hour < 17 ? "Добрый день" : hour >= 17 && hour < 23 ? "Добрый вечер" : "Доброй ночи") + "!";
           var splashBox = document.getElementById("splash");
           var hello = document.createElement("div");
           hello.className = "splash-hello";
-          hello.dataset.key = festive ? festive.join("\n") : title;
+          hello.dataset.key = title;
           var line = document.createElement("div");
           line.className = "splash-hello-title";
           title.split(" ").forEach(function (word, i) {
@@ -508,12 +494,6 @@
             line.appendChild(document.createTextNode(" "));
           });
           hello.appendChild(line);
-          if (festive) {
-            var subtitle = document.createElement("div");
-            subtitle.className = "splash-exam-sub";
-            subtitle.textContent = festive[1];
-            hello.appendChild(subtitle);
-          }
           // Место под «Сегодня N пар» (компьютер) — с первого кадра, чтобы дата не прыгала.
           if (window.matchMedia && matchMedia("(min-width: 900px)").matches) {
             var today = document.createElement("div");
@@ -845,10 +825,6 @@
     <!-- Дата — крупно и на всю ширину: её меняют листанием десятки раз в
          день. Группа и неделя — контекст, им хватает строки сверху. -->
     <header class="bar bar--schedule">
-      <span class="winter-snowfall" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i>
-        <i></i><i></i><i></i><i></i><i></i><i></i>
-      </span>
       <div class="bar-top">
         <div class="context">
           <span class="group-name" id="current-group"></span>
