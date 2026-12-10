@@ -477,7 +477,7 @@ const server = createServer(async (req, res) => {
     if (req.url === "/healthz") {
       STATS.raw.prepare("SELECT 1").get();
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
+      res.end(JSON.stringify({ ok: true, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), polling, avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
       return;
     }
 
@@ -918,14 +918,74 @@ function scheduleTick() {
   }, 60000 - (Date.now() % 60000) + 50);
 }
 
+const polling = { active: false, processed: 0, lastPoll: null, lastHandled: null, error: null };
+let stopping = false;
+
+async function telegramPollApi(method, payload) {
+  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(35000),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(`${method} HTTP ${response.status}`);
+  return data.result;
+}
+
+async function pollTelegram() {
+  STATS.raw.exec("CREATE TABLE IF NOT EXISTS telegram_cursor (id INTEGER PRIMARY KEY, next_id INTEGER, saved INTEGER)");
+  const saved = STATS.raw.prepare("SELECT next_id, saved FROM telegram_cursor WHERE id = 1").get();
+  const checkpoint = STATS.raw.prepare("INSERT OR REPLACE INTO telegram_cursor VALUES (1, ?, ?)");
+  let offset = saved && Date.now() - saved.saved < 6 * 86400000 ? saved.next_id : 0;
+  let delay = 1000;
+  while (!stopping) {
+    try {
+      if (!polling.active) {
+        if (!env.WEBHOOK_SECRET) throw new Error("WEBHOOK_SECRET missing");
+        await telegramPollApi("deleteWebhook", { drop_pending_updates: false });
+        polling.active = true;
+      }
+      // Omitting allowed_updates preserves the bot's existing Telegram subscriptions.
+      const updates = await telegramPollApi("getUpdates", { offset, limit: 1, timeout: 18 });
+      polling.lastPoll = new Date().toISOString();
+      for (const update of updates) {
+        const pending = [];
+        const request = new Request("https://api.bodryash.ru/", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": env.WEBHOOK_SECRET },
+          body: JSON.stringify(update),
+        });
+        const response = await worker.fetch(request, env, { ...ctx, waitUntil: task => pending.push(Promise.resolve(task)) });
+        await Promise.all(pending);
+        if (!response.ok) throw new Error(`handler HTTP ${response.status}`);
+        checkpoint.run(update.update_id + 1, Date.now());
+        offset = update.update_id + 1;
+        polling.processed++;
+        polling.lastHandled = new Date().toISOString();
+      }
+      polling.error = null;
+      delay = 1000;
+    } catch (error) {
+      polling.error = String(error.message).replaceAll(env.BOT_TOKEN, "[redacted]").slice(0, 120);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay = Math.min(15000, delay * 2);
+    }
+  }
+}
+
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Бот слушает 127.0.0.1:${PORT}, база ${DB_PATH}`);
-  if (process.env.NO_CRON !== "1") scheduleTick();
+  if (process.env.NO_CRON !== "1") {
+    scheduleTick();
+    pollTelegram().catch(() => { polling.error = "Polling startup failed"; });
+  }
 });
 
 // Перезапуск службы: дообслужить начатое и аккуратно закрыть базу.
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
+    stopping = true;
     server.close(() => {
       STATS.raw.close();
       process.exit(0);
