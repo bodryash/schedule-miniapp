@@ -8548,28 +8548,42 @@ function showCard() {
     haptic(on ? "success" : "light");
   });
   scene.append(inner, star);
-  scene.addEventListener("click", () => {
+  let handled = false;
+  const flip = () => {
     flash.flipped = !flash.flipped;
     inner.classList.toggle("flash-card--flipped", flash.flipped);
     haptic("select");
-  });
+  };
+  scene.addEventListener("click", () => { if (!handled) flip(); });
   // Свайп: вправо — знаю, влево — ещё раз.
   let startX = null;
+  let startY = 0;
   scene.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    handled = false;
+    startY = e.clientY;
     startX = e.clientX;
   });
+  scene.addEventListener("pointercancel", () => { startX = null; inner.style.transform = ""; });
+  scene.addEventListener("lostpointercapture", (e) => {
+    if (e.target !== scene) return;
+    startX = null;
+    inner.style.transform = "";
+  });
   scene.addEventListener("pointermove", (e) => {
-    if (startX === null) return;
+    if (!e.isPrimary || startX === null) return;
     const dx = e.clientX - startX;
+    if (Math.abs(dx) > 8 && !scene.hasPointerCapture(e.pointerId)) scene.setPointerCapture(e.pointerId);
     if (Math.abs(dx) > 8) inner.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)${flash.flipped ? " rotateY(180deg)" : ""}`;
   });
   scene.addEventListener("pointerup", (e) => {
-    if (startX === null) return;
+    if (!e.isPrimary || startX === null) return;
     const dx = e.clientX - startX;
     startX = null;
     inner.style.transform = "";
-    if (dx > 90) answer(true, inner, 1);
-    else if (dx < -90) answer(false, inner, -1);
+    handled = true;
+    if (Math.abs(dx) > 90) answer(dx > 0, inner, Math.sign(dx));
+    else if (Math.abs(dx) < 9 && Math.abs(e.clientY - startY) < 9) flip();
   });
 
   const buttons = el("div", "flash-buttons");
@@ -12742,6 +12756,7 @@ function initSheetSwipe() {
     // или по ленте тоже не должен сворачивать приложение.
     const open =
       [...document.querySelectorAll(".sheet-backdrop")].some((b) => !b.hidden) ||
+      Boolean(document.querySelector("#flash:not([hidden])")) ||
       document.body.classList.contains("g2-open") ||
       document.body.classList.contains("fm-open");
     try {
