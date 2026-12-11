@@ -8184,7 +8184,10 @@ function renderRibbon() {
   } else {
     document.querySelector("#schedule .bar-actions .sem-ring")?.remove();
   }
-  box.replaceChildren(...chips);
+  // Сохраняем плашки при повторном рендере, чтобы CSS-анимация не запускалась заново.
+  const unchanged = box.childNodes.length === chips.length &&
+    chips.every((chip, index) => chip.isEqualNode(box.childNodes[index]));
+  if (!unchanged) box.replaceChildren(...chips);
   box.classList.add("ribbon--chips");
   box.hidden = false;
 }
