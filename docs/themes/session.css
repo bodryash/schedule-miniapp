@@ -254,3 +254,81 @@ article.card.card--assessment:not(.card--cancelled) :is(.subject, .card-start) {
   border-radius: .4rem;
   outline-offset: 2px;
 }
+
+.sheet--exams .exam-guide, #free-date {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--card);
+  color: var(--text);
+  border: 0;
+  border-radius: 16px;
+  font: inherit;
+  font-weight: 600;
+  white-space: normal;
+}
+.sheet--exams .exam-guide {
+  grid-template-columns: 24px 1fr 20px;
+  padding: 14px;
+  margin: 0 0 12px;
+  text-align: start;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: .95rem;
+}
+.exam-guide svg:first-child { color: var(--accent); }
+.exam-guide svg:last-child { color: var(--muted); }
+.session-panel .exam-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 10px;
+  font-size: .95rem;
+  color: var(--text);
+}
+.exam-heading + .session-day { margin-top: 0; }
+.exam-heading--split::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,#db4354,transparent);
+}
+#free .bar > div:first-child { flex: 1; min-width: 0; }
+#free-date {
+  grid-template-columns: 44px minmax(0,1fr) 44px;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 3px;
+  overflow: visible;
+}
+#free-date button, #free-date .room-picker {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  margin: 0;
+  padding: 0;
+  height: 44px;
+  border: none;
+  border-radius: 13px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+#free-date button { background: var(--bg); }
+#free-date .room-picker { font-size: .91rem; line-height: 1.2; text-align: center; }
+#free-date input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; margin: 0; padding: 0; cursor: pointer; box-sizing: border-box;
+}
+#free-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.room-picker:focus-within { outline: 2px solid var(--accent); }
+@keyframes scheduleReveal { from { opacity: .3; transform: translateY(5px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .exam-guide, #free-date > *, .session-material summary { transition: transform .16s ease, opacity .16s ease; }
+  .exam-guide:active, #free-date > :active, .session-material summary:active { transform: scale(.96); opacity: .72; }
+  .session-materials, .session-material[open] > p, .exam-guide, .room-picker span { animation: scheduleReveal .22s ease-out; }
+}
