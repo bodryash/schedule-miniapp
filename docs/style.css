@@ -18007,20 +18007,20 @@ body.app-reveal #schedule > #nowcard {
   position: absolute;
   right: -.025em;
   bottom: -.125em;
-  filter: blur(.65px);
+  filter: blur(.35px);
   -webkit-mask-image: linear-gradient(135deg, transparent, #000 72%);
   mask-image: linear-gradient(135deg, transparent, #000 72%);
   z-index: -1;
   pointer-events: none;
-  opacity: .21;
-  font-size: clamp(56px, 17vw, 70px);
+  opacity: .28;
+  font-size: clamp(66px, 20vw, 82px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -.065em;
   white-space: nowrap;
 }
-#schedule .room-watermark[data-length="4"] span:last-child { font-size: clamp(46px,15vw,64px); }
-#schedule .room-watermark[data-length="5"] span:last-child { font-size: clamp(40px,13vw,54px); }
+#schedule .room-watermark[data-length="4"] span:last-child { font-size: clamp(54px,17.5vw,74px); }
+#schedule .room-watermark[data-length="5"] span:last-child { font-size: clamp(46px,15vw,63px); }
 #schedule .room-watermark:is(:active,:focus-visible) span:last-child { opacity: .42; }
 #schedule .card:has(> .room-watermark) .card-actions { position: relative; z-index: 1; pointer-events: none; }
 #schedule .card .card-actions button { pointer-events: auto; }
