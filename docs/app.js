@@ -817,9 +817,11 @@ function applyHomework() {
     }
     if (notices.canComment && els.cmSheet) {
       const count = notices.comments.get(commentKey(isoDate(dateOfDay(selectedDay)), subject)) || 0;
-      const button = el("button", count ? "cm-open cm-open--has" : "cm-open", count ? `💬 ${count}` : "💬");
+      const button = el("button", count ? "cm-open cm-open--has" : "cm-open", "");
+      button.append(scheduleControlIcon("M21 11a8 8 0 0 1-8 8H9l-5 3 1-6a8 8 0 0 1 6-13h2a8 8 0 0 1 8 8Z"));
+      if (count) button.append(String(count));
       button.type = "button";
-      button.setAttribute("aria-label", t("Комментарии"));
+      button.setAttribute("aria-label", t("Комментарии") + (count ? ` (${count})` : ""));
       button.addEventListener("click", () => openComments(card));
       actions.append(button);
     }
@@ -13739,7 +13741,10 @@ function roomBadge(room) {
     badge.classList.add("room-badge--remote");
     badge.textContent = named;
   } else {
-    if (room.length >= 4) badge.style.setProperty("--room-size", room.length === 4 ? "34cqi" : "27cqi");
+    if (room.length <= 5) {
+      badge.classList.add("room-watermark");
+      badge.dataset.length = String(room.length);
+    }
     badge.append(el("span", "room-badge-label", t("ауд.")), el("span", null, room));
   }
   // Длинные имена вроде «П6 1 ГУМ» набираем мельче, чтобы плашка не росла.
