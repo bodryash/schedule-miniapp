@@ -14588,19 +14588,26 @@ function adaptiveIntro() {
     reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", tr(credit.subject)));
     root.append(reminder);
   }
-  // Reveal the whole message together so the text is readable immediately.
-  for (const part of root.children) {
-    part.style.animationDelay = "0ms";
-    part.style.animationDuration = "160ms";
+  // One pulse per visible stage. Ignore child animations and interrupted launches.
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const stagger = 220;
+  if (!reduce) {
+    [...root.children].forEach((part, index) => {
+      part.style.animationDelay = (index * stagger) + "ms";
+      part.style.animationDuration = "210ms";
+      const pulse = event => {
+        if (event.target !== part || event.animationName !== "di-reveal") return;
+        part.removeEventListener("animationstart", pulse);
+        if (document.hidden || !splash.isConnected || splash.classList.contains("splash--gone")) return;
+        haptic(part.matches(".di-exam") ? "medium" : part.matches(".di-item,h1") ? "light" : "select");
+      };
+      part.addEventListener("animationstart", pulse);
+    });
   }
-  root.querySelector(".di-ring")?.addEventListener("animationend", event => {
-    if (event.animationName === "di-wheel" && splash.isConnected &&
-        !splash.classList.contains("splash--gone") && !document.hidden) haptic("light");
-  });
   splash.append(root);
   splash.classList.add("has-intro");
   splash.addEventListener("click", dropSplash, { once: true });
-  return matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : document.body.dataset.returning ? 1150 : 1250;
+  return (document.body.dataset.returning ? 900 : 1000) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
 }
 
 async function finishSplash() {
@@ -14615,7 +14622,6 @@ async function finishSplash() {
     new Promise((r) => setTimeout(r, 300)),
   ]);
   if (!els.splash.isConnected || els.splash.classList.contains("splash--gone")) return;
-  if (!document.hidden) haptic("medium");
   let played;
   try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
   els.splash.classList.remove("intro-pending");
