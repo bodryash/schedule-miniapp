@@ -18059,3 +18059,34 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 .mday-row--credit :is(.mday-subject,.mday-time,.mday-room) {
   color: color-mix(in srgb, #eb3545 72%, var(--text));
 }
+
+#schedule .lesson-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  order: 10;
+  margin-top: 2px;
+  pointer-events: none;
+}
+#schedule .lesson-tools:not(:has(button)) { display: none; }
+#schedule .lesson-tools > :is(.abs-pair,.card-actions) { display: contents; }
+#schedule .lesson-tools button { pointer-events: auto; position: relative; z-index: 1; margin: 0; }
+.mday-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.mday-rail .mday-abs, #schedule .lesson-tools .abs-toggle {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px !important;
+}
+:is(.abs-toggle,.mday-abs) svg { width: 18px; height: 18px; pointer-events: none; }
+#schedule .lesson-tools .abs-toggle--on { background: rgba(224,49,49,.14) !important; color: #e03131; }
+@media (prefers-reduced-motion: no-preference) {
+  .mday-abs { transition: transform .16s, background-color .16s; }
+  .mday-abs:active { transform: scale(.91); }
+}
