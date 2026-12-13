@@ -5072,7 +5072,11 @@ function addOwnerButtons(card, container = card.querySelector(".card-body") || c
   const compact = card === container || card.contains(container);
   const control = (label, path, slot) => compact
     ? lessonIconButton(label, path, slot)
-    : el("button", "hw-edit", label);
+    : (() => {
+        const button = el("button", "lesson-command");
+        button.append(scheduleControlIcon(path), el("span", "", label));
+        return button;
+      })();
   const slots = cardSlots(card);
   if (!slots.length) return;
   const row = el("div", "card-actions owner-actions");
@@ -9351,27 +9355,41 @@ function openLessonView(card) {
   back.addEventListener("click", closeLessonView);
   bar.append(back);
 
-  // Место карточки в окне. Ширина — как у карточки в расписании.
+  // Шапка подробностей не копирует кнопки из расписания.
   const slot = el("div", "lv-slot");
-  slot.style.height = `${r.height}px`;
-  const head = card.cloneNode(true);
-  head.classList.add("lv-head");
-  head.inert = true;
-  head.setAttribute("aria-hidden", "true");
-  head.style.width = `${r.width}px`;
+  const head = el("div", "lv-head lesson-summary");
+  const title = card.querySelector(".subject")?.textContent || tr(subject);
+  scroller.setAttribute("aria-label", title);
+  const start = card.querySelector(".card-start")?.textContent || card.dataset.start;
+  const end = card.querySelector(".card-end")?.textContent || card.dataset.end;
+  const kind = datedAssessment(entries[0]);
+  if (kind) head.classList.add("di-exam");
+  const clock = [start, end].filter(Boolean).join(" – ");
+  const summary = [kind || card.querySelector(".slot")?.textContent, clock].filter(Boolean).join(" · ");
+  head.append(el("div", "ls-time", summary), el("h2", "", title));
+  const info = [...new Set(entries.map(e => e.room).filter(Boolean))].map(roomLabel);
+  if (card.classList.contains("card--cancelled")) info.unshift(t("отменена"));
+  if (info.length) head.append(el("div", "ls-room", info.join(" · ")));
+  const notice = card.querySelector(".card-bignote")?.textContent;
+  if (notice) head.append(el("div", "lv-text", notice));
+  const detailWidth = panel.width - 32;
+  head.style.width = detailWidth + "px";
 
   const sections = [];
+  const manage = el("details", "lesson-manage");
+  const toggle = el("summary", "", dashboardCopy("Управление парой", "Manage class", "课程管理", "수업 관리"));
   const controls = el("div", "lv-management");
+  manage.append(toggle, controls);
   controls.addEventListener("click", (event) => {
     if (event.target.closest("button")) closeLessonView(true);
   }, true);
   const refreshManagement = () => {
     controls.replaceChildren();
     if (notices.owner || notices.canEdit) addOwnerButtons(card, controls);
-    controls.hidden = !controls.childElementCount;
+    manage.hidden = !controls.childElementCount;
   };
   refreshManagement();
-  sections.push(controls);
+  sections.push(manage);
 
   // Домашка — первой: за ней чаще всего и открывают пару.
   const items = homeworkFor(card);
@@ -9458,7 +9476,7 @@ function openLessonView(card) {
     closeLessonView(true);
     openNote(card);
   });
-  sections.push(viewSection(t("Моя заметка"), mine ? el("div", "lv-text", mine) : null, pen));
+  sections.splice(2, 0, viewSection(t("Моя заметка"), mine ? el("div", "lv-text", mine) : null, pen));
   // «Важно для меня» — теперь только здесь, со звёздочек на карточках убрали.
   const day = dateOfDay(selectedDay);
   const star = el("button", "lv-action lv-action--soft", isMine(subject, day) ? t("★ Важно для меня — снять") : t("☆ Отметить как важное"));
@@ -9470,18 +9488,41 @@ function openLessonView(card) {
     star.textContent = on ? t("★ Важно для меня — снять") : t("☆ Отметить как важное");
     applyMine();
   });
-  sections.push(viewSection(t("Важно для меня"), star));
+  const paintStar = () => {
+    const on = isMine(subject, day);
+    star.setAttribute("aria-label", star.textContent);
+    star.title = star.textContent;
+    star.setAttribute("aria-pressed", String(on));
+    star.replaceChildren(scheduleControlIcon("M12 2l3 6.5 7 .9-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-.9z"));
+  };
+  star.className = "ls-star";
+  star.addEventListener("click", paintStar);
+  paintStar();
+  bar.append(el("span", "ls-date", FULL_DATE.format(day)), star);
   sections.push(viewSection(t("Фото доски"), boardPhotos(card)));
   sections.push(viewSection(t("Цвет предмета"), subjectColorPicker(subject)));
 
   const rest = el("div", "lv-sections");
+
+  for (const section of sections) {
+    const action = section.querySelector(":scope > .lv-action");
+    if (action && !section.querySelector(".lv-hw-item,.lv-text")) {
+      section.classList.add("ls-with-action");
+      const heading = section.querySelector(".lv-section-title");
+      if (section.querySelector(".lv-empty")) section.querySelector(".lv-hw").hidden = true;
+      if (!section.querySelector(".lv-hw")) heading.hidden = true;
+      action.append(scheduleControlIcon("M9 6l6 6-6 6"));
+    }
+  }
   rest.append(...sections);
   scroller.append(bar, slot, rest);
   group.append(surface, scroller);
   document.body.append(dim, group);
-  // Карточка в окне — по центру, как в расписании относительно экрана.
-  slot.style.marginLeft = `${r.left - panel.left}px`;
-  slot.style.width = `${r.width}px`;
+  // Измеряем шапку после переноса длинного названия.
+  slot.style.marginLeft = "16px";
+  slot.style.width = head.style.width;
+  slot.append(head);
+  slot.style.height = head.offsetHeight + "px";
 
   lessonView = { refreshManagement, dim, group, surface, scroller, head, slot, chrome: [bar, rest], panel, radius };
   dim.addEventListener("click", closeLessonView);
@@ -9501,11 +9542,11 @@ function openLessonView(card) {
 
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (calm) {
-    slot.append(head);
+    slot.style.height = "auto";
     return;
   }
 
-  // Полёт: копия карточки — в своём слое поверх окна, от места карточки
+  // Шапка летит в отдельном слое поверх окна от места карточки
   // до места в окне.
   const s = slot.getBoundingClientRect();
   Object.assign(head.style, { position: "fixed", left: `${s.left}px`, top: `${s.top}px`, margin: "0", zIndex: "1002" });
@@ -9514,7 +9555,7 @@ function openLessonView(card) {
 
   const timing = { duration: OPEN_MS, easing: OPEN_EASE };
   const fly = head.animate(
-    [{ transform: `translate(${r.left - s.left}px, ${r.top - s.top}px)` }, { transform: "translate(0px, 0px)" }],
+    [{ transform: `translate(${r.left - s.left}px, ${r.top - s.top}px)`, opacity: .35 }, { transform: "translate(0px, 0px)", opacity: 1 }],
     timing
   );
   const from = surfaceFrame(r, panel, radius);
@@ -9536,6 +9577,7 @@ function openLessonView(card) {
     if (lessonView?.head !== head || head.parentNode !== document.body) return;
     Object.assign(head.style, { position: "", left: "", top: "", margin: "", zIndex: "" });
     slot.append(head);
+    slot.style.height = "auto";
     card.style.visibility = "";
   });
 }
@@ -14266,7 +14308,7 @@ const splashStarted = performance.now();
  * и точки под датами считали каждую пару отдельно и расходились с
  * карточками: военная кафедра на весь день давала шесть точек вместо одной.
  */
-function dayBlocks(group, day, week) {
+function dayBlocks(group, day, week, details = false) {
   const date = dateOfDay(day, week);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   let list = ownLessonsForDay(group, day, week);
@@ -14306,6 +14348,10 @@ function dayBlocks(group, day, week) {
     if (!time) continue;
     const last = run.slots.length > 1 ? bells.get(run.slots.at(-1)) : null;
     const block = { start: time.start, end: last ? last.end : time.end };
+    if (details) {
+      block.lesson = run.entries[0];
+      block.room = [...new Set(run.entries.map(l => l.room).filter(Boolean))].join(", ");
+    }
     const known = byStart.get(block.start);
     if (!known || (block.end && (!known.end || minutes(block.end) > minutes(known.end)))) byStart.set(block.start, block);
   }
@@ -14438,6 +14484,103 @@ function showSplashTimes(plan, delay) {
 }
 
 /** Уходим, когда готовы и расписание, и шрифты — и сборка доиграла. */
+function dashboardCopy(ru, en, zh, ko) {
+  return ({ en, zh, ko })[LANG] || ru;
+}
+
+function introModel(times, clock) {
+  const current = times.find(b => b.end && minutes(b.start) <= clock && clock < minutes(b.end));
+  const next = times.find(b => minutes(b.start) >= clock);
+  const focus = current || next;
+  const left = focus ? minutes(current ? current.end : focus.start) - clock : 0;
+  return { focus, current, left, dial: !!focus && left > 0 && (!!current || left <= 60) };
+}
+
+function adaptiveIntro() {
+  const group = activeGroup();
+  const splash = els.splash;
+  if (!group || group.planner || !data || !splash?.isConnected || splash.classList.contains("splash--gone")) return null;
+  const now = new Date();
+  const day = now.getDay() || 7;
+  const week = weekOfDate(now);
+  const times = dayBlocks(group, day, week, true);
+  const clock = now.getHours() * 60 + now.getMinutes();
+  const { focus, current, left, dial } = introModel(times, clock);
+  const copy = dashboardCopy;
+  const fmt = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", weekday: "short" });
+  const root = el("div", "day-intro");
+  const line = el("div", "di-top");
+  line.append(el("strong", "", ":P"), el("span", "", fmt(now)));
+  root.append(line);
+  const exams = sessionExams();
+  const cancelled = ownLessonsForDay(group, day, week).find(lesson => lessonCancelOn(lesson, isoDate(now)));
+  const pending = exams.find(e => e.day === isoDate(now) && (!e.start || (!e.end && minutes(e.start) < clock)));
+  let block = focus;
+  let nextDate;
+  if (!focus && !pending) {
+    for (let i = 1; i <= 7; i++) {
+      const d = new Date(now);
+      d.setDate(d.getDate() + i);
+      block = dayBlocks(group, d.getDay() || 7, weekOfDate(d), true)[0];
+      if (block) { nextDate = d; break; }
+    }
+  }
+  if (dial) {
+    const ring = el("div", "di-ring");
+    const total = current ? minutes(current.end) - minutes(current.start) : 60;
+    const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    arc.setAttribute("viewBox", "0 0 110 110");
+    arc.setAttribute("aria-hidden", "true");
+    arc.innerHTML = '<circle cx="55" cy="55" r="50" opacity=".14"/><circle cx="55" cy="55" r="50" pathLength="100" stroke-linecap="round"/>';
+    arc.lastElementChild.setAttribute("stroke-dasharray", Math.min(100, left * 100 / total) + " 100");
+    ring.append(arc);
+    ring.append(el("span", "", current ? copy("До конца", "Ends in", "距下课", "종료까지") : copy("До начала", "Starts in", "距上课", "시작까지")),
+      el("b", "", String(left)), el("span", "", copy("мин", "min", "分钟", "분")));
+    root.append(ring);
+  } else {
+    root.append(el("h1", "", (focus || pending) ? helloLines().title : times.length
+      ? copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝")
+      : copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
+  }
+  if (times.length && focus) {
+    const track = el("div", "di-track");
+    for (const b of times) track.append(el("i", b === focus ? "di-active" : minutes(b.start) < clock ? "di-past" : ""));
+    const range = el("div", "di-range");
+    range.append(el("span", "", times[0].start), el("span", "", copy("Пар", "Classes", "课程", "수업") + " · " + times.length), el("span", "", times.at(-1).end || "?"));
+    root.append(range, track);
+  }
+  if (block) {
+    const item = el("div", "di-item");
+    const lesson = block.lesson;
+    const kind = datedAssessment(lesson);
+    const room = block.room;
+    if (kind) item.classList.add("di-exam");
+    const time = [block.start, block.end].filter(Boolean).join(" – ");
+    item.append(el("span", "", [nextDate && fmt(nextDate), kind, time].filter(Boolean).join(" · ")),
+      el("h2", "", tr(shownSubject(lesson))));
+    if (room) item.append(el("div", "", roomLabel(room)));
+    root.append(item);
+  }
+  if (cancelled) {
+    const alert = el("div", "di-cancel");
+    const at = cancelled.start || data.bells?.find(b => b.n === cancelled.slot)?.start;
+    alert.textContent = [copy("Отмена", "Cancelled", "已取消", "휴강"), at, tr(shownSubject(cancelled))].filter(Boolean).join(" · ");
+    root.append(alert);
+  }
+  const exam = exams.find(e => !block || e.day !== isoDate(nextDate || now) || e.start !== block.start || !datedAssessment(block.lesson));
+  if (exam) {
+    const item = el("div", "di-item di-exam");
+    const relative = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" }).format(daysUntil(exam.day), "day");
+    item.append(el("span", "", [exam.kind, relative, exam.start || "?"].join(" · ")),
+      el("strong", "", tr(exam.subject)));
+    root.append(item);
+  }
+  splash.append(root);
+  splash.classList.add("has-intro");
+  splash.addEventListener("click", dropSplash, { once: true });
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : document.body.dataset.returning ? 850 : 1250;
+}
+
 async function finishSplash() {
   if (!els.splash) return;
   const fonts = document.fonts?.ready || Promise.resolve();
@@ -14449,7 +14592,10 @@ async function finishSplash() {
     Promise.all([fonts, noticesReady]),
     new Promise((r) => setTimeout(r, 300)),
   ]);
-  const played = assembleSplash(splashDayPlan());
+  let played;
+  try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
+  els.splash.classList.remove("intro-pending");
+  if (played == null) played = assembleSplash(splashDayPlan());
   const waited = performance.now() - splashStarted;
   const rest = Math.max(played, SPLASH_MIN - waited);
   setTimeout(dropSplash, Math.min(rest, SPLASH_MAX));
