@@ -3,8 +3,9 @@
 // SQLite и таймер раз в минуту вместо облачного расписания.
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync, utimesSync, unlinkSync, writeFileSync } from "node:fs";
 import { cpus, freemem, loadavg, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -143,15 +144,54 @@ globalThis.SCHEDULE_FORUM_IMG = {
 // Расписания новых факультетов, которые студенты присылают боту, кладём в
 // папку рядом с базой: файл и рядом — кто и когда прислал.
 const INBOX = join(dirname(DB_PATH), "inbox");
-globalThis.SCHEDULE_SAVE_FILE = async (document, from, caption) => {
-  // Ошибку сохранения не глотаем молча — иначе файлы пропадают незаметно.
+// Save Telegram's file reference before network I/O, outside the admin inbox.
+const pendingDir = join(dirname(DB_PATH), "pending-attachments");
+const inFlight = new Set();
+async function retrieveAttachment(path, task) {
+  if (inFlight.has(path)) return;
+  inFlight.add(path);
   try {
-    return await saveFile(document, from, caption);
-  } catch (error) {
-    console.error("Файл во входящие не сохранился:", document?.file_name || "", error);
-    throw error;
+    await saveFile(task.file, task.from, task.caption, task.created);
+    unlinkSync(path);
+  } finally {
+    inFlight.delete(path);
   }
+}
+globalThis.SCHEDULE_SAVE_FILE = async (document, from, caption) => {
+  const { file_id, file_unique_id, file_name, file_size } = document;
+  if (!file_id || file_size > 20 * 1024 * 1024) throw new Error("Invalid attachment or over 20 MB");
+  const task = { file: { file_id, file_unique_id, file_name, file_size }, caption,
+    created: Date.now(), from: { id: from?.id, first_name: from?.first_name, last_name: from?.last_name, username: from?.username } };
+  mkdirSync(pendingDir, { recursive: true, mode: 0o700 });
+  const path = join(pendingDir, randomUUID() + ".json");
+  writeFileSync(path, JSON.stringify(task), { mode: 0o600 });
+  try { await retrieveAttachment(path, task); }
+  catch { console.warn("Attachment queued for retry"); throw new Error("Attachment queued"); }
 };
+
+async function retryAttachments() {
+  if (!existsSync(pendingDir)) return;
+  let available = 2 - inFlight.size;
+  for (const name of readdirSync(pendingDir)) {
+    if (available <= 0) break;
+    const path = join(pendingDir, name);
+    if (!name.endsWith(".json") || inFlight.has(path)) continue;
+    try {
+      const task = JSON.parse(readFileSync(path, "utf8"));
+      const age = Date.now() - task.created;
+      if (age > 86400000) {
+        unlinkSync(path);
+        console.warn("Expired attachment", task.from.id);
+        continue;
+      }
+      if (age < 30000 || Date.now() - statSync(path).mtimeMs < Math.min(1800000, age / 3)) continue;
+      utimesSync(path, new Date(), new Date());
+      available--;
+      void retrieveAttachment(path, task).catch(() => console.warn("Attachment retry failed", task.from.id));
+    } catch { console.warn("Unreadable attachment job"); }
+  }
+}
+setInterval(() => retryAttachments().catch(() => console.warn("Attachment retry unavailable")), 60000).unref();
 
 /**
  * /inbox: файлы из входящих, которые ещё не ушли на разбор, — владельцу в
@@ -226,11 +266,24 @@ globalThis.SCHEDULE_TG_PHOTO = async (key, filePath, size) => {
  * одним запросом.
  */
 async function downloadTelegramFile(url, size) {
-  if (!TELEGRAM_BASE) {
-    const file = await fetch(url, { signal: AbortSignal.timeout(120000) });
-    if (!file.ok) throw new Error(`HTTP ${file.status}`);
-    return Buffer.from(await file.arrayBuffer());
+  // getFile and file downloads must use the same working route.
+  for (const origin of new Set([telegramOrigin, TELEGRAM_API, TELEGRAM_BASE].filter(Boolean))) {
+    try {
+      const res = await nativeFetch(origin + url.slice(TELEGRAM_API.length), {
+        signal: AbortSignal.timeout(30000), redirect: "error",
+      });
+      if (!res.ok) { await res.body?.cancel(); continue; }
+      const body = Buffer.from(await res.arrayBuffer());
+      if (body.length && (!size || body.length === size)) return body;
+    } catch { /* try another route */ }
   }
+  if (!TELEGRAM_BASE) throw new Error("Download failed");
+  const body = await downloadParts(url, size);
+  if (!body.length || (size && size !== body.length)) throw new Error("Incomplete attachment");
+  return body;
+}
+
+async function downloadParts(url, size) {
   const target = new URL(TELEGRAM_BASE + url.slice(TELEGRAM_API.length));
   // https — в работе; http — только у заглушки Telegram в проверках.
   const { request } = await import(target.protocol === "http:" ? "node:http" : "node:https");
@@ -244,6 +297,7 @@ async function downloadTelegramFile(url, size) {
           res.on("data", (chunk) => chunks.push(chunk));
           res.on("end", () => {
             if (res.statusCode !== 206 && res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
+            if (res.statusCode === 200) return resolve({ full: true, body: Buffer.concat(chunks) });
             const total = Number(String(res.headers["content-range"] || "").split("/")[1]) || null;
             resolve({ body: Buffer.concat(chunks), total });
           });
@@ -273,6 +327,7 @@ async function downloadTelegramFile(url, size) {
         if (attempt >= 3) throw error;
       }
     }
+    if (got.full) return got.body;
     parts.push(got.body);
     if (got.total) total = got.total;
     if (!got.body.length) break;
@@ -280,7 +335,7 @@ async function downloadTelegramFile(url, size) {
   return Buffer.concat(parts);
 }
 
-async function saveFile(document, from, caption) {
+async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
   const t0 = Date.now();
   let info;
@@ -304,12 +359,12 @@ async function saveFile(document, from, caption) {
   // зовутся photo.jpg — без метки файла второе затирало первое.
   // Метка — код файла целиком: у разных фото совпадают и начало, и конец кода.
   const mark = String(document.file_unique_id || Math.random().toString(36).slice(2, 8)).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
-  const stamp = `${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
+  const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
   console.log(`Файл сохранён во входящие: ${stamp}_${safe} (${data.length} байт, ${Date.now() - t0} мс)`);
   writeFileSync(
     join(INBOX, `${stamp}_${safe}.json`),
-    JSON.stringify({ at: new Date().toISOString(), from: { id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "" }, caption, name: document.file_name, size: document.file_size }, null, 2)
+    JSON.stringify({ at: new Date(created).toISOString(), from: { id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "" }, caption, name: document.file_name, size: document.file_size }, null, 2)
   );
 }
 
