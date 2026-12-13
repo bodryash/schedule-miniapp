@@ -810,7 +810,7 @@ function applyHomework() {
     // Кнопки под парой в один ряд: домашка у старосты, комментарии у группы.
     const actions = el("div", "card-actions");
     if (notices.canEdit && els.hwSheet) {
-      const button = el("button", "hw-edit", t(items.length ? "Изменить ДЗ" : "＋ ДЗ"));
+      const button = lessonIconButton(t(items.length ? "Изменить ДЗ" : "＋ ДЗ"), "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14");
       button.type = "button";
       button.addEventListener("click", () => openHomework(card));
       actions.append(button);
@@ -5023,6 +5023,15 @@ function renderAbsences() {
 
 const CANCEL_URL = `${API_URL}/cancel`;
 
+function lessonIconButton(label, path, slot) {
+  const button = el("button", "hw-edit lesson-tool");
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(scheduleControlIcon(path));
+  if (slot != null) button.append(el("span", "", String(slot)));
+  return button;
+}
+
 /** Отмены пары slot этого предмета — их и вернёт кнопка «Вернуть». */
 function slotCancels(slot, subject) {
   return [...new Set(cancelsFor(slot, subject).map((c) => c.id).filter(Boolean))];
@@ -5033,6 +5042,10 @@ function slotCancels(slot, subject) {
  * пары своя кнопка — и у склеенного блока, и у одинаковых карточек подряд.
  */
 function addOwnerButtons(card, container = card.querySelector(".card-body") || card) {
+  const compact = card === container || card.contains(container);
+  const control = (label, path, slot) => compact
+    ? lessonIconButton(label, path, slot)
+    : el("button", "hw-edit", label);
   const slots = cardSlots(card);
   if (!slots.length) return;
   const row = el("div", "card-actions owner-actions");
@@ -5041,13 +5054,16 @@ function addOwnerButtons(card, container = card.querySelector(".card-body") || c
     const label = slots.length > 1
       ? t(own.length ? "Вернуть {n} пару" : "Отменить {n} пару", { n: slot })
       : t(own.length ? "Вернуть пару" : "Отменить пару");
-    const button = el("button", "hw-edit", label);
+    const button = control(label, own.length
+      ? "M4 10h10a6 6 0 0 1 0 12h-3 M10 4l-6 6 6 6"
+      : "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M6 6l12 12",
+      slots.length > 1 ? slot : null);
     button.type = "button";
     button.addEventListener("click", () => (own.length ? restoreLesson(own) : cancelLesson(card, [slot])));
     row.append(button);
   }
   if (notices.owner) {
-    const noteBtn = el("button", "hw-edit", t("Примечание"));
+    const noteBtn = control(t("Примечание"), "M4 4h16v11l-5 5H4z M14 20v-6h6 M8 8h8 M8 11h4");
     noteBtn.type = "button";
     noteBtn.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -5055,7 +5071,7 @@ function addOwnerButtons(card, container = card.querySelector(".card-body") || c
     });
     row.append(noteBtn);
   }
-  const roomBtn = el("button", "hw-edit", t("Аудитория"));
+  const roomBtn = control(t("Аудитория"), "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0");
   roomBtn.type = "button";
   roomBtn.addEventListener("click", (event) => {
     event.stopPropagation();
