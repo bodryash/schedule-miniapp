@@ -780,6 +780,7 @@ function applyHomework() {
   const seen = new Set();
   for (const card of els.lessons.querySelectorAll(".card")) {
     card.querySelector(".hw")?.remove();
+    card.querySelector(".lesson-hw-tools")?.remove();
     card.querySelector(".owner-actions")?.remove();
     card.querySelector(".card-bignote")?.remove();
     const subject = card.dataset.subject;
@@ -791,7 +792,7 @@ function applyHomework() {
       (card.querySelector(".card-body") || card).prepend(box);
     }
     // Отмена пары — у владельца и у старосты своей группы.
-    if (subject && (notices.owner || notices.canEdit)) addOwnerButtons(card);
+    if (subject && (notices.owner || notices.canEdit)) addOwnerButtons(card, lessonTools(card));
     if (!subject || seen.has(subject)) continue;
     seen.add(subject);
 
@@ -825,8 +826,11 @@ function applyHomework() {
       button.addEventListener("click", () => openComments(card));
       actions.append(button);
     }
-    if (actions.children.length) block.append(actions);
-    (card.querySelector(".card-body") || card).append(block);
+    if (actions.children.length) {
+      actions.classList.add("lesson-hw-tools");
+      lessonTools(card).append(actions);
+    }
+    if (block.children.length) (card.querySelector(".card-body") || card).append(block);
   }
 }
 
@@ -4533,6 +4537,26 @@ function toggleMissed(subject, date, slot) {
  * Кнопка под каждой парой: у прошедших — «пропустил?», у будущих — «пропущу?»
  * (план, учитывается в лимите).
  */
+function lessonTools(card) {
+  const body = card.querySelector(".card-body") || card;
+  let tools = body.querySelector(".lesson-tools");
+  if (!tools) {
+    tools = el("div", "lesson-tools");
+    body.append(tools);
+  }
+  return tools;
+}
+
+function paintAbsenceIcon(button, label, missed, worked = false) {
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-pressed", String(missed));
+  const icon = scheduleControlIcon(worked ? "M4 12l5 5L20 6" :
+    "M14 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 8l6 6 M22 8l-6 6");
+  icon.setAttribute("aria-hidden", "true");
+  button.replaceChildren(icon);
+}
+
 function applyAbsenceButtons() {
   for (const card of els.lessons.querySelectorAll(".card")) card.querySelector(".abs-pair, .abs-toggle")?.remove();
   if (!absences.on) return;
@@ -4550,7 +4574,8 @@ function applyAbsenceButtons() {
     const slot = Number(card.dataset.slot);
     const missed = isMissed(subject, date, slot);
     const label = (on) => (on ? (ahead ? t("пропущу ✕") : t("пропуск ✕")) : ahead ? t("пропущу?") : t("пропустил?"));
-    const button = el("button", missed ? "abs-toggle abs-toggle--on" : "abs-toggle", label(missed));
+    const button = el("button", missed ? "abs-toggle abs-toggle--on" : "abs-toggle");
+    paintAbsenceIcon(button, label(missed), missed);
     button.type = "button";
     button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -4560,7 +4585,7 @@ function applyAbsenceButtons() {
       // На месте, а не перерисовкой: так цвет перетекает, а кнопка
       // коротко пружинит под пальцем.
       button.classList.toggle("abs-toggle--on", now);
-      button.textContent = label(now);
+      paintAbsenceIcon(button, label(now), now);
       button.animate(
         [{ transform: "scale(0.9)" }, { transform: "scale(1.06)", offset: 0.6 }, { transform: "scale(1)" }],
         { duration: 320, easing: "cubic-bezier(0.3, 1.5, 0.5, 1)" }
@@ -4592,7 +4617,7 @@ function applyAbsenceButtons() {
       });
       box.append(work);
     }
-    (card.querySelector(".card-body") || card).append(box);
+    lessonTools(card).prepend(box);
   }
 }
 
@@ -7926,7 +7951,7 @@ function openMonthDay(group, day, week) {
         const missed = isMissed(subject, date, slot);
         const worked = missed && isWorked(subject, date, slot);
         btn.className = `mday-abs${missed ? " mday-abs--on" : ""}${worked ? " mday-abs--worked" : ""}`;
-        btn.textContent = worked ? t("отработан ✓") : missed ? (ahead ? t("пропущу ✕") : t("пропуск ✕")) : ahead ? t("пропущу?") : t("пропустил?");
+        paintAbsenceIcon(btn, worked ? t("отработан ✓") : missed ? (ahead ? t("пропущу ✕") : t("пропуск ✕")) : ahead ? t("пропущу?") : t("пропустил?"), missed, worked);
       };
       btn.addEventListener("click", () => {
         if (isMissed(subject, date, slot) && !ahead && !isWorked(subject, date, slot)) {
@@ -7942,7 +7967,9 @@ function openMonthDay(group, day, week) {
       });
       paint();
       row.classList.add("mday-row--abs");
-      row.append(btn);
+      const rail = el("div", "mday-rail");
+      rail.append(row.firstElementChild, btn);
+      row.prepend(rail);
     }
     list.append(row);
   }
