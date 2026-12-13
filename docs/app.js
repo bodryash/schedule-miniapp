@@ -7908,10 +7908,12 @@ function openMonthDay(group, day, week) {
   const nowMs = Date.now();
   for (const item of lessons) {
     const row = el("div", item.cancelled ? "mday-row mday-row--cancelled" : "mday-row");
+    const assessment = datedAssessment(item.lesson);
+    if (!item.cancelled && assessment === t("Зачёт")) row.classList.add("mday-row--credit");
     const subject = shownSubject(item.lesson);
     row.append(
-      el("span", "mday-time", [item.start, item.end].filter(Boolean).join("–") || (datedAssessment(item.lesson) ? "?" : "")),
-      el("span", "mday-subject", [datedAssessment(item.lesson), tr(subject)].filter(Boolean).join(" · ")),
+      el("span", "mday-time", [item.start, item.end].filter(Boolean).join("–") || (assessment ? "?" : "")),
+      el("span", "mday-subject", [assessment, tr(subject)].filter(Boolean).join(" · ")),
       el("span", "mday-room", item.cancelled ? t("отменена") : (item.lesson.room || "").replace(/^ауд\.?\s*/i, ""))
     );
     // Пропуск — прямо здесь: по кругу «нет → пропуск → отработан → нет».
