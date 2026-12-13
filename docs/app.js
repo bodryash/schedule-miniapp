@@ -780,6 +780,7 @@ function applyHomework() {
   const seen = new Set();
   for (const card of els.lessons.querySelectorAll(".card")) {
     card.querySelector(".hw")?.remove();
+    card.querySelector(".lesson-hw-tools")?.remove();
     card.querySelector(".owner-actions")?.remove();
     card.querySelector(".card-bignote")?.remove();
     const subject = card.dataset.subject;
@@ -791,7 +792,7 @@ function applyHomework() {
       (card.querySelector(".card-body") || card).prepend(box);
     }
     // Отмена пары — у владельца и у старосты своей группы.
-    if (subject && (notices.owner || notices.canEdit)) addOwnerButtons(card);
+    if (subject && (notices.owner || notices.canEdit)) addOwnerButtons(card, lessonTools(card));
     if (!subject || seen.has(subject)) continue;
     seen.add(subject);
 
@@ -810,21 +811,26 @@ function applyHomework() {
     // Кнопки под парой в один ряд: домашка у старосты, комментарии у группы.
     const actions = el("div", "card-actions");
     if (notices.canEdit && els.hwSheet) {
-      const button = el("button", "hw-edit", t(items.length ? "Изменить ДЗ" : "＋ ДЗ"));
+      const button = lessonIconButton(t(items.length ? "Изменить ДЗ" : "＋ ДЗ"), "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14");
       button.type = "button";
       button.addEventListener("click", () => openHomework(card));
       actions.append(button);
     }
     if (notices.canComment && els.cmSheet) {
       const count = notices.comments.get(commentKey(isoDate(dateOfDay(selectedDay)), subject)) || 0;
-      const button = el("button", count ? "cm-open cm-open--has" : "cm-open", count ? `💬 ${count}` : "💬");
+      const button = el("button", count ? "cm-open cm-open--has" : "cm-open", "");
+      button.append(scheduleControlIcon("M21 11a8 8 0 0 1-8 8H9l-5 3 1-6a8 8 0 0 1 6-13h2a8 8 0 0 1 8 8Z"));
+      if (count) button.append(String(count));
       button.type = "button";
-      button.setAttribute("aria-label", t("Комментарии"));
+      button.setAttribute("aria-label", t("Комментарии") + (count ? ` (${count})` : ""));
       button.addEventListener("click", () => openComments(card));
       actions.append(button);
     }
-    if (actions.children.length) block.append(actions);
-    (card.querySelector(".card-body") || card).append(block);
+    if (actions.children.length) {
+      actions.classList.add("lesson-hw-tools");
+      lessonTools(card).append(actions);
+    }
+    if (block.children.length) (card.querySelector(".card-body") || card).append(block);
   }
 }
 
@@ -4531,6 +4537,26 @@ function toggleMissed(subject, date, slot) {
  * Кнопка под каждой парой: у прошедших — «пропустил?», у будущих — «пропущу?»
  * (план, учитывается в лимите).
  */
+function lessonTools(card) {
+  const body = card.querySelector(".card-body") || card;
+  let tools = body.querySelector(".lesson-tools");
+  if (!tools) {
+    tools = el("div", "lesson-tools");
+    body.append(tools);
+  }
+  return tools;
+}
+
+function paintAbsenceIcon(button, label, missed, worked = false) {
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-pressed", String(missed));
+  const icon = scheduleControlIcon(worked ? "M4 12l5 5L20 6" :
+    "M14 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M16 8l6 6 M22 8l-6 6");
+  icon.setAttribute("aria-hidden", "true");
+  button.replaceChildren(icon);
+}
+
 function applyAbsenceButtons() {
   for (const card of els.lessons.querySelectorAll(".card")) card.querySelector(".abs-pair, .abs-toggle")?.remove();
   if (!absences.on) return;
@@ -4548,7 +4574,8 @@ function applyAbsenceButtons() {
     const slot = Number(card.dataset.slot);
     const missed = isMissed(subject, date, slot);
     const label = (on) => (on ? (ahead ? t("пропущу ✕") : t("пропуск ✕")) : ahead ? t("пропущу?") : t("пропустил?"));
-    const button = el("button", missed ? "abs-toggle abs-toggle--on" : "abs-toggle", label(missed));
+    const button = el("button", missed ? "abs-toggle abs-toggle--on" : "abs-toggle");
+    paintAbsenceIcon(button, label(missed), missed);
     button.type = "button";
     button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -4558,7 +4585,7 @@ function applyAbsenceButtons() {
       // На месте, а не перерисовкой: так цвет перетекает, а кнопка
       // коротко пружинит под пальцем.
       button.classList.toggle("abs-toggle--on", now);
-      button.textContent = label(now);
+      paintAbsenceIcon(button, label(now), now);
       button.animate(
         [{ transform: "scale(0.9)" }, { transform: "scale(1.06)", offset: 0.6 }, { transform: "scale(1)" }],
         { duration: 320, easing: "cubic-bezier(0.3, 1.5, 0.5, 1)" }
@@ -4590,7 +4617,7 @@ function applyAbsenceButtons() {
       });
       box.append(work);
     }
-    (card.querySelector(".card-body") || card).append(box);
+    lessonTools(card).prepend(box);
   }
 }
 
@@ -5023,6 +5050,15 @@ function renderAbsences() {
 
 const CANCEL_URL = `${API_URL}/cancel`;
 
+function lessonIconButton(label, path, slot) {
+  const button = el("button", "hw-edit lesson-tool");
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(scheduleControlIcon(path));
+  if (slot != null) button.append(el("span", "", String(slot)));
+  return button;
+}
+
 /** Отмены пары slot этого предмета — их и вернёт кнопка «Вернуть». */
 function slotCancels(slot, subject) {
   return [...new Set(cancelsFor(slot, subject).map((c) => c.id).filter(Boolean))];
@@ -5033,6 +5069,14 @@ function slotCancels(slot, subject) {
  * пары своя кнопка — и у склеенного блока, и у одинаковых карточек подряд.
  */
 function addOwnerButtons(card, container = card.querySelector(".card-body") || card) {
+  const compact = card === container || card.contains(container);
+  const control = (label, path, slot) => compact
+    ? lessonIconButton(label, path, slot)
+    : (() => {
+        const button = el("button", "lesson-command");
+        button.append(scheduleControlIcon(path), el("span", "", label));
+        return button;
+      })();
   const slots = cardSlots(card);
   if (!slots.length) return;
   const row = el("div", "card-actions owner-actions");
@@ -5041,13 +5085,16 @@ function addOwnerButtons(card, container = card.querySelector(".card-body") || c
     const label = slots.length > 1
       ? t(own.length ? "Вернуть {n} пару" : "Отменить {n} пару", { n: slot })
       : t(own.length ? "Вернуть пару" : "Отменить пару");
-    const button = el("button", "hw-edit", label);
+    const button = control(label, own.length
+      ? "M4 10h10a6 6 0 0 1 0 12h-3 M10 4l-6 6 6 6"
+      : "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M6 6l12 12",
+      slots.length > 1 ? slot : null);
     button.type = "button";
     button.addEventListener("click", () => (own.length ? restoreLesson(own) : cancelLesson(card, [slot])));
     row.append(button);
   }
   if (notices.owner) {
-    const noteBtn = el("button", "hw-edit", t("Примечание"));
+    const noteBtn = control(t("Примечание"), "M4 4h16v11l-5 5H4z M14 20v-6h6 M8 8h8 M8 11h4");
     noteBtn.type = "button";
     noteBtn.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -5055,7 +5102,7 @@ function addOwnerButtons(card, container = card.querySelector(".card-body") || c
     });
     row.append(noteBtn);
   }
-  const roomBtn = el("button", "hw-edit", t("Аудитория"));
+  const roomBtn = control(t("Аудитория"), "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0");
   roomBtn.type = "button";
   roomBtn.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -7126,12 +7173,73 @@ function sessionCard(exam, featured) {
   return card;
 }
 
+async function openExamMaterials(body) {
+  const back = el("button", "session-send", t("Назад к сессии"));
+  back.type = "button";
+  back.onclick = renderExams;
+  const list = el("div", "session-materials");
+  body.replaceChildren(back, el("h3", "session-day-name", t("Регламенты и билеты")), list);
+  list.append(el("p", "session-empty-copy", t("Загрузка…")));
+  try {
+    const response = await fetch(new URL("data/fgp-exam-materials.json", document.baseURI));
+    if (!response.ok) throw new Error();
+    const subjects = await response.json();
+    list.replaceChildren();
+    if (!subjects.length) list.append(el("p", "session-empty-copy", t("Материалы 3-го курса пока не добавлены.")));
+    for (const subject of subjects) {
+      list.append(el("h4", "session-day-name", subject.name));
+      for (const item of subject.documents) {
+        const details = el("details", "session-material");
+        details.append(el("summary", "session-send", item.title));
+        for (const paragraph of item.paragraphs) details.append(el("p", "session-empty-copy", paragraph));
+        if (item.file) {
+          const link = el("a", "session-send", t("Открыть оригинал"));
+          link.href = item.file;
+          link.target = "_blank";
+          link.rel = "noopener";
+          details.append(link);
+        }
+        list.append(details);
+      }
+    }
+  } catch {
+    list.replaceChildren(el("p", "session-empty-copy", t("Не удалось загрузить материалы.")));
+    const retry = el("button", "session-send", t("Попробовать снова"));
+    retry.onclick = () => openExamMaterials(body);
+    list.append(retry);
+  }
+}
+
+function scheduleControlIcon(path) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "22");
+  svg.setAttribute("height", "22");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" d="' + path + '"/>';
+  return svg;
+}
+
 function renderExams() {
   const body = examSheet.querySelector(".exam-body");
   body.replaceChildren();
   const exams = sessionExams(true);
   const group = activeGroup();
   if (group) body.append(el("div", "session-group", group.title || group.id));
+  if (tenantId() === "msu-fgp" && Number(group?.course) === 3) {
+    const materials = el("button", "exam-guide");
+    materials.append(scheduleControlIcon("M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"),
+      el("span", "", t("Регламенты и билеты")), scheduleControlIcon("M9 6l6 6-6 6"));
+    materials.type = "button";
+    materials.addEventListener("click", () => openExamMaterials(body));
+    materials.hidden = true;
+    body.append(materials);
+    fetch(new URL("data/fgp-exam-materials.json", document.baseURI))
+      .then(response => response.ok ? response.json() : [])
+      .then(subjects => {
+        if (subjects.some(subject => subject.documents?.length)) materials.hidden = false;
+      }).catch(() => {});
+  }
   if (!exams.length) {
     body.append(el("h3", "session-empty-title", t("Экзаменов в расписании пока нет")),
       el("p", "session-empty-copy", t("Когда вуз выложит расписание сессии, экзамены и зачёты появятся здесь сами. Если ваш факультет присылает сессию файлом — пришлите его боту.")));
@@ -7159,19 +7267,23 @@ function renderExams() {
       panel.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
       return;
     }
-    if (!history) {
-      panel.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
-      if (list.length > 1) panel.append(el("h3", "session-label", t("Далее по расписанию")));
-    }
-    let section, lastDay;
-    for (const exam of history ? list : list.slice(1)) {
-      if (lastDay !== exam.day) {
-        lastDay = exam.day;
-        section = el("section", "session-day");
-        section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${exam.day}T12:00:00`))));
-        panel.append(section);
+    const exams = list.filter((event) => event.kind === t("Экзамен"));
+    const other = list.filter((event) => event.kind !== t("Экзамен"));
+    for (const [label, events] of [[t("Зачёты и другие события"), other], [t("Экзамены"), exams]]) {
+      if (!events.length) continue;
+      const heading = el("h3", "exam-heading", label);
+      if (events === exams && other.length) heading.classList.add("exam-heading--split");
+      panel.append(heading);
+      let section, lastDay;
+      for (const event of events) {
+        if (lastDay !== event.day) {
+          lastDay = event.day;
+          section = el("section", "session-day");
+          section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${event.day}T12:00:00`))));
+          panel.append(section);
+        }
+        section.append(sessionCard(event, !history && event === list[0]));
       }
-      section.append(sessionCard(exam, false));
     }
   }
 
@@ -7656,7 +7768,7 @@ function semesterMonths() {
     return d.getFullYear() * 12 + d.getMonth();
   };
   const from = weeks.length ? Math.min(cur, ym(weeks[0].from)) : cur - 3;
-  const to = weeks.length ? Math.max(cur, ym(weeks.at(-1).to)) : cur + 1;
+  const to = weeks.length ? Math.max(cur + 1, ym(weeks.at(-1).to)) : cur + 1;
   return { cur, from, to };
 }
 
@@ -7664,7 +7776,10 @@ function semesterMonths() {
 function lessonsWithTimes(group, day, week) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const iso = isoDate(dateOfDay(day, week));
-  return ownLessonsForDay(group, day, week).map((lesson) => {
+  const semesterEnd = data.weeks?.at(-1)?.to;
+  return ownLessonsForDay(group, day, week)
+    .filter((lesson) => !semesterEnd || iso <= semesterEnd || lesson.dates?.includes(iso))
+    .map((lesson) => {
     const time = timesOf(lesson, bells);
     return { lesson, start: time?.start || "", end: time?.end || "", cancelled: Boolean(lessonCancelOn(lesson, iso)) };
   });
@@ -7828,10 +7943,12 @@ function openMonthDay(group, day, week) {
   const nowMs = Date.now();
   for (const item of lessons) {
     const row = el("div", item.cancelled ? "mday-row mday-row--cancelled" : "mday-row");
+    const assessment = datedAssessment(item.lesson);
+    if (!item.cancelled && assessment === t("Зачёт")) row.classList.add("mday-row--credit");
     const subject = shownSubject(item.lesson);
     row.append(
-      el("span", "mday-time", [item.start, item.end].filter(Boolean).join("–") || (datedAssessment(item.lesson) ? "?" : "")),
-      el("span", "mday-subject", [datedAssessment(item.lesson), tr(subject)].filter(Boolean).join(" · ")),
+      el("span", "mday-time", [item.start, item.end].filter(Boolean).join("–") || (assessment ? "?" : "")),
+      el("span", "mday-subject", [assessment, tr(subject)].filter(Boolean).join(" · ")),
       el("span", "mday-room", item.cancelled ? t("отменена") : (item.lesson.room || "").replace(/^ауд\.?\s*/i, ""))
     );
     // Пропуск — прямо здесь: по кругу «нет → пропуск → отработан → нет».
@@ -7844,7 +7961,7 @@ function openMonthDay(group, day, week) {
         const missed = isMissed(subject, date, slot);
         const worked = missed && isWorked(subject, date, slot);
         btn.className = `mday-abs${missed ? " mday-abs--on" : ""}${worked ? " mday-abs--worked" : ""}`;
-        btn.textContent = worked ? t("отработан ✓") : missed ? (ahead ? t("пропущу ✕") : t("пропуск ✕")) : ahead ? t("пропущу?") : t("пропустил?");
+        paintAbsenceIcon(btn, worked ? t("отработан ✓") : missed ? (ahead ? t("пропущу ✕") : t("пропуск ✕")) : ahead ? t("пропущу?") : t("пропустил?"), missed, worked);
       };
       btn.addEventListener("click", () => {
         if (isMissed(subject, date, slot) && !ahead && !isWorked(subject, date, slot)) {
@@ -7860,7 +7977,9 @@ function openMonthDay(group, day, week) {
       });
       paint();
       row.classList.add("mday-row--abs");
-      row.append(btn);
+      const rail = el("div", "mday-rail");
+      rail.append(row.firstElementChild, btn);
+      row.prepend(rail);
     }
     list.append(row);
   }
@@ -7886,7 +8005,7 @@ function openMonthDay(group, day, week) {
   freeBox.append(el("span", "mday-free-title", t("Свободно")));
   if (windows.length) for (const w of windows) freeBox.append(el("span", "mday-free-slot", w));
   else freeBox.append(el("span", "mday-free-none", t("весь день занят")));
-  sheet.append(freeBox);
+  if (live.every(item => item.start && item.end)) sheet.append(freeBox);
 
   const add = el("button", "primary", t("+ Своё дело на этот день"));
   add.type = "button";
@@ -9177,7 +9296,7 @@ const VIEW_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 // без отскока: окно втягивается обратно в карточку.
 const OPEN_EASE = "cubic-bezier(0.2, 1.1, 0.32, 1)";
 const OPEN_MS = 560;
-const CLOSE_MS = 480;
+const CLOSE_MS = 350;
 const PANEL_RADIUS = 26;
 
 /** Прямоугольник окна: отступы от краёв экрана. */
@@ -9256,27 +9375,41 @@ function openLessonView(card) {
   back.addEventListener("click", closeLessonView);
   bar.append(back);
 
-  // Место карточки в окне. Ширина — как у карточки в расписании.
+  // Шапка подробностей не копирует кнопки из расписания.
   const slot = el("div", "lv-slot");
-  slot.style.height = `${r.height}px`;
-  const head = card.cloneNode(true);
-  head.classList.add("lv-head");
-  head.inert = true;
-  head.setAttribute("aria-hidden", "true");
-  head.style.width = `${r.width}px`;
+  const head = el("div", "lv-head lesson-summary");
+  const title = card.querySelector(".subject")?.textContent || tr(subject);
+  scroller.setAttribute("aria-label", title);
+  const start = card.querySelector(".card-start")?.textContent || card.dataset.start;
+  const end = card.querySelector(".card-end")?.textContent || card.dataset.end;
+  const kind = datedAssessment(entries[0]);
+  if (kind) head.classList.add("di-exam");
+  const clock = [start, end].filter(Boolean).join(" – ");
+  const summary = [kind || card.querySelector(".slot")?.textContent, clock].filter(Boolean).join(" · ");
+  head.append(el("div", "ls-time", summary), el("h2", "", title));
+  const info = [...new Set(entries.map(e => e.room).filter(Boolean))].map(roomLabel);
+  if (card.classList.contains("card--cancelled")) info.unshift(t("отменена"));
+  if (info.length) head.append(el("div", "ls-room", info.join(" · ")));
+  const notice = card.querySelector(".card-bignote")?.textContent;
+  if (notice) head.append(el("div", "lv-text", notice));
+  const detailWidth = panel.width - 32;
+  head.style.width = detailWidth + "px";
 
   const sections = [];
+  const manage = el("details", "lesson-manage");
+  const toggle = el("summary", "", dashboardCopy("Управление парой", "Manage class", "课程管理", "수업 관리"));
   const controls = el("div", "lv-management");
+  manage.append(toggle, controls);
   controls.addEventListener("click", (event) => {
     if (event.target.closest("button")) closeLessonView(true);
   }, true);
   const refreshManagement = () => {
     controls.replaceChildren();
     if (notices.owner || notices.canEdit) addOwnerButtons(card, controls);
-    controls.hidden = !controls.childElementCount;
+    manage.hidden = !controls.childElementCount;
   };
   refreshManagement();
-  sections.push(controls);
+  sections.push(manage);
 
   // Домашка — первой: за ней чаще всего и открывают пару.
   const items = homeworkFor(card);
@@ -9363,7 +9496,7 @@ function openLessonView(card) {
     closeLessonView(true);
     openNote(card);
   });
-  sections.push(viewSection(t("Моя заметка"), mine ? el("div", "lv-text", mine) : null, pen));
+  sections.splice(2, 0, viewSection(t("Моя заметка"), mine ? el("div", "lv-text", mine) : null, pen));
   // «Важно для меня» — теперь только здесь, со звёздочек на карточках убрали.
   const day = dateOfDay(selectedDay);
   const star = el("button", "lv-action lv-action--soft", isMine(subject, day) ? t("★ Важно для меня — снять") : t("☆ Отметить как важное"));
@@ -9375,18 +9508,41 @@ function openLessonView(card) {
     star.textContent = on ? t("★ Важно для меня — снять") : t("☆ Отметить как важное");
     applyMine();
   });
-  sections.push(viewSection(t("Важно для меня"), star));
+  const paintStar = () => {
+    const on = isMine(subject, day);
+    star.setAttribute("aria-label", star.textContent);
+    star.title = star.textContent;
+    star.setAttribute("aria-pressed", String(on));
+    star.replaceChildren(scheduleControlIcon("M12 2l3 6.5 7 .9-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-.9z"));
+  };
+  star.className = "ls-star";
+  star.addEventListener("click", paintStar);
+  paintStar();
+  bar.append(el("span", "ls-date", FULL_DATE.format(day)), star);
   sections.push(viewSection(t("Фото доски"), boardPhotos(card)));
   sections.push(viewSection(t("Цвет предмета"), subjectColorPicker(subject)));
 
   const rest = el("div", "lv-sections");
+
+  for (const section of sections) {
+    const action = section.querySelector(":scope > .lv-action");
+    if (action && !section.querySelector(".lv-hw-item,.lv-text")) {
+      section.classList.add("ls-with-action");
+      const heading = section.querySelector(".lv-section-title");
+      if (section.querySelector(".lv-empty")) section.querySelector(".lv-hw").hidden = true;
+      if (!section.querySelector(".lv-hw")) heading.hidden = true;
+      action.append(scheduleControlIcon("M9 6l6 6-6 6"));
+    }
+  }
   rest.append(...sections);
   scroller.append(bar, slot, rest);
   group.append(surface, scroller);
   document.body.append(dim, group);
-  // Карточка в окне — по центру, как в расписании относительно экрана.
-  slot.style.marginLeft = `${r.left - panel.left}px`;
-  slot.style.width = `${r.width}px`;
+  // Измеряем шапку после переноса длинного названия.
+  slot.style.marginLeft = "16px";
+  slot.style.width = head.style.width;
+  slot.append(head);
+  slot.style.height = head.offsetHeight + "px";
 
   lessonView = { refreshManagement, dim, group, surface, scroller, head, slot, chrome: [bar, rest], panel, radius };
   dim.addEventListener("click", closeLessonView);
@@ -9406,11 +9562,11 @@ function openLessonView(card) {
 
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (calm) {
-    slot.append(head);
+    slot.style.height = "auto";
     return;
   }
 
-  // Полёт: копия карточки — в своём слое поверх окна, от места карточки
+  // Шапка летит в отдельном слое поверх окна от места карточки
   // до места в окне.
   const s = slot.getBoundingClientRect();
   Object.assign(head.style, { position: "fixed", left: `${s.left}px`, top: `${s.top}px`, margin: "0", zIndex: "1002" });
@@ -9419,7 +9575,7 @@ function openLessonView(card) {
 
   const timing = { duration: OPEN_MS, easing: OPEN_EASE };
   const fly = head.animate(
-    [{ transform: `translate(${r.left - s.left}px, ${r.top - s.top}px)` }, { transform: "translate(0px, 0px)" }],
+    [{ transform: `translate(${r.left - s.left}px, ${r.top - s.top}px)`, opacity: .35 }, { transform: "translate(0px, 0px)", opacity: 1 }],
     timing
   );
   const from = surfaceFrame(r, panel, radius);
@@ -9441,6 +9597,7 @@ function openLessonView(card) {
     if (lessonView?.head !== head || head.parentNode !== document.body) return;
     Object.assign(head.style, { position: "", left: "", top: "", margin: "", zIndex: "" });
     slot.append(head);
+    slot.style.height = "auto";
     card.style.visibility = "";
   });
 }
@@ -9478,21 +9635,26 @@ function dragToClose(view) {
     group.style.transform = `translateY(${shift}px)`;
     dim.style.opacity = String(Math.max(0.15, 1 - shift / 420));
   }, { passive: false });
-  scroller.addEventListener("touchend", () => {
-    if (!dragging) return;
+  const release = (event) => {
+    if (!dragging || lessonView !== view) return;
     dragging = false;
     const speed = shift / Math.max(1, performance.now() - startTime);
-    if (shift > 110 || speed > 0.55) {
+    if (event.type !== "touchcancel" && (shift > 110 || speed > 0.55)) {
       closeLessonView();
       return;
     }
-    group.animate([{ transform: `translateY(${shift}px)` }, { transform: "translateY(0px)" }], {
-      duration: 320,
-      easing: "cubic-bezier(0.34, 1.3, 0.5, 1)",
-    });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      dim.animate([{ opacity: Number(dim.style.opacity) }, { opacity: 1 }], { duration: 280 });
+      group.animate([{ transform: `translateY(${shift}px)` }, { transform: "translateY(0px)" }], {
+        duration: 320,
+        easing: "cubic-bezier(0.34, 1.3, 0.5, 1)",
+      });
+    }
     group.style.transform = "";
     dim.style.opacity = "";
-  });
+  };
+  scroller.addEventListener("touchend", release);
+  scroller.addEventListener("touchcancel", release);
   // Запасной путь: iPhone утянул содержимое вниз за верхний край.
   scroller.addEventListener("scroll", () => {
     if (scroller.scrollTop < -50 && lessonView === view) closeLessonView();
@@ -9530,35 +9692,37 @@ function closeLessonView(instant = false) {
   group.style.pointerEvents = "none";
   dim.style.pointerEvents = "none";
 
-  // Сдвиг от свайпа: окно стартует оттуда, где его отпустили.
-  const shift = Number((group.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0;
-  // Карточка — снова в свой слой поверх всего, ровно на том месте, где она сейчас.
-  const h = head.getBoundingClientRect();
-  Object.assign(head.style, { position: "fixed", left: `${h.left}px`, top: `${h.top}px`, width: `${h.width}px`, margin: "0", zIndex: "1002" });
-  document.body.append(head);
-  card.style.visibility = "hidden";
-
-  const timing = { duration: CLOSE_MS, easing: VIEW_EASE, fill: "forwards" };
-  const fly = head.animate(
-    [{ transform: "translate(0px, 0px)" }, { transform: `translate(${r.left - h.left}px, ${r.top - h.top}px)` }],
-    timing
-  );
-  // Подложку меряем без сдвига свайпа: сдвиг входит в первый кадр.
+  // Start at the visible frame, including an interrupted opening or swipe.
+  const bounds = surface.getBoundingClientRect();
+  const fade = Number(getComputedStyle(dim).opacity);
+  const sheetOpacity = Number(getComputedStyle(surface).opacity);
+  const scrollBounds = scroller.getBoundingClientRect();
+  const detached = head.parentNode === document.body;
+  const floating = detached && head.getBoundingClientRect();
+  const alpha = detached && getComputedStyle(head).opacity;
+  for (const node of [group, dim, surface, scroller, head]) {
+    node.getAnimations().forEach(animation => animation.cancel());
+  }
   group.style.transform = "";
-  const start = { transform: `translate(0px, ${shift}px)`, borderRadius: `${PANEL_RADIUS}px` };
-  surface.animate([start, surfaceFrame(r, panel, radius)], timing);
-  // На подлёте подложка тает и под ней уже видна стеклянная карточка —
-  // окно перетекает в неё, а не подменяется в последний кадр.
-  surface.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: CLOSE_MS, easing: "ease-in-out", fill: "forwards" });
+  scroller.style.pointerEvents = "none";
+  group.inert = true;
+  card.style.visibility = "";
+  const timing = { duration: CLOSE_MS, easing: "cubic-bezier(.25,.8,.25,1)", fill: "forwards" };
+  const fly = surface.animate([
+    { ...surfaceFrame(bounds, panel, PANEL_RADIUS), opacity: sheetOpacity },
+    { ...surfaceFrame(r, panel, radius), opacity: 0 }
+  ], timing);
+  const offset = scrollBounds.top - panel.top;
+  const travel = (r.top + r.height / 2 - scrollBounds.top - scrollBounds.height / 2) * .16;
   scroller.animate([
-    { opacity: 1, transform: `translateY(${shift}px)`, filter: "blur(0px)" },
-    { opacity: 0, transform: `translateY(${shift + 14}px) scale(0.97)`, filter: "blur(4px)" },
-  ], {
-    duration: CLOSE_MS * 0.55,
-    easing: "cubic-bezier(0.4, 0, 1, 1)",
-    fill: "forwards",
-  });
-  dim.animate([{ opacity: Number(dim.style.opacity || 1) }, { opacity: 0 }], { duration: CLOSE_MS, easing: "ease-out", fill: "forwards" });
+    { transform: `translateY(${offset}px)`, opacity: 1 },
+    { transform: `translateY(${offset + travel}px) scale(.93)`, opacity: 0 }
+  ], { ...timing, duration: 205 });
+  if (detached) {
+    Object.assign(head.style, { left: floating.left + "px", top: floating.top + "px" });
+    head.animate([{ opacity: alpha }, { opacity: 0 }], { ...timing, duration: 150 });
+  }
+  dim.animate([{ opacity: fade }, { opacity: 0 }], timing);
   whenDone(fly, CLOSE_MS, finish);
 }
 
@@ -12174,6 +12338,7 @@ function runSearch() {
 const OWN_ROOM = /^\d{3}[А-ЯЁ]?$/;
 
 let freeSlot = null;
+let freeDate = null;
 
 function clock(total) {
   const h = String(Math.floor(total / 60)).padStart(2, "0");
@@ -12219,18 +12384,21 @@ function roomBlock(room) {
  * пары: у части занятий своё время, и «12:00–13:30» задевает сразу две
  * соседние пары. Занятия всех групп, а не только своей.
  */
-function busyIntervals(day, parity) {
+function busyIntervals(date) {
+  const day = date.getDay() || 7;
+  const iso = isoDate(date);
+  const parity = weekParity(data.weeks, weekOfDate(date));
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const busy = new Map();
   for (const lesson of data.lessons) {
     if (lesson.day !== day) continue;
-    if (!onDate(lesson, parity, isoDate(dateOfDay(day)))) continue;
+    if (!onDate(lesson, parity, iso) || lessonCancelOn(lesson, iso)) continue;
     const room = (lesson.room || "").trim();
     if (!ownRoom(room)) continue;
     const time = timesOf(lesson, bells);
     if (!time) continue;
     if (!busy.has(room)) busy.set(room, []);
-    busy.get(room).push([minutes(time.start), minutes(time.end)]);
+    busy.get(room).push([time.start ? minutes(time.start) : 0, time.end ? minutes(time.end) : 1440]);
   }
   return busy;
 }
@@ -12238,7 +12406,7 @@ function busyIntervals(day, parity) {
 /** По умолчанию — идущая пара или ближайшая следующая, если смотрим сегодня. */
 function defaultFreeSlot() {
   const bells = data.bells;
-  if (isoDate(dateOfDay(selectedDay)) !== isoDate(new Date())) return bells[0].n;
+  if (isoDate(freeDate) !== isoDate(new Date())) return bells[0].n;
   const now = new Date();
   const current = now.getHours() * 60 + now.getMinutes();
   const bell = bells.find((b) => current < minutes(b.end));
@@ -12250,6 +12418,7 @@ function showFree() {
   els.search.hidden = true;
   els.picker.hidden = true;
   els.free.hidden = false;
+  freeDate = dateOfDay(selectedDay, selectedWeek);
   freeSlot = defaultFreeSlot();
   renderFree();
   window.scrollTo(0, 0);
@@ -12264,8 +12433,36 @@ function renderFree() {
   const bells = data.bells;
   const bell = bells.find((b) => b.n === freeSlot) || bells[0];
 
-  const label = FULL_DATE.format(dateOfDay(selectedDay));
-  els.freeDate.textContent = label[0].toUpperCase() + label.slice(1);
+  const label = FULL_DATE.format(freeDate);
+  const picker = el("label", "room-picker");
+  const shortDate = freeDate.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const dateInput = el("input");
+  dateInput.lang = LANG;
+  picker.append(el("span", "", shortDate), dateInput);
+  dateInput.type = "date";
+  dateInput.value = isoDate(freeDate);
+  dateInput.setAttribute("aria-label", label);
+  dateInput.addEventListener("change", () => {
+    if (!dateInput.value) { dateInput.value = isoDate(freeDate); return; }
+    freeDate = new Date(`${dateInput.value}T12:00:00`);
+    freeSlot = defaultFreeSlot();
+    renderFree();
+    els.freeDate.querySelector("input")?.focus();
+  });
+  const dateButtons = [-1, 1].map((step) => {
+    const button = el("button", "room-step");
+    button.append(scheduleControlIcon(step < 0 ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"));
+    button.type = "button";
+    button.setAttribute("aria-label", t(step < 0 ? "Предыдущий день" : "Следующий день"));
+    button.addEventListener("click", () => {
+      freeDate.setDate(freeDate.getDate() + step);
+      freeSlot = defaultFreeSlot();
+      renderFree();
+      els.freeDate.querySelectorAll("button")[step < 0 ? 0 : 1]?.focus();
+    });
+    return button;
+  });
+  els.freeDate.replaceChildren(dateButtons[0], picker, dateButtons[1]);
 
   els.freeSlots.replaceChildren(
     ...bells.map((b) => {
@@ -12284,7 +12481,7 @@ function renderFree() {
   els.freeSlots.querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
 
   const all = roomsOfBuilding();
-  const busy = busyIntervals(selectedDay, weekParity(data.weeks));
+  const busy = busyIntervals(freeDate);
   const from = minutes(bell.start);
   const to = minutes(bell.end);
 
@@ -13624,6 +13821,10 @@ function roomBadge(room) {
     badge.classList.add("room-badge--remote");
     badge.textContent = named;
   } else {
+    if (room.length <= 5) {
+      badge.classList.add("room-watermark");
+      badge.dataset.length = String(room.length);
+    }
     badge.append(el("span", "room-badge-label", t("ауд.")), el("span", null, room));
   }
   // Длинные имена вроде «П6 1 ГУМ» набираем мельче, чтобы плашка не росла.
@@ -14116,7 +14317,7 @@ const splashStarted = performance.now();
  * и точки под датами считали каждую пару отдельно и расходились с
  * карточками: военная кафедра на весь день давала шесть точек вместо одной.
  */
-function dayBlocks(group, day, week) {
+function dayBlocks(group, day, week, details = false) {
   const date = dateOfDay(day, week);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   let list = ownLessonsForDay(group, day, week);
@@ -14156,6 +14357,10 @@ function dayBlocks(group, day, week) {
     if (!time) continue;
     const last = run.slots.length > 1 ? bells.get(run.slots.at(-1)) : null;
     const block = { start: time.start, end: last ? last.end : time.end };
+    if (details) {
+      block.lesson = run.entries[0];
+      block.room = [...new Set(run.entries.map(l => l.room).filter(Boolean))].join(", ");
+    }
     const known = byStart.get(block.start);
     if (!known || (block.end && (!known.end || minutes(block.end) > minutes(known.end)))) byStart.set(block.start, block);
   }
@@ -14288,6 +14493,116 @@ function showSplashTimes(plan, delay) {
 }
 
 /** Уходим, когда готовы и расписание, и шрифты — и сборка доиграла. */
+function dashboardCopy(ru, en, zh, ko) {
+  return ({ en, zh, ko })[LANG] || ru;
+}
+
+function introModel(times, clock) {
+  const current = times.find(b => b.end && minutes(b.start) <= clock && clock < minutes(b.end));
+  const next = times.find(b => minutes(b.start) >= clock);
+  const focus = current || next;
+  const left = focus ? minutes(current ? current.end : focus.start) - clock : 0;
+  return { focus, current, left, dial: !!focus && left > 0 && (!!current || left <= 60) };
+}
+
+function adaptiveIntro() {
+  const group = activeGroup();
+  const splash = els.splash;
+  if (!group || group.planner || !data || !splash?.isConnected || splash.classList.contains("splash--gone")) return null;
+  const now = new Date();
+  const day = now.getDay() || 7;
+  const week = weekOfDate(now);
+  const times = dayBlocks(group, day, week, true);
+  const clock = now.getHours() * 60 + now.getMinutes();
+  const { focus, current, left, dial } = introModel(times, clock);
+  const copy = dashboardCopy;
+  const fmt = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", weekday: "short" });
+  const root = el("div", "day-intro");
+  root.style.textAlign = "center";
+  const today = isoDate(now);
+  const cancelled = !current && ownLessonsForDay(group, day, week)
+    .filter(l => lessonCancelOn(l, today))
+    .map(l => ({ lesson: l, start: l.start || data.bells.find(b => b.n === l.slot)?.start }))
+    .filter(b => b.start && minutes(b.start) >= clock && minutes(b.start) <= clock + 60 &&
+      (!focus || minutes(b.start) < minutes(focus.start)))
+    .sort((a,b) => minutes(a.start) - minutes(b.start))[0];
+  const assessments = sessionExams();
+  const pending = !focus && !cancelled && assessments.find(e => e.day === today && (!e.start || (!e.end && minutes(e.start) < clock)));
+  let block = cancelled || focus;
+  let nextDate;
+  if (!block && !pending) {
+    for (let i = 1; i <= 7; i++) {
+      const d = new Date(now);
+      d.setDate(d.getDate() + i);
+      block = dayBlocks(group, d.getDay() || 7, weekOfDate(d), true)[0];
+      if (block) { nextDate = d; break; }
+    }
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = isoDate(tomorrow);
+  const dayLabel = key => key === tomorrowKey ? copy("Завтра", "Tomorrow", "明天", "내일")
+    : key === today ? copy("Сегодня", "Today", "今天", "오늘") : fmt(new Date(key + "T12:00:00"));
+  if (nextDate) {
+    if (!times.length) root.append(el("div", "", copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
+    root.append(el("h1", "", dayLabel(isoDate(nextDate))));
+  }
+  if (dial && !cancelled) {
+    const ring = el("div", "di-ring");
+    const total = current ? minutes(current.end) - minutes(current.start) : 60;
+    const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    arc.setAttribute("viewBox", "0 0 110 110");
+    arc.setAttribute("aria-hidden", "true");
+    arc.innerHTML = '<circle cx="55" cy="55" r="50" opacity=".14"/><circle cx="55" cy="55" r="50" pathLength="100" stroke-linecap="round"/>';
+    arc.lastElementChild.setAttribute("stroke-dasharray", Math.min(100, left * 100 / total) + " 100");
+    ring.append(arc);
+    ring.append(el("span", "", current ? copy("До конца", "Ends in", "距下课", "종료까지") : copy("До начала", "Starts in", "距上课", "시작까지")),
+      el("b", "", String(left)), el("span", "", copy("мин", "min", "分钟", "분")));
+    root.append(ring);
+  }
+  if (block || pending) {
+    const kind = cancelled ? copy("Отмена", "Cancelled", "已取消", "휴강") :
+      pending ? pending.kind : datedAssessment(block.lesson);
+    const item = el("div", kind ? "di-item di-exam" : "di-item");
+    const room = !cancelled && (pending ? pending.room : block.room);
+    const time = pending ? pending.start || "?" : current ? "" : block.start;
+    const label = [kind, time].filter(Boolean).join(" · ");
+    if (label) item.append(el("span", "", label));
+    item.append(el("h2", "", tr(pending ? pending.subject : shownSubject(block.lesson))));
+    if (room) item.append(el("div", "", roomLabel(room)));
+    root.append(item);
+  } else {
+    root.append(el("h1", "", times.length
+      ? copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝")
+      : copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
+  }
+  const credit = assessments.find(e => e.kind === t("Зачёт"));
+  const alreadyShown = credit && (credit === pending || (block && !cancelled &&
+    datedAssessment(block.lesson) === credit.kind && credit.day === isoDate(nextDate || now) &&
+    credit.start === block.start));
+  if (credit && !alreadyShown) {
+    const reminder = el("div", "di-item di-exam");
+    const when = credit.day === today || credit.day === tomorrowKey
+      ? dayLabel(credit.day) + " · " + (credit.start || "?")
+      : new Intl.RelativeTimeFormat(LOCALE, { numeric: "always" }).format(daysUntil(credit.day, now), "day");
+    reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", tr(credit.subject)));
+    root.append(reminder);
+  }
+  // Reveal the whole message together so the text is readable immediately.
+  for (const part of root.children) {
+    part.style.animationDelay = "0ms";
+    part.style.animationDuration = "160ms";
+  }
+  root.querySelector(".di-ring")?.addEventListener("animationend", event => {
+    if (event.animationName === "di-wheel" && splash.isConnected &&
+        !splash.classList.contains("splash--gone") && !document.hidden) haptic("light");
+  });
+  splash.append(root);
+  splash.classList.add("has-intro");
+  splash.addEventListener("click", dropSplash, { once: true });
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : document.body.dataset.returning ? 1150 : 1250;
+}
+
 async function finishSplash() {
   if (!els.splash) return;
   const fonts = document.fonts?.ready || Promise.resolve();
@@ -14299,7 +14614,12 @@ async function finishSplash() {
     Promise.all([fonts, noticesReady]),
     new Promise((r) => setTimeout(r, 300)),
   ]);
-  const played = assembleSplash(splashDayPlan());
+  if (!els.splash.isConnected || els.splash.classList.contains("splash--gone")) return;
+  if (!document.hidden) haptic("medium");
+  let played;
+  try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
+  els.splash.classList.remove("intro-pending");
+  if (played == null) played = assembleSplash(splashDayPlan());
   const waited = performance.now() - splashStarted;
   const rest = Math.max(played, SPLASH_MIN - waited);
   setTimeout(dropSplash, Math.min(rest, SPLASH_MAX));
@@ -14338,6 +14658,8 @@ function dropSplash() {
     else scene.classList.remove("free-day--await");
   }
   splash.classList.add("splash--gone");
+  if (splash.classList.contains("has-intro") && !document.hidden &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches) haptic("medium");
   els.lessons?.querySelectorAll(".free-day--pre").forEach((n) => n.classList.remove("free-day--pre"));
   // Расписание проступает из тумана вместе с уходом заставки.
   document.body.classList.add("app-reveal");

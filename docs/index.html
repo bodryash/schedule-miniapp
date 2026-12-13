@@ -330,7 +330,7 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?session=14&v=" + window.__v;
+      link.href = "style.css?session=15&v=" + window.__v;
       link.onload = link.onerror = function () { resolve(); };
       document.head.appendChild(link);
     });
@@ -356,13 +356,13 @@
     })();
     document.documentElement.lang = window.__lang;
     if (window.__lang !== "ru") {
-      document.write('<scr' + 'ipt src="i18n.js?en=2&v=' + window.__v + '"><\/scr' + 'ipt>');
+      document.write('<scr' + 'ipt src="i18n.js?en=3&v=' + window.__v + '"><\/scr' + 'ipt>');
     }
   </script>
   <noscript><link rel="stylesheet" href="style.css"></noscript>
   <link rel="preload" href="palm.svg" as="image" type="image/svg+xml">
   <link rel="stylesheet" href="themes/newyear.css?v=5">
-  <link rel="stylesheet" href="themes/session.css">
+  <link rel="stylesheet" href="themes/session.css?v=13">
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
       #tabs :is(.tab, .web-settings) {
@@ -398,7 +398,10 @@
   </script>
 
   <!-- Заставка: держит экран, пока грузится расписание -->
-  <div id="splash" class="splash">
+  <style>
+    #splash.intro-pending > :is(.splash-day,.splash-hello,.splash-track,.splash-times) {visibility:hidden;position:absolute}
+  </style>
+  <div id="splash" class="splash intro-pending">
     <div class="splash-day" id="splash-day"></div>
     <div class="splash-track" id="splash-track">
       <div class="splash-line"></div>
@@ -1070,7 +1073,7 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?v=' + window.__v + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=16&v=' + window.__v + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=20&v=' + window.__v + '"><\/scr' + 'ipt>');
   </script>
 </body>
 </html>
