@@ -7699,7 +7699,7 @@ function semesterMonths() {
     return d.getFullYear() * 12 + d.getMonth();
   };
   const from = weeks.length ? Math.min(cur, ym(weeks[0].from)) : cur - 3;
-  const to = weeks.length ? Math.max(cur, ym(weeks.at(-1).to)) : cur + 1;
+  const to = weeks.length ? Math.max(cur + 1, ym(weeks.at(-1).to)) : cur + 1;
   return { cur, from, to };
 }
 
@@ -7707,7 +7707,10 @@ function semesterMonths() {
 function lessonsWithTimes(group, day, week) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const iso = isoDate(dateOfDay(day, week));
-  return ownLessonsForDay(group, day, week).map((lesson) => {
+  const semesterEnd = data.weeks?.at(-1)?.to;
+  return ownLessonsForDay(group, day, week)
+    .filter((lesson) => !semesterEnd || iso <= semesterEnd || lesson.dates?.includes(iso))
+    .map((lesson) => {
     const time = timesOf(lesson, bells);
     return { lesson, start: time?.start || "", end: time?.end || "", cancelled: Boolean(lessonCancelOn(lesson, iso)) };
   });
