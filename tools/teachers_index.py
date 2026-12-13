@@ -100,7 +100,7 @@ def build(schedules):
         # teacher, group, day, slot, week (0 все, 1 нечётная, 2 чётная, 3 по датам),
         # subject, subgroup, tenant, [дни от 1 января] (для 3)
         "epoch": epoch.isoformat(),
-        "lessons": [list(key) + ([sorted(days)] if days else []) for key, days in sorted(rows.items())],
+        "lessons": [list(key) + ([sorted(days)] if days else []) for key, days in sorted(rows.items(), key=lambda item: tuple(-1 if n is None else n for n in item[0]))],
     }
 
 
