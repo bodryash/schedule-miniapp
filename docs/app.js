@@ -11344,6 +11344,9 @@ const FREE_DAYS = [
   ["🎧", "Пар нет", "Время для своих дел и любимой музыки"],
   ["🌴", "Пар нет", "Вайс-Сити сам себя не исследует — GTA VI ждёт"],
   ["🚗", "Пар нет", "Идеальный день прокатиться по Леониде в GTA VI"],
+  ["🏋️", "Пар нет", "Пар нет, а день ног никто не отменял"],
+  ["🎸", "Пар нет", "Самое время разобрать на гитаре тот самый рифф"],
+  ["🃏", "Пар нет", "Сегодня пары только в покере"],
 ];
 
 const SUNDAYS = [
@@ -11353,6 +11356,9 @@ const SUNDAYS = [
   ["🚶", "Воскресенье", "Погулять, пока неделя не началась"],
   ["🎬", "Воскресенье", "Фильм, сериал или книга — выбирайте"],
   ["🌴", "Воскресенье", "Пары подождут, а Вайс-Сити — нет. GTA VI?"],
+  ["🏋️", "Воскресенье", "Воскресный план — в зал, а потом в душ и за пиццей"],
+  ["🎸", "Воскресенье", "Гитара уже неделю ждёт своего соло"],
+  ["♠️", "Воскресенье", "Собирайте друзей на покер — фишки с вас"],
 ];
 
 /** Значок, заголовок и подпись свободного дня; у одной даты — всегда одни. */
@@ -11364,10 +11370,9 @@ const PLANNER_FREE = [
 ];
 
 function freeDayPhrase(date) {
-  if (prefs.planner) return PLANNER_FREE[(date.getDate() * 7 + date.getMonth()) % PLANNER_FREE.length].map((x) => t(x));
-  if (LANG !== "ru") return ["🎉", t("Пар нет 🎉").replace("🎉", "").trim(), ""];
-  const list = date.getDay() === 0 ? SUNDAYS : FREE_DAYS;
-  return list[(date.getDate() * 7 + date.getMonth()) % list.length];
+  const list = prefs.planner ? PLANNER_FREE : date.getDay() === 0 ? SUNDAYS : FREE_DAYS;
+  const [emoji, title, caption] = list[(date.getDate() * 7 + date.getMonth()) % list.length];
+  return [emoji, t(title), t(caption)];
 }
 
 function renderFreeDay() {
