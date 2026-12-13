@@ -9276,7 +9276,7 @@ const VIEW_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 // без отскока: окно втягивается обратно в карточку.
 const OPEN_EASE = "cubic-bezier(0.2, 1.1, 0.32, 1)";
 const OPEN_MS = 560;
-const CLOSE_MS = 480;
+const CLOSE_MS = 350;
 const PANEL_RADIUS = 26;
 
 /** Прямоугольник окна: отступы от краёв экрана. */
@@ -9615,21 +9615,26 @@ function dragToClose(view) {
     group.style.transform = `translateY(${shift}px)`;
     dim.style.opacity = String(Math.max(0.15, 1 - shift / 420));
   }, { passive: false });
-  scroller.addEventListener("touchend", () => {
-    if (!dragging) return;
+  const release = (event) => {
+    if (!dragging || lessonView !== view) return;
     dragging = false;
     const speed = shift / Math.max(1, performance.now() - startTime);
-    if (shift > 110 || speed > 0.55) {
+    if (event.type !== "touchcancel" && (shift > 110 || speed > 0.55)) {
       closeLessonView();
       return;
     }
-    group.animate([{ transform: `translateY(${shift}px)` }, { transform: "translateY(0px)" }], {
-      duration: 320,
-      easing: "cubic-bezier(0.34, 1.3, 0.5, 1)",
-    });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      dim.animate([{ opacity: Number(dim.style.opacity) }, { opacity: 1 }], { duration: 280 });
+      group.animate([{ transform: `translateY(${shift}px)` }, { transform: "translateY(0px)" }], {
+        duration: 320,
+        easing: "cubic-bezier(0.34, 1.3, 0.5, 1)",
+      });
+    }
     group.style.transform = "";
     dim.style.opacity = "";
-  });
+  };
+  scroller.addEventListener("touchend", release);
+  scroller.addEventListener("touchcancel", release);
   // Запасной путь: iPhone утянул содержимое вниз за верхний край.
   scroller.addEventListener("scroll", () => {
     if (scroller.scrollTop < -50 && lessonView === view) closeLessonView();
@@ -9667,35 +9672,37 @@ function closeLessonView(instant = false) {
   group.style.pointerEvents = "none";
   dim.style.pointerEvents = "none";
 
-  // Сдвиг от свайпа: окно стартует оттуда, где его отпустили.
-  const shift = Number((group.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0;
-  // Карточка — снова в свой слой поверх всего, ровно на том месте, где она сейчас.
-  const h = head.getBoundingClientRect();
-  Object.assign(head.style, { position: "fixed", left: `${h.left}px`, top: `${h.top}px`, width: `${h.width}px`, margin: "0", zIndex: "1002" });
-  document.body.append(head);
-  card.style.visibility = "hidden";
-
-  const timing = { duration: CLOSE_MS, easing: VIEW_EASE, fill: "forwards" };
-  const fly = head.animate(
-    [{ transform: "translate(0px, 0px)" }, { transform: `translate(${r.left - h.left}px, ${r.top - h.top}px)` }],
-    timing
-  );
-  // Подложку меряем без сдвига свайпа: сдвиг входит в первый кадр.
+  // Start at the visible frame, including an interrupted opening or swipe.
+  const bounds = surface.getBoundingClientRect();
+  const fade = Number(getComputedStyle(dim).opacity);
+  const sheetOpacity = Number(getComputedStyle(surface).opacity);
+  const scrollBounds = scroller.getBoundingClientRect();
+  const detached = head.parentNode === document.body;
+  const floating = detached && head.getBoundingClientRect();
+  const alpha = detached && getComputedStyle(head).opacity;
+  for (const node of [group, dim, surface, scroller, head]) {
+    node.getAnimations().forEach(animation => animation.cancel());
+  }
   group.style.transform = "";
-  const start = { transform: `translate(0px, ${shift}px)`, borderRadius: `${PANEL_RADIUS}px` };
-  surface.animate([start, surfaceFrame(r, panel, radius)], timing);
-  // На подлёте подложка тает и под ней уже видна стеклянная карточка —
-  // окно перетекает в неё, а не подменяется в последний кадр.
-  surface.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: CLOSE_MS, easing: "ease-in-out", fill: "forwards" });
+  scroller.style.pointerEvents = "none";
+  group.inert = true;
+  card.style.visibility = "";
+  const timing = { duration: CLOSE_MS, easing: "cubic-bezier(.25,.8,.25,1)", fill: "forwards" };
+  const fly = surface.animate([
+    { ...surfaceFrame(bounds, panel, PANEL_RADIUS), opacity: sheetOpacity },
+    { ...surfaceFrame(r, panel, radius), opacity: 0 }
+  ], timing);
+  const offset = scrollBounds.top - panel.top;
+  const travel = (r.top + r.height / 2 - scrollBounds.top - scrollBounds.height / 2) * .16;
   scroller.animate([
-    { opacity: 1, transform: `translateY(${shift}px)`, filter: "blur(0px)" },
-    { opacity: 0, transform: `translateY(${shift + 14}px) scale(0.97)`, filter: "blur(4px)" },
-  ], {
-    duration: CLOSE_MS * 0.55,
-    easing: "cubic-bezier(0.4, 0, 1, 1)",
-    fill: "forwards",
-  });
-  dim.animate([{ opacity: Number(dim.style.opacity || 1) }, { opacity: 0 }], { duration: CLOSE_MS, easing: "ease-out", fill: "forwards" });
+    { transform: `translateY(${offset}px)`, opacity: 1 },
+    { transform: `translateY(${offset + travel}px) scale(.93)`, opacity: 0 }
+  ], { ...timing, duration: 205 });
+  if (detached) {
+    Object.assign(head.style, { left: floating.left + "px", top: floating.top + "px" });
+    head.animate([{ opacity: alpha }, { opacity: 0 }], { ...timing, duration: 150 });
+  }
+  dim.animate([{ opacity: fade }, { opacity: 0 }], timing);
   whenDone(fly, CLOSE_MS, finish);
 }
 
@@ -14510,7 +14517,8 @@ function adaptiveIntro() {
   const fmt = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", weekday: "short" });
   const root = el("div", "day-intro");
   const line = el("div", "di-top");
-  line.append(el("strong", "", ":P"), el("span", "", fmt(now)));
+  line.style.justifyContent = "center";
+  line.append(el("span", "", fmt(now)));
   root.append(line);
   const exams = sessionExams();
   const cancelled = ownLessonsForDay(group, day, week).find(lesson => lessonCancelOn(lesson, isoDate(now)));
@@ -14592,6 +14600,8 @@ async function finishSplash() {
     Promise.all([fonts, noticesReady]),
     new Promise((r) => setTimeout(r, 300)),
   ]);
+  if (!els.splash.isConnected || els.splash.classList.contains("splash--gone")) return;
+  haptic("light");
   let played;
   try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
   els.splash.classList.remove("intro-pending");
