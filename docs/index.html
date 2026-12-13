@@ -398,7 +398,7 @@
   <!-- Заставка: держит экран, пока грузится расписание -->
   <style>
     #splash.intro-pending > :is(.splash-day,.splash-hello,.splash-track,.splash-times) {visibility:hidden;position:absolute}
-    #splash.intro-pending::after {content:":P";font:900 44px Arial;letter-spacing:-3px;color:var(--splash-accent,var(--accent,currentColor))}
+    #splash.intro-pending::after {content:"";width:34px;height:4px;border-radius:4px;background:var(--splash-accent,var(--accent,currentColor))}
     @media(prefers-reduced-motion:no-preference){#splash.intro-pending::after{animation:intro-pulse .8s ease-in-out infinite alternate}}
     @keyframes intro-pulse{from{opacity:.5}to{opacity:1}}
   </style>
@@ -1074,7 +1074,7 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?v=' + window.__v + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=17&v=' + window.__v + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=18&v=' + window.__v + '"><\/scr' + 'ipt>');
   </script>
 </body>
 </html>
