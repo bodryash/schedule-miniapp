@@ -1,0 +1,7141 @@
+{
+ "meta": {
+  "updated": "2026-12-13",
+  "semester": "1 семестр 2026/2027",
+  "faculty": "Институт филологии (заочная форма)",
+  "dated": true,
+  "period": {
+   "from": "01.09.2026",
+   "to": "31.12.2026"
+  }
+ },
+ "weeks": [
+  {
+   "from": "2026-08-31",
+   "to": "2026-09-06",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-09-07",
+   "to": "2026-09-13",
+   "parity": "even"
+  },
+  {
+   "from": "2026-09-14",
+   "to": "2026-09-20",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-09-21",
+   "to": "2026-09-27",
+   "parity": "even"
+  },
+  {
+   "from": "2026-09-28",
+   "to": "2026-10-04",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-10-05",
+   "to": "2026-10-11",
+   "parity": "even"
+  },
+  {
+   "from": "2026-10-12",
+   "to": "2026-10-18",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-10-19",
+   "to": "2026-10-25",
+   "parity": "even"
+  },
+  {
+   "from": "2026-10-26",
+   "to": "2026-11-01",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-11-02",
+   "to": "2026-11-08",
+   "parity": "even"
+  },
+  {
+   "from": "2026-11-09",
+   "to": "2026-11-15",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-11-16",
+   "to": "2026-11-22",
+   "parity": "even"
+  },
+  {
+   "from": "2026-11-23",
+   "to": "2026-11-29",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-11-30",
+   "to": "2026-12-06",
+   "parity": "even"
+  },
+  {
+   "from": "2026-12-07",
+   "to": "2026-12-13",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-12-14",
+   "to": "2026-12-20",
+   "parity": "even"
+  },
+  {
+   "from": "2026-12-21",
+   "to": "2026-12-27",
+   "parity": "odd"
+  },
+  {
+   "from": "2026-12-28",
+   "to": "2027-01-03",
+   "parity": "even"
+  }
+ ],
+ "bells": [
+  {
+   "n": 1,
+   "start": "08:30",
+   "end": "10:00"
+  },
+  {
+   "n": 2,
+   "start": "10:10",
+   "end": "11:40"
+  },
+  {
+   "n": 3,
+   "start": "11:50",
+   "end": "13:20"
+  },
+  {
+   "n": 4,
+   "start": "13:30",
+   "end": "15:00"
+  },
+  {
+   "n": 5,
+   "start": "15:20",
+   "end": "16:50"
+  },
+  {
+   "n": 6,
+   "start": "17:00",
+   "end": "18:30"
+  },
+  {
+   "n": 7,
+   "start": "18:40",
+   "end": "20:10"
+  }
+ ],
+ "groups": [
+  {
+   "id": "201",
+   "title": "201",
+   "course": 2,
+   "level": "бакалавриат"
+  },
+  {
+   "id": "202",
+   "title": "202",
+   "course": 2,
+   "level": "бакалавриат"
+  },
+  {
+   "id": "203",
+   "title": "203",
+   "course": 2,
+   "level": "бакалавриат"
+  },
+  {
+   "id": "204",
+   "title": "204",
+   "course": 2,
+   "level": "бакалавриат"
+  },
+  {
+   "id": "205",
+   "title": "205",
+   "course": 2,
+   "level": "бакалавриат"
+  },
+  {
+   "id": "301",
+   "title": "301",
+   "course": 3,
+   "level": "бакалавриат"
+  },
+  {
+   "id": "302",
+   "title": "302",
+   "course": 3,
+   "level": "бакалавриат"
+  }
+ ],
+ "lessons": [
+  {
+   "group": "201",
+   "day": 3,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "История России",
+   "teacher": "Проф. М.А. Бабкин",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 3,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "Основы государственной политики в сфере межэтнических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "практика",
+   "room": "205",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 3,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История России",
+   "teacher": "Проф. М.А. Бабкин",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 3,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "практика",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 3,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практическая и теоретическая грамматика английского языка",
+   "teacher": "Ст. преп. Е.Н. Богатова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 3,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Основы государственной политики в сфере межэтнических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "лекция",
+   "room": "205",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 3,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Основы государственной политики в сфере межэтнических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "лекция",
+   "room": "205",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 3,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История России",
+   "teacher": "Проф. М.А. Бабкин",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 3,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "практика",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 3,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практическая и теоретическая грамматика английского языка",
+   "teacher": "Ст. преп. Е.Н. Богатова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 3,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Основы государственной политики в сфере межэтнических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "практика",
+   "room": "205",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 3,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Основы российской государственности",
+   "teacher": "Доц. М.А. Майстат",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 3,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. И.Л. Сталькова",
+   "type": "лекция",
+   "room": "306",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 3,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "лекция",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 3,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Теологическая лексика в современном русском языке",
+   "teacher": "Проф. А.В. Королькова",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 3,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Основы государственной политики в сфере межэтнических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "зачёт",
+   "room": "205",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 3,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Основы российской государственности",
+   "teacher": "Доц. М.А. Майстат",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 3,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. И.Л. Сталькова",
+   "type": "лекция",
+   "room": "306",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 3,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Теологическая лексика в современном русском языке",
+   "teacher": "Проф. А.В. Королькова",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 3,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Теологическая лексика в современном русском языке",
+   "teacher": "Проф. А.В. Королькова",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-02"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. С.Н. Аверкина",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. С.Н. Аверкина",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Монастыри и их роль в истории России",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Монастыри и их роль в истории России",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Монастыри и их роль в истории России",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Монастыри и их роль в истории России",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-09-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "лекция",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "лекция",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "зачёт",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Монастыри и их роль в истории России",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "зачёт",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "лекция",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "лекция",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "310",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "лекция",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "лекция",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "310",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "практика",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "зачёт",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практикум по анализу художественного текста",
+   "teacher": "Доц. Е.В. Подарцев",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практикум по анализу художественного текста",
+   "teacher": "Доц. Е.В. Подарцев",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Психология воспитательных практик",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "лекция",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Психология воспитательных практик",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. С.Н. Аверкина",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. С.Н. Аверкина",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Догматическое богословие",
+   "teacher": "Доц. Е.С. Харин",
+   "type": "зачёт",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практикум по анализу художественного текста",
+   "teacher": "Доц. Е.В. Подарцев",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практикум по анализу художественного текста",
+   "teacher": "Доц. Е.В. Подарцев",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "зачёт",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "зачёт",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "зачёт",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Финансово-экономический практикум",
+   "teacher": "Проф. О.В. Конина",
+   "type": "зачёт",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-09-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Этнопсихология и этнопедагогика",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русского языка",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методика обучения и воспитания (Основы религиозной культуры и светской этики и Основы духовной культуры народов России)",
+   "teacher": "Доц. М.И. Непочатова",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практикум по анализу художественного текста",
+   "teacher": "Доц. Е.В. Подарцев",
+   "type": "зачёт",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практикум по анализу художественного текста",
+   "teacher": "Доц. Е.В. Подарцев",
+   "type": "зачёт",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц.В.В. Суворов",
+   "type": "зачёт",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Этнопсихология и этнопедагогика",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русского языка",
+   "teacher": "Доц. А.В. Орлова",
+   "type": "лекция",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения и воспитания (Основы религиозной культуры и светской этики и Основы духовной культуры народов России)",
+   "teacher": "Доц. М.И. Непочатова",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Доц. О.Н. Смыслова",
+   "type": "лекция",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Межконфессиональные отношения",
+   "teacher": "Доц. О.В. Фидченко",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Доц. О.Н. Смыслова",
+   "type": "лекция",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Межконфессиональные отношения",
+   "teacher": "Доц. О.В. Фидченко",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "зачёт",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "зачёт",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": ". История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-03"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Эстетика/ История русской философии",
+   "teacher": "Доц. А.В. Гвоздев/ Проф. Н.А. Дмитриева",
+   "type": "лекция",
+   "room": "204/309",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Эстетика/ История русской философии",
+   "teacher": "Доц. А.В. Гвоздев/ Проф. Н.А. Дмитриева",
+   "type": "лекция",
+   "room": "204/309",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Психология",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "зачёт",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Безопасность жизнедеятельности",
+   "teacher": "Доц. В.В. Суворов",
+   "type": "зачёт",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Эстетика/ История русской философии",
+   "teacher": "Доц. А.В. Гвоздев/ Проф. Н.А. Дмитриева",
+   "type": "практика",
+   "room": "204/309",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Эстетика/ История русской философии",
+   "teacher": "Доц. А.В. Гвоздев/ Проф. Н.А. Дмитриева",
+   "type": "практика",
+   "room": "204/309",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Этнопсихология и этнопедагогика",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Этнопсихология и этнопедагогика",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Этнопсихология и этнопедагогика",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "зачёт",
+   "room": "308",
+   "week": "all",
+   "dates": [
+    "2026-10-10"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Психология воспитательных практик",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методика обучения и воспитания (Основы религиозной культуры и светской этики и Основы духовной культуры народов России)",
+   "teacher": "Доц. М.И. Непочатова",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Эстетика",
+   "teacher": "Доц. А.В. Гвоздев",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Эстетика",
+   "teacher": "Доц. А.В. Гвоздев",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Психология воспитательных практик",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "зачёт",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения и воспитания (Основы религиозной культуры и светской этики и Основы духовной культуры народов России)",
+   "teacher": "Доц. М.И. Непочатова",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Эстетика",
+   "teacher": "Доц. А.В. Гвоздев",
+   "type": "зачёт",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Эстетика",
+   "teacher": "Доц. А.В. Гвоздев",
+   "type": "зачёт",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Доц. О.Н. Смыслова",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Межконфессиональные отношения",
+   "teacher": "Доц. О.В. Фидченко",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Доц. О.Н. Смыслова",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Межконфессиональные отношения",
+   "teacher": "Доц. О.В. Фидченко",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. П.Е. Топорков",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-17"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "лекция",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 1",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-24"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. С.Н. Аверкина",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Психолого-педагогические основы образовательной деятельности",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "зачёт",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. С.Н. Аверкина",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Психолого-педагогические основы образовательной деятельности",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "лекция",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Доц. О.Н. Смыслова",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения и воспитания (Основы религиозной культуры и светской этики и Основы духовной культуры народов России)",
+   "teacher": "Доц. М.И. Непочатова",
+   "type": "зачёт",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Доц. О.Н. Смыслова",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Межконфессиональные отношения",
+   "teacher": "Доц. О.В. Фидченко",
+   "type": "зачёт",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Нормы русского литературного языка",
+   "teacher": "Доц. С.В. Иванов",
+   "type": "зачёт",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Теоретическая фонетика английского языка",
+   "teacher": "Доц. Е.И. Вишнякова",
+   "type": "лекция",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русского языка",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Теоретическая фонетика английского языка",
+   "teacher": "Доц. Е.И. Вишнякова",
+   "type": "лекция",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-10-31"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Н.А. Гуриненко",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Н.А. Гуриненко",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Н.А. Гуриненко",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-07"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Педагогика",
+   "teacher": "Доц. Е.А. Стародубова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методология и методы научного исследования",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Теоретическая фонетика английского языка",
+   "teacher": "Доц. Е.И. Вишнякова",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Е.В. Пересветова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методология и методы научного исследования",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Теоретическая фонетика английского языка",
+   "teacher": "Доц. Е.И. Вишнякова",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Е.В. Пересветова",
+   "type": "лекция",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методология и методы научного исследования",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Л.О. Денисова",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "205",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Е.В. Пересветова",
+   "type": "практика",
+   "room": "204",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "10",
+   "week": "all",
+   "dates": [
+    "2026-11-14"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Теоретическая фонетика английского языка",
+   "teacher": "Доц. Е.И. Вишнякова",
+   "type": "лекция",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Теоретическая фонетика английского языка",
+   "teacher": "Доц. Е.И. Вишнякова",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "лекция",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "практика",
+   "room": "310",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "лекция",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Психолого-педагогические основы образовательной деятельности",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "лекция",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "лекция",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "практика",
+   "room": "310",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Психолого-педагогические основы образовательной деятельности",
+   "teacher": "Доц. Т.Л. Кузьмишина",
+   "type": "практика",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "лекция",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "лекция",
+   "room": "304",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "практика",
+   "room": "310",
+   "week": "all",
+   "dates": [
+    "2026-11-21"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Технологии оказания первой помощи/Основы тактической медицины",
+   "teacher": "Доц. М.Г. Коломейцев/ Доц. Э.В. Айриян",
+   "type": "лекция",
+   "room": "315/309",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русского языка",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "лекция",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Технологии оказания первой помощи/Основы тактической медицины",
+   "teacher": "Доц. М.Г. Коломейцев/ Доц. Э.В. Айриян",
+   "type": "практика",
+   "room": "315/309",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Е.В. Пересветова",
+   "type": "практика",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "зачёт",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Е.В. Пересветова",
+   "type": "практика",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Д.В. Дозорова",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения русскому языку",
+   "teacher": "Доц. Е.В. Пересветова",
+   "type": "зачёт",
+   "room": "319",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "9",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "зачёт",
+   "room": "307",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "зачёт",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 7,
+   "start": "18:40",
+   "end": "20:10",
+   "subject": "Трудные случаи орфографии и пунктуации",
+   "teacher": "Ст.преп. Р.З. Рамазанова",
+   "type": "зачёт",
+   "room": "315",
+   "week": "all",
+   "dates": [
+    "2026-11-28"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Технологии оказания первой помощи/Основы тактической медицины",
+   "teacher": "Доц. М.Г. Коломейцев/ Доц. Э.В. Айриян",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Основы государственной политики в сфере межэтннических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русской философии",
+   "teacher": "Проф. Н.А. Дмитриева",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русской философии",
+   "teacher": "Проф. Н.А. Дмитриева",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Технологии оказания первой помощи/Основы тактической медицины",
+   "teacher": "Доц. М.Г. Коломейцев/ Доц. Э.В. Айриян",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Основы государственной политики в сфере межэтннических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской философии",
+   "teacher": "Проф. Н.А. Дмитриева",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской философии",
+   "teacher": "Проф. Н.А. Дмитриева",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-05"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практика устной и письменной речи п/г 2",
+   "teacher": "Асс. А.С. Таирова",
+   "type": "практика",
+   "room": "314",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Педагогика",
+   "teacher": "Проф. Ю.М. Гришаева",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Зарубежная литература в контексте культуры",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "313",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Н.А. Гуриненко",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Современный русский язык",
+   "teacher": "Проф. Е.В. Огольцева",
+   "type": "практика",
+   "room": "309",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История русской православной церкви",
+   "teacher": "Зав.каф. В.В. Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Современный русский язык",
+   "teacher": "Доц. Н.А. Гуриненко",
+   "type": "лекция",
+   "room": "305",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Основы государственной политики в сфере межэтннических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "практика",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "11",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Основы государственной политики в сфере межэтннических и межконфессиональных отношений",
+   "teacher": "Проф. А.В. Пищелко",
+   "type": "зачёт",
+   "room": "312",
+   "week": "all",
+   "dates": [
+    "2026-12-12"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 1,
+   "start": "08:30",
+   "end": "10:00",
+   "subject": "Православие на Аляске: история и современность",
+   "teacher": "Зав.каф. В.В.Страхов",
+   "type": "лекция",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Педагогика",
+   "teacher": "Проф. Ю.М. Гришаева",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Педагогика",
+   "teacher": "Проф. Ю.М. Гришаева",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практикум по орфографии и пунктуации",
+   "teacher": "Доц. А.Н. Бренчугина-Романова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Православие на Аляске: история и современность",
+   "teacher": "Зав.каф. В.В.Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Педагогика",
+   "teacher": "Проф. Ю.М. Гришаева",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Педагогика",
+   "teacher": "Проф. Ю.М. Гришаева",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практикум по орфографии и пунктуации",
+   "teacher": "Доц. А.Н. Бренчугина-Романова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Православие на Аляске: история и современность",
+   "teacher": "Зав.каф. В.В.Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "лекция",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Практикум по орфографии и пунктуации",
+   "teacher": "Доц. А.Н. Бренчугина-Романова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Православие на Аляске: история и современность",
+   "teacher": "Зав.каф. В.В.Страхов",
+   "type": "практика",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А Соколова",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Православие на Аляске: история и современность",
+   "teacher": "Зав.каф. В.В.Страхов",
+   "type": "зачёт",
+   "room": "318",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История русской литературы (XI-XIX веков)",
+   "teacher": "Проф. О.Г. Лазареску",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "202",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "История зарубежной литературы",
+   "teacher": "Проф. Е.Н. Черноземова",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-19"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Практикум по орфографии и пунктуации",
+   "teacher": "Доц. А.Н. Бренчугина-Романова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "История русского языка",
+   "teacher": "Асс. С.А. Година",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 2,
+   "start": "10:10",
+   "end": "11:40",
+   "subject": "Методология и методы научного исследования",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Практикум по орфографии и пунктуации",
+   "teacher": "Доц. А.Н. Бренчугина-Романова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 3,
+   "start": "11:50",
+   "end": "13:20",
+   "subject": "Методология и методы научного исследования",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "teacher": "Доц. Н.В. Головко",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "301",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 4,
+   "start": "13:30",
+   "end": "15:00",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "201",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Методика обучения литературе",
+   "teacher": "Доц.А.А. Соколова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "302",
+   "day": 6,
+   "slot": 5,
+   "start": "15:20",
+   "end": "16:50",
+   "subject": "Теория и методика просветительской деятельности",
+   "teacher": "Доц. О.О. Козарезова",
+   "type": "практика",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "204",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Старославянский язык",
+   "teacher": "Асс. С.А. Година",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  },
+  {
+   "group": "205",
+   "day": 6,
+   "slot": 6,
+   "start": "17:00",
+   "end": "18:30",
+   "subject": "Педагогика",
+   "teacher": "Асс. Д.И. Пимушкин",
+   "type": "зачёт",
+   "room": "",
+   "week": "all",
+   "dates": [
+    "2026-12-26"
+   ],
+   "link": "",
+   "note": "",
+   "elective": null,
+   "subgroup": null
+  }
+ ]
+}
