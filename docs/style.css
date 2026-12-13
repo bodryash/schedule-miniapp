@@ -17990,7 +17990,7 @@ body.app-reveal #schedule > #nowcard {
 #schedule .card:has(> .room-watermark) :is(.subject,.meta) { padding-right: 0; }
 #schedule .card > .room-watermark {
   position: absolute;
-  inset: 0 0 0 auto;
+  inset: auto 0 0 auto;
   width: 44px;
   min-width: 0;
   margin: auto 0;
@@ -18005,11 +18005,15 @@ body.app-reveal #schedule > #nowcard {
 #schedule .room-watermark .room-badge-label { display: none; }
 #schedule .room-watermark span:last-child {
   position: absolute;
-  right: 9px;
+  right: -.025em;
+  bottom: -.125em;
+  filter: blur(.65px);
+  -webkit-mask-image: linear-gradient(135deg, transparent, #000 72%);
+  mask-image: linear-gradient(135deg, transparent, #000 72%);
   z-index: -1;
   pointer-events: none;
-  opacity: .17;
-  font-size: clamp(56px, 18vw, 76px);
+  opacity: .21;
+  font-size: clamp(56px, 17vw, 70px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -.065em;
@@ -18037,4 +18041,21 @@ body.app-reveal #schedule > #nowcard {
 @media (prefers-reduced-motion: no-preference) {
   .room-watermark span:last-child, .cm-open { transition: opacity .16s ease; }
   .cm-open:active { opacity: .65; }
+}
+
+#schedule .card .card-body > .subject, .mday-row:not(.mday-row--own) .mday-subject {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.12;
+}
+#schedule .card .card-body > .subject { font-size: 19px; }
+body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17px; }
+.mday-row:not(.mday-row--own) .mday-subject { font-size: 16px; }
+.mday-row--credit {
+  background: color-mix(in srgb, #e53646 10%, var(--card));
+  box-shadow: inset 3px 0 #e53646;
+}
+.mday-row--credit :is(.mday-subject,.mday-time,.mday-room) {
+  color: color-mix(in srgb, #eb3545 72%, var(--text));
 }
