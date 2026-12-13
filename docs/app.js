@@ -14516,16 +14516,18 @@ function adaptiveIntro() {
   const copy = dashboardCopy;
   const fmt = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", weekday: "short" });
   const root = el("div", "day-intro");
-  const line = el("div", "di-top");
-  line.style.justifyContent = "center";
-  line.append(el("span", "", fmt(now)));
-  root.append(line);
-  const exams = sessionExams();
-  const cancelled = ownLessonsForDay(group, day, week).find(lesson => lessonCancelOn(lesson, isoDate(now)));
-  const pending = exams.find(e => e.day === isoDate(now) && (!e.start || (!e.end && minutes(e.start) < clock)));
-  let block = focus;
+  root.style.textAlign = "center";
+  const today = isoDate(now);
+  const cancelled = !current && ownLessonsForDay(group, day, week)
+    .filter(l => lessonCancelOn(l, today))
+    .map(l => ({ lesson: l, start: l.start || data.bells.find(b => b.n === l.slot)?.start }))
+    .filter(b => b.start && minutes(b.start) >= clock && minutes(b.start) <= clock + 60 &&
+      (!focus || minutes(b.start) < minutes(focus.start)))
+    .sort((a,b) => minutes(a.start) - minutes(b.start))[0];
+  const pending = !focus && !cancelled && sessionExams().find(e => e.day === today && (!e.start || (!e.end && minutes(e.start) < clock)));
+  let block = cancelled || focus;
   let nextDate;
-  if (!focus && !pending) {
+  if (!block && !pending) {
     for (let i = 1; i <= 7; i++) {
       const d = new Date(now);
       d.setDate(d.getDate() + i);
@@ -14533,7 +14535,7 @@ function adaptiveIntro() {
       if (block) { nextDate = d; break; }
     }
   }
-  if (dial) {
+  if (dial && !cancelled) {
     const ring = el("div", "di-ring");
     const total = current ? minutes(current.end) - minutes(current.start) : 60;
     const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -14545,66 +14547,36 @@ function adaptiveIntro() {
     ring.append(el("span", "", current ? copy("До конца", "Ends in", "距下课", "종료까지") : copy("До начала", "Starts in", "距上课", "시작까지")),
       el("b", "", String(left)), el("span", "", copy("мин", "min", "分钟", "분")));
     root.append(ring);
+  }
+  if (block || pending) {
+    const kind = cancelled ? copy("Отмена", "Cancelled", "已取消", "휴강") :
+      pending ? pending.kind : datedAssessment(block.lesson);
+    const item = el("div", kind ? "di-item di-exam" : "di-item");
+    const room = !cancelled && (pending ? pending.room : block.room);
+    const time = pending ? pending.start || "?" : current ? "" : block.start;
+    const label = [nextDate && fmt(nextDate), kind, time].filter(Boolean).join(" · ");
+    if (label) item.append(el("span", "", label));
+    item.append(el("h2", "", tr(pending ? pending.subject : shownSubject(block.lesson))));
+    if (room) item.append(el("div", "", roomLabel(room)));
+    root.append(item);
   } else {
-    root.append(el("h1", "", (focus || pending) ? helloLines().title : times.length
+    root.append(el("h1", "", times.length
       ? copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝")
       : copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
   }
-  if (times.length && focus) {
-    const track = el("div", "di-track");
-    for (const b of times) track.append(el("i", b === focus ? "di-active" : minutes(b.start) < clock ? "di-past" : ""));
-    const range = el("div", "di-range");
-    range.append(el("span", "", times[0].start), el("span", "", copy("Пар", "Classes", "课程", "수업") + " · " + times.length), el("span", "", times.at(-1).end || "?"));
-    root.append(range, track);
+  // Reveal the whole message together so the text is readable immediately.
+  for (const part of root.children) {
+    part.style.animationDelay = "0ms";
+    part.style.animationDuration = "160ms";
   }
-  if (block) {
-    const item = el("div", "di-item");
-    const lesson = block.lesson;
-    const kind = datedAssessment(lesson);
-    const room = block.room;
-    if (kind) item.classList.add("di-exam");
-    const time = [block.start, block.end].filter(Boolean).join(" – ");
-    item.append(el("span", "", [nextDate && fmt(nextDate), kind, time].filter(Boolean).join(" · ")),
-      el("h2", "", tr(shownSubject(lesson))));
-    if (room) item.append(el("div", "", roomLabel(room)));
-    root.append(item);
-  }
-  if (cancelled) {
-    const alert = el("div", "di-cancel");
-    const at = cancelled.start || data.bells?.find(b => b.n === cancelled.slot)?.start;
-    alert.textContent = [copy("Отмена", "Cancelled", "已取消", "휴강"), at, tr(shownSubject(cancelled))].filter(Boolean).join(" · ");
-    root.append(alert);
-  }
-  const exam = exams.find(e => !block || e.day !== isoDate(nextDate || now) || e.start !== block.start || !datedAssessment(block.lesson));
-  if (exam) {
-    const item = el("div", "di-item di-exam");
-    const relative = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" }).format(daysUntil(exam.day), "day");
-    item.append(el("span", "", [exam.kind, relative, exam.start || "?"].join(" · ")),
-      el("strong", "", tr(exam.subject)));
-    root.append(item);
-  }
-  // Synchronize each pulse with its visible entrance, even when Telegram
-  // changes animation speed. The range and its track enter as one unit.
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    let beat = 0;
-    for (const part of root.children) {
-      const track = part.classList.contains("di-track");
-      if (part !== line && !track) beat++;
-      part.style.animationDelay = (beat * 125) + "ms";
-      if (part === line || track) continue;
-      const pulse = event => {
-        if (event.target !== part || event.animationName !== "di-reveal") return;
-        part.removeEventListener("animationstart", pulse);
-        if (!splash.isConnected || splash.classList.contains("splash--gone") || document.hidden) return;
-        haptic(part.matches(".di-ring,.di-exam") ? "medium" : "light");
-      };
-      part.addEventListener("animationstart", pulse);
-    }
-  }
+  root.querySelector(".di-ring")?.addEventListener("animationend", event => {
+    if (event.animationName === "di-wheel" && splash.isConnected &&
+        !splash.classList.contains("splash--gone") && !document.hidden) haptic("light");
+  });
   splash.append(root);
   splash.classList.add("has-intro");
   splash.addEventListener("click", dropSplash, { once: true });
-  return matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : document.body.dataset.returning ? 850 : 1250;
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : document.body.dataset.returning ? 1150 : 1250;
 }
 
 async function finishSplash() {
