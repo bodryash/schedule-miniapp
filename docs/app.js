@@ -11538,10 +11538,9 @@ const PLANNER_FREE = [
 ];
 
 function freeDayPhrase(date) {
-  if (prefs.planner) return PLANNER_FREE[(date.getDate() * 7 + date.getMonth()) % PLANNER_FREE.length].map((x) => t(x));
-  if (LANG !== "ru") return ["🎉", t("Пар нет 🎉").replace("🎉", "").trim(), ""];
-  const list = date.getDay() === 0 ? SUNDAYS : FREE_DAYS;
-  return list[(date.getDate() * 7 + date.getMonth()) % list.length];
+  const list = prefs.planner ? PLANNER_FREE : date.getDay() === 0 ? SUNDAYS : FREE_DAYS;
+  const [emoji, title, caption] = list[(date.getDate() * 7 + date.getMonth()) % list.length];
+  return [emoji, t(title), t(caption)];
 }
 
 function renderFreeDay() {
