@@ -7163,6 +7163,16 @@ async function openExamMaterials(body) {
   }
 }
 
+function scheduleControlIcon(path) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "22");
+  svg.setAttribute("height", "22");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" d="' + path + '"/>';
+  return svg;
+}
+
 function renderExams() {
   const body = examSheet.querySelector(".exam-body");
   body.replaceChildren();
@@ -7170,7 +7180,9 @@ function renderExams() {
   const group = activeGroup();
   if (group) body.append(el("div", "session-group", group.title || group.id));
   if (tenantId() === "msu-fgp" && Number(group?.course) === 3) {
-    const materials = el("button", "session-card", t("Регламенты и билеты"));
+    const materials = el("button", "exam-guide");
+    materials.append(scheduleControlIcon("M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4"),
+      el("span", "", t("Регламенты и билеты")), scheduleControlIcon("M9 6l6 6-6 6"));
     materials.type = "button";
     materials.addEventListener("click", () => openExamMaterials(body));
     body.append(materials);
@@ -7206,12 +7218,9 @@ function renderExams() {
     const other = list.filter((event) => event.kind !== t("Экзамен"));
     for (const [label, events] of [[t("Зачёты и другие события"), other], [t("Экзамены"), exams]]) {
       if (!events.length) continue;
-      if (events === exams && other.length) {
-        const divider = el("hr");
-        divider.style.cssText = "border:0;border-top:2px solid #d93649;margin:16px 0";
-        panel.append(divider);
-      }
-      panel.append(el("h3", "session-label", label));
+      const heading = el("h3", "exam-heading", label);
+      if (events === exams && other.length) heading.classList.add("exam-heading--split");
+      panel.append(heading);
       let section, lastDay;
       for (const event of events) {
         if (lastDay !== event.day) {
@@ -12328,19 +12337,24 @@ function renderFree() {
   const bell = bells.find((b) => b.n === freeSlot) || bells[0];
 
   const label = FULL_DATE.format(freeDate);
+  const picker = el("label", "room-picker");
+  const shortDate = freeDate.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   const dateInput = el("input");
+  dateInput.lang = LANG;
+  picker.append(el("span", "", shortDate), dateInput);
   dateInput.type = "date";
   dateInput.value = isoDate(freeDate);
   dateInput.setAttribute("aria-label", label);
   dateInput.addEventListener("change", () => {
-    if (!dateInput.value) return;
+    if (!dateInput.value) { dateInput.value = isoDate(freeDate); return; }
     freeDate = new Date(`${dateInput.value}T12:00:00`);
     freeSlot = defaultFreeSlot();
     renderFree();
     els.freeDate.querySelector("input")?.focus();
   });
   const dateButtons = [-1, 1].map((step) => {
-    const button = el("button", "month-nav-btn", step < 0 ? "‹" : "›");
+    const button = el("button", "room-step");
+    button.append(scheduleControlIcon(step < 0 ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"));
     button.type = "button";
     button.setAttribute("aria-label", t(step < 0 ? "Предыдущий день" : "Следующий день"));
     button.addEventListener("click", () => {
@@ -12351,7 +12365,7 @@ function renderFree() {
     });
     return button;
   });
-  els.freeDate.replaceChildren(dateButtons[0], dateInput, dateButtons[1]);
+  els.freeDate.replaceChildren(dateButtons[0], picker, dateButtons[1]);
 
   els.freeSlots.replaceChildren(
     ...bells.map((b) => {
