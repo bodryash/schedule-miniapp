@@ -14524,7 +14524,8 @@ function adaptiveIntro() {
     .filter(b => b.start && minutes(b.start) >= clock && minutes(b.start) <= clock + 60 &&
       (!focus || minutes(b.start) < minutes(focus.start)))
     .sort((a,b) => minutes(a.start) - minutes(b.start))[0];
-  const pending = !focus && !cancelled && sessionExams().find(e => e.day === today && (!e.start || (!e.end && minutes(e.start) < clock)));
+  const assessments = sessionExams();
+  const pending = !focus && !cancelled && assessments.find(e => e.day === today && (!e.start || (!e.end && minutes(e.start) < clock)));
   let block = cancelled || focus;
   let nextDate;
   if (!block && !pending) {
@@ -14534,6 +14535,15 @@ function adaptiveIntro() {
       block = dayBlocks(group, d.getDay() || 7, weekOfDate(d), true)[0];
       if (block) { nextDate = d; break; }
     }
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = isoDate(tomorrow);
+  const dayLabel = key => key === tomorrowKey ? copy("Завтра", "Tomorrow", "明天", "내일")
+    : key === today ? copy("Сегодня", "Today", "今天", "오늘") : fmt(new Date(key + "T12:00:00"));
+  if (nextDate) {
+    if (!times.length) root.append(el("div", "", copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
+    root.append(el("h1", "", dayLabel(isoDate(nextDate))));
   }
   if (dial && !cancelled) {
     const ring = el("div", "di-ring");
@@ -14554,7 +14564,7 @@ function adaptiveIntro() {
     const item = el("div", kind ? "di-item di-exam" : "di-item");
     const room = !cancelled && (pending ? pending.room : block.room);
     const time = pending ? pending.start || "?" : current ? "" : block.start;
-    const label = [nextDate && fmt(nextDate), kind, time].filter(Boolean).join(" · ");
+    const label = [kind, time].filter(Boolean).join(" · ");
     if (label) item.append(el("span", "", label));
     item.append(el("h2", "", tr(pending ? pending.subject : shownSubject(block.lesson))));
     if (room) item.append(el("div", "", roomLabel(room)));
@@ -14563,6 +14573,18 @@ function adaptiveIntro() {
     root.append(el("h1", "", times.length
       ? copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝")
       : copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
+  }
+  const credit = assessments.find(e => e.kind === t("Зачёт"));
+  const alreadyShown = credit && (credit === pending || (block && !cancelled &&
+    datedAssessment(block.lesson) === credit.kind && credit.day === isoDate(nextDate || now) &&
+    credit.start === block.start));
+  if (credit && !alreadyShown) {
+    const reminder = el("div", "di-item di-exam");
+    const when = credit.day === today || credit.day === tomorrowKey
+      ? dayLabel(credit.day) + " · " + (credit.start || "?")
+      : new Intl.RelativeTimeFormat(LOCALE, { numeric: "always" }).format(daysUntil(credit.day, now), "day");
+    reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", tr(credit.subject)));
+    root.append(reminder);
   }
   // Reveal the whole message together so the text is readable immediately.
   for (const part of root.children) {
