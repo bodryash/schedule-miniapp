@@ -14583,6 +14583,24 @@ function adaptiveIntro() {
       el("strong", "", tr(exam.subject)));
     root.append(item);
   }
+  // Synchronize each pulse with its visible entrance, even when Telegram
+  // changes animation speed. The range and its track enter as one unit.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let beat = 0;
+    for (const part of root.children) {
+      const track = part.classList.contains("di-track");
+      if (part !== line && !track) beat++;
+      part.style.animationDelay = (beat * 125) + "ms";
+      if (part === line || track) continue;
+      const pulse = event => {
+        if (event.target !== part || event.animationName !== "di-reveal") return;
+        part.removeEventListener("animationstart", pulse);
+        if (!splash.isConnected || splash.classList.contains("splash--gone") || document.hidden) return;
+        haptic(part.matches(".di-ring,.di-exam") ? "medium" : "light");
+      };
+      part.addEventListener("animationstart", pulse);
+    }
+  }
   splash.append(root);
   splash.classList.add("has-intro");
   splash.addEventListener("click", dropSplash, { once: true });
@@ -14601,7 +14619,7 @@ async function finishSplash() {
     new Promise((r) => setTimeout(r, 300)),
   ]);
   if (!els.splash.isConnected || els.splash.classList.contains("splash--gone")) return;
-  haptic("light");
+  if (!document.hidden) haptic("medium");
   let played;
   try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
   els.splash.classList.remove("intro-pending");
@@ -14644,6 +14662,8 @@ function dropSplash() {
     else scene.classList.remove("free-day--await");
   }
   splash.classList.add("splash--gone");
+  if (splash.classList.contains("has-intro") && !document.hidden &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches) haptic("medium");
   els.lessons?.querySelectorAll(".free-day--pre").forEach((n) => n.classList.remove("free-day--pre"));
   // Расписание проступает из тумана вместе с уходом заставки.
   document.body.classList.add("app-reveal");
