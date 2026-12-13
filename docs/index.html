@@ -328,7 +328,7 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?session=12&v=" + window.__v;
+      link.href = "style.css?session=13&v=" + window.__v;
       link.onload = link.onerror = function () { resolve(); };
       document.head.appendChild(link);
     });
@@ -396,7 +396,13 @@
   </script>
 
   <!-- Заставка: держит экран, пока грузится расписание -->
-  <div id="splash" class="splash">
+  <style>
+    #splash.intro-pending > :is(.splash-day,.splash-hello,.splash-track,.splash-times) {visibility:hidden;position:absolute}
+    #splash.intro-pending::after {content:":P";font:900 44px Arial;letter-spacing:-3px;color:var(--splash-accent,var(--accent,currentColor))}
+    @media(prefers-reduced-motion:no-preference){#splash.intro-pending::after{animation:intro-pulse .8s ease-in-out infinite alternate}}
+    @keyframes intro-pulse{from{opacity:.5}to{opacity:1}}
+  </style>
+  <div id="splash" class="splash intro-pending">
     <div class="splash-day" id="splash-day"></div>
     <div class="splash-track" id="splash-track">
       <div class="splash-line"></div>
@@ -1068,7 +1074,7 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?v=' + window.__v + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=16&v=' + window.__v + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=17&v=' + window.__v + '"><\/scr' + 'ipt>');
   </script>
 </body>
 </html>
