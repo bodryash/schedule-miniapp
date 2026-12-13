@@ -14593,11 +14593,11 @@ function adaptiveIntro() {
   }
   // One pulse per visible stage. Ignore child animations and interrupted launches.
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const stagger = 320;
+  const stagger = 220;
   if (!reduce) {
     [...root.children].forEach((part, index) => {
       part.style.animationDelay = (index * stagger) + "ms";
-      part.style.animationDuration = "300ms";
+      part.style.animationDuration = "210ms";
       const pulse = event => {
         if (event.target !== part || event.animationName !== "di-reveal") return;
         part.removeEventListener("animationstart", pulse);
@@ -14610,7 +14610,7 @@ function adaptiveIntro() {
   splash.append(root);
   splash.classList.add("has-intro");
   splash.addEventListener("click", dropSplash, { once: true });
-  return (document.body.dataset.returning ? 1150 : 1250) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
+  return (document.body.dataset.returning ? 900 : 1000) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
 }
 
 async function finishSplash() {
