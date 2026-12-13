@@ -7202,19 +7202,26 @@ function renderExams() {
       panel.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
       return;
     }
-    if (!history) {
-      panel.append(el("h3", "session-label", t("Ближайшее событие")), sessionCard(list[0], true));
-      if (list.length > 1) panel.append(el("h3", "session-label", t("Далее по расписанию")));
-    }
-    let section, lastDay;
-    for (const exam of history ? list : list.slice(1)) {
-      if (lastDay !== exam.day) {
-        lastDay = exam.day;
-        section = el("section", "session-day");
-        section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${exam.day}T12:00:00`))));
-        panel.append(section);
+    const exams = list.filter((event) => event.kind === t("Экзамен"));
+    const other = list.filter((event) => event.kind !== t("Экзамен"));
+    for (const [label, events] of [[t("Зачёты и другие события"), other], [t("Экзамены"), exams]]) {
+      if (!events.length) continue;
+      if (events === exams && other.length) {
+        const divider = el("hr");
+        divider.style.cssText = "border:0;border-top:2px solid #d93649;margin:16px 0";
+        panel.append(divider);
       }
-      section.append(sessionCard(exam, false));
+      panel.append(el("h3", "session-label", label));
+      let section, lastDay;
+      for (const event of events) {
+        if (lastDay !== event.day) {
+          lastDay = event.day;
+          section = el("section", "session-day");
+          section.append(el("h4", "session-day-name", FULL_DATE.format(new Date(`${event.day}T12:00:00`))));
+          panel.append(section);
+        }
+        section.append(sessionCard(event, !history && event === list[0]));
+      }
     }
   }
 
@@ -12225,6 +12232,7 @@ function runSearch() {
 const OWN_ROOM = /^\d{3}[А-ЯЁ]?$/;
 
 let freeSlot = null;
+let freeDate = null;
 
 function clock(total) {
   const h = String(Math.floor(total / 60)).padStart(2, "0");
@@ -12270,12 +12278,15 @@ function roomBlock(room) {
  * пары: у части занятий своё время, и «12:00–13:30» задевает сразу две
  * соседние пары. Занятия всех групп, а не только своей.
  */
-function busyIntervals(day, parity) {
+function busyIntervals(date) {
+  const day = date.getDay() || 7;
+  const iso = isoDate(date);
+  const parity = weekParity(data.weeks, weekOfDate(date));
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const busy = new Map();
   for (const lesson of data.lessons) {
     if (lesson.day !== day) continue;
-    if (!onDate(lesson, parity, isoDate(dateOfDay(day)))) continue;
+    if (!onDate(lesson, parity, iso) || lessonCancelOn(lesson, iso)) continue;
     const room = (lesson.room || "").trim();
     if (!ownRoom(room)) continue;
     const time = timesOf(lesson, bells);
@@ -12289,7 +12300,7 @@ function busyIntervals(day, parity) {
 /** По умолчанию — идущая пара или ближайшая следующая, если смотрим сегодня. */
 function defaultFreeSlot() {
   const bells = data.bells;
-  if (isoDate(dateOfDay(selectedDay)) !== isoDate(new Date())) return bells[0].n;
+  if (isoDate(freeDate) !== isoDate(new Date())) return bells[0].n;
   const now = new Date();
   const current = now.getHours() * 60 + now.getMinutes();
   const bell = bells.find((b) => current < minutes(b.end));
@@ -12301,6 +12312,7 @@ function showFree() {
   els.search.hidden = true;
   els.picker.hidden = true;
   els.free.hidden = false;
+  freeDate = dateOfDay(selectedDay, selectedWeek);
   freeSlot = defaultFreeSlot();
   renderFree();
   window.scrollTo(0, 0);
@@ -12315,8 +12327,31 @@ function renderFree() {
   const bells = data.bells;
   const bell = bells.find((b) => b.n === freeSlot) || bells[0];
 
-  const label = FULL_DATE.format(dateOfDay(selectedDay));
-  els.freeDate.textContent = label[0].toUpperCase() + label.slice(1);
+  const label = FULL_DATE.format(freeDate);
+  const dateInput = el("input");
+  dateInput.type = "date";
+  dateInput.value = isoDate(freeDate);
+  dateInput.setAttribute("aria-label", label);
+  dateInput.addEventListener("change", () => {
+    if (!dateInput.value) return;
+    freeDate = new Date(`${dateInput.value}T12:00:00`);
+    freeSlot = defaultFreeSlot();
+    renderFree();
+    els.freeDate.querySelector("input")?.focus();
+  });
+  const dateButtons = [-1, 1].map((step) => {
+    const button = el("button", "month-nav-btn", step < 0 ? "‹" : "›");
+    button.type = "button";
+    button.setAttribute("aria-label", t(step < 0 ? "Предыдущий день" : "Следующий день"));
+    button.addEventListener("click", () => {
+      freeDate.setDate(freeDate.getDate() + step);
+      freeSlot = defaultFreeSlot();
+      renderFree();
+      els.freeDate.querySelectorAll("button")[step < 0 ? 0 : 1]?.focus();
+    });
+    return button;
+  });
+  els.freeDate.replaceChildren(dateButtons[0], dateInput, dateButtons[1]);
 
   els.freeSlots.replaceChildren(
     ...bells.map((b) => {
@@ -12335,7 +12370,7 @@ function renderFree() {
   els.freeSlots.querySelector(".active")?.scrollIntoView({ inline: "center", block: "nearest" });
 
   const all = roomsOfBuilding();
-  const busy = busyIntervals(selectedDay, weekParity(data.weeks));
+  const busy = busyIntervals(freeDate);
   const from = minutes(bell.start);
   const to = minutes(bell.end);
 
