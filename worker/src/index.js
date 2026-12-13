@@ -3310,8 +3310,11 @@ async function notifyConnected(env, ids, title, target = null) {
     const r = await callTelegram(env.BOT_TOKEN, "sendMessage", {
       chat_id: id,
       parse_mode: "HTML",
-      text: `🎉 Спасибо! Твоё расписание подключено${title ? ` — <b>${escape(title)}</b>` : ""}.\n\nЗа помощь выдаю тебе зелёную тему волонтёра 💚 Она уже в приложении.\n\nПоделись, пожалуйста, ботом с одногруппниками и друзьями: https://t.me/FGPshedulebot\n\n— Команда :Расписания`,
-      reply_markup: { inline_keyboard: [[{ text: "📅 Открыть моё расписание", web_app: { url } }]] },
+      text: `🎉 Спасибо! Твоё расписание подключено${title ? ` — <b>${escape(title)}</b>` : ""}.\n\nЗа помощь выдаю тебе зелёную тему волонтёра 💚 Она уже в приложении.\n\nПоделись, пожалуйста, расписанием в чате группы 👇\n\n— Команда :Расписания`,
+      reply_markup: { inline_keyboard: [
+        [{ text: "📅 Открыть моё расписание", web_app: { url } }],
+        [{ text: "↗️ Поделиться с одногруппниками", url: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent("Наше расписание" + (title ? " — " + title : "") + " в @FGPshedulebot")}` }],
+      ] },
     }).catch((e) => ({ ok: false, description: String(e) }));
     const why = r?.ok ? undefined : r?.description || (await r?.text?.().catch(() => ""))?.slice(0, 200);
     // Не дошло — отметку снимаем, чтобы можно было отправить ещё раз.
