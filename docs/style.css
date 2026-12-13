@@ -17956,3 +17956,31 @@ body.app-reveal #schedule > #nowcard {
   max-width: 24rem;
   margin: 0 0 .5rem;
 }
+
+/* Compact daily lesson cards, keeping the time rail and room badge. */
+#schedule .card:has(> .card-when) {
+  padding-block: 9px;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+#schedule .card .card-when { gap: 3px; }
+#schedule .card .card-line { min-height: 9px; }
+#schedule .card .meta { margin-top: 3px; }
+#schedule .card .owner-actions, #schedule .card .hw { margin-top: 4px; }
+.card-actions .lesson-tool {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 7px;
+  margin: 0;
+  border-radius: 10px;
+}
+.lesson-tool svg { width: 17px; height: 17px; pointer-events: none; }
+.lesson-tool span { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .lesson-tool { transition: transform .15s ease, opacity .15s ease; }
+  .lesson-tool:active { transform: scale(.91); opacity: .75; }
+}
