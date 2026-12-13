@@ -17985,37 +17985,56 @@ body.app-reveal #schedule > #nowcard {
   .lesson-tool:active { transform: scale(.91); opacity: .75; }
 }
 
-/* Room number in the trailing margin of a lesson. */
-#schedule .card > .room-badge:not(.room-badge--remote,.room-badge--long) {
-  position: static;
-  align-self: center;
-  justify-content: flex-end;
-  flex: 0 0 clamp(64px, 21vw, 86px);
-  min-height: 44px;
-  margin: 0 -5px 0 0;
+/* The number paints behind the lesson. Only its right edge opens the map. */
+#schedule .card:has(> .room-watermark) { isolation: isolate; }
+#schedule .card:has(> .room-watermark) :is(.subject,.meta) { padding-right: 0; }
+#schedule .card > .room-watermark {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44px;
+  min-width: 0;
+  margin: auto 0;
+  height: 44px;
   padding: 0;
+  overflow: visible;
+  transform: none;
   background: transparent !important;
-  color: var(--text) !important;
-  opacity: .32;
-  letter-spacing: -.065em;
-  font-size: clamp(32px, 10.4vw, 44px);
+  color: var(--accent) !important;
+  z-index: auto;
+}
+#schedule .room-watermark .room-badge-label { display: none; }
+#schedule .room-watermark span:last-child {
+  position: absolute;
+  right: 9px;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .17;
+  font-size: clamp(56px, 18vw, 76px);
   font-weight: 800;
   line-height: 1;
-  transform: none;
-  container-type: inline-size;
-}
-#schedule .card > .room-badge:not(.room-badge--remote,.room-badge--long) .room-badge-label { display: none; }
-#schedule .card > .room-badge:not(.room-badge--remote,.room-badge--long) span:last-child {
-  font-size: var(--room-size, 49cqi);
+  letter-spacing: -.065em;
   white-space: nowrap;
 }
-#schedule .card:has(> .room-badge:not(.room-badge--remote,.room-badge--long)) :is(.subject,.meta) { padding-right: 0; }
-#schedule .card:has(.now) > .room-badge:not(.room-badge--remote,.room-badge--long) {
-  align-self: flex-end;
-  margin-top: 24px;
+#schedule .room-watermark[data-length="4"] span:last-child { font-size: clamp(46px,15vw,64px); }
+#schedule .room-watermark[data-length="5"] span:last-child { font-size: clamp(40px,13vw,54px); }
+#schedule .room-watermark:is(:active,:focus-visible) span:last-child { opacity: .42; }
+#schedule .card:has(> .room-watermark) .card-actions { position: relative; z-index: 1; pointer-events: none; }
+#schedule .card .card-actions button { pointer-events: auto; }
+#schedule .card-actions .cm-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+  padding: 0 8px;
+  min-height: 34px;
+  min-width: 34px;
+  border-radius: 10px;
+  color: #7048e8;
+  background: rgba(112,72,232,.1);
 }
-#schedule .card:has(> .room-badge:not(.room-badge--remote,.room-badge--long)):has(.now) .time { padding-right: 40px; }
-#schedule .card > .room-badge[role="button"]:is(:active,:focus-visible) { opacity: .85; }
+.cm-open svg { width: 17px; height: 17px; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-  #schedule .card > .room-badge[role="button"] { transition: opacity .16s ease; }
+  .room-watermark span:last-child, .cm-open { transition: opacity .16s ease; }
+  .cm-open:active { opacity: .65; }
 }
