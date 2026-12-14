@@ -18171,7 +18171,7 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 .brief .di-ring {
   width:clamp(164px,min(62vw,32vh),238px); margin:0 auto clamp(12px,3vh,24px);
   aspect-ratio:1; flex-direction:column; gap:4px; container-type:inline-size;
-  border-radius:50%; background:radial-gradient(circle,var(--bg) 31%,color-mix(in srgb,var(--di) 8%,var(--bg)) 69%,transparent 70%);
+  border-radius:50%; background:radial-gradient(circle,var(--bg) 31%,color-mix(in srgb,var(--di) 8%,var(--bg)) 69%,transparent 64%);
   color:var(--ink); box-shadow:0 8px 44px color-mix(in srgb,var(--di) 11%,transparent)
 }
 .brief .di-ring svg {transform:none;stroke:var(--di);color:var(--di);display:block}
@@ -18185,16 +18185,6 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 .brief-alert {text-align:left;margin:clamp(14px,3.4vh,28px) auto 0;padding:14px 18px 14px 50px;position:relative;background:color-mix(in srgb,var(--di) 7%,var(--bg));border:1px solid color-mix(in srgb,var(--di) 12%,transparent)}
 .brief-alert::before {content:"";position:absolute;left:18px;top:18px;width:17px;height:16px;border:1.7px solid var(--di);border-radius:5px;background:linear-gradient(transparent 27%,var(--di) 28% 36%,transparent 37%),radial-gradient(circle at 50% 66%,var(--di) 1.7px,transparent 2px)}
 .brief-alert strong {font-size:16px;line-height:1.22}
-@keyframes brief-turn {from{transform:rotate(-32deg);opacity:0}}
-@keyframes brief-draw {from{stroke-dashoffset:100;stroke-dasharray:100 100}}
-@keyframes brief-land {from{transform:translateY(10px) scale(.92);opacity:0}}
-@media(prefers-reduced-motion:no-preference){
- .brief .di-ring svg {animation:brief-turn .56s cubic-bezier(.2,.75,.25,1) both}
- .brief-arc {animation:brief-draw .65s cubic-bezier(.25,.8,.3,1) backwards}
- .brief-dot {animation:di-reveal .18s .46s backwards}
- .brief .di-ring b {animation:brief-land .4s cubic-bezier(.16,.84,.32,1) backwards}
- .brief-room {animation:brief-land .26s .32s backwards}
-}
 @media(max-height:540px){
  .brief .di-ring {width:130px;margin-bottom:8px;gap:1px}
  .brief .brief-subject h2{font-size:20px;margin:4px 0}
@@ -18208,3 +18198,38 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 
 .brief-day {margin-bottom:16px;color:var(--muted);font-size:14px}
 @media(max-height:540px){.brief-day{margin-bottom:6px}}
+
+/* Dial: keep the minute marker and the leading edge on the same curve. */
+.brief .di-ring {
+  --travel-ease:cubic-bezier(.18,.76,.24,1);
+  background:radial-gradient(circle,var(--bg) 36%,color-mix(in srgb,var(--di) 6%,var(--bg)) 49%,color-mix(in srgb,var(--di) 12%,var(--bg)) 63%,transparent 64%);
+  box-shadow:none
+}
+.brief .di-ring::before {
+  content:"";position:absolute;inset:-12%;pointer-events:none;
+  background:radial-gradient(circle, transparent 41%,color-mix(in srgb,var(--di) 10%,transparent) 52%,transparent 70%);
+}
+.brief .di-ring span {position:relative;max-width:61%}
+.brief-hand {transform-origin:120px 120px;transform:rotate(var(--sweep));transform-box:view-box}
+.brief .di-ring svg {overflow:visible}
+.brief-digits {display:flex;position:relative;overflow:hidden;padding:0 .07em .07em 0;margin-bottom:-.07em}
+.brief-digits i {display:block;font-style:normal}
+@keyframes brief-sweep {from{transform:rotate(0deg)}to{transform:rotate(var(--sweep))}}
+@keyframes brief-draw {from{stroke-dashoffset:100}}
+@keyframes brief-digit {from{transform:translateY(110%);opacity:0}75%{opacity:1;transform:translateY(-4%)}to{transform:none}}
+@keyframes brief-bloom {from{opacity:0;transform:scale(.75)}60%{opacity:1}to{opacity:.75;transform:scale(1)}}
+@keyframes brief-rise {from{opacity:0;transform:translateY(9px) scale(.96)}}
+@keyframes brief-dismiss {to{opacity:0;transform:translate3d(0,-12px,0) scale(.92)}}
+@media(prefers-reduced-motion:no-preference){
+ .brief .di-ring::before {animation:brief-bloom .88s ease-out both}
+ .brief-face {animation:brief-draw .64s var(--travel-ease) backwards}
+ .brief-hand {animation:brief-sweep .72s var(--travel-ease) both}
+ .brief-arc {animation:brief-draw .72s var(--travel-ease) backwards}
+ .brief-digits i {animation:brief-digit .46s cubic-bezier(.22,.72,.2,1) calc(.04s + var(--digit)*.045s) backwards}
+ .brief-room {animation:brief-rise .34s .32s backwards}
+ .brief-alert::before {animation:brief-rise .3s .46s backwards}
+ #splash.has-intro.splash--gone .brief > * {animation:brief-dismiss .35s cubic-bezier(.45,0,.8,.45) both!important}
+ #splash.has-intro.splash--gone .brief .brief-alert {animation-duration:.21s!important}
+ #splash.has-intro.splash--gone .brief .brief-subject {animation-duration:.29s!important}
+}
+@media(max-height:390px){.brief .di-ring{background:none}.brief .di-ring::before{display:none}}

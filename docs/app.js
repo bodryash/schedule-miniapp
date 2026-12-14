@@ -14568,19 +14568,41 @@ function adaptiveIntro() {
     const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     arc.setAttribute("viewBox", "0 0 240 240");
     arc.setAttribute("aria-hidden", "true");
-    arc.innerHTML = '<circle cx="120" cy="120" r="116" opacity=".18" stroke-width="1"/>' +
-      Array.from({ length: 60 }, (_, i) =>
-        '<path transform="rotate(' + (i * 6) + ' 120 120)" d="M120 13v' + (i%5 ? 3 : 8) + '" stroke-width="' +
-        (i%5 ? 1 : 2) + '" opacity="' + (i%5 ? .32 : .85) + '"/>').join("");
+    // A single rotating marker follows the arc. On a clock it marks the start minute.
+    const phase = countdown ? fraction : time && /^\d{1,2}:\d\d$/.test(time) ? minutes(time) % 60 / 60 : null;
+    arc.setAttribute("viewBox", "0 0 240 240");
+    const sweep = phase === null ? 0 : (phase || 1) * 360;
+    arc.style.setProperty("--sweep", sweep + "deg");
+    const ticks = Array.from({length:60}, (_, i) => {
+      const major = i % 5 === 0;
+      const lit = countdown && i < fraction * 60;
+      return '<g transform="rotate(' + i*6 + ' 120 120)" opacity="' + (lit ? .96 : major ? .62 : .26) +
+        '"><path d="M120 15v' + (major ? 10 : 4) +
+        '" stroke-linecap="round" stroke-width="' + (major ? 2.4 : 1.45) + '"/></g>';
+    }).join("");
+    arc.innerHTML = '<circle cx="120" cy="120" r="116" opacity=".16" stroke-width="3"/>' +
+      '<circle cx="120" cy="120" r="88" stroke-width="1" opacity=".13"/>' +
+      '<defs><mask id="brief-face"><circle class="brief-face" cx="120" cy="120" r="100" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 120 120)" fill="none" stroke="white" stroke-width="20"/></mask></defs>' +
+      '<g mask="url(#brief-face)">' + ticks + '</g>';
     if (countdown) {
-      const angle = fraction * 2 * Math.PI;
-      arc.innerHTML += '<circle class="brief-arc" cx="120" cy="120" r="116" pathLength="100" stroke-width="4" stroke-linecap="round" transform="rotate(-90 120 120)" stroke-dasharray="' + (100*fraction) + ' 100"/>' +
-        '<circle class="brief-dot" cx="' + (120+116*Math.sin(angle)) + '" cy="' + (120-116*Math.cos(angle)) + '" r="4" fill="currentColor" stroke="none"/>';
+      arc.innerHTML += '<g transform="rotate(-90 120 120)"><circle class="brief-arc" cx="120" cy="120" r="116" pathLength="100" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="100 100" stroke-dashoffset="' + (100 - 100*fraction) + '"/></g>';
     }
+    if (phase !== null) {
+      arc.innerHTML += '<g class="brief-hand" fill="currentColor" stroke="none"><circle cx="120" cy="4" r="11" opacity=".17"/><circle cx="120" cy="4" r="6"/><circle cx="120" cy="4" r="2.6" fill="var(--bg)"/></g>';
+    }
+    const value = countdown ? String(left) : time || "?";
+    const digits = el("b",countdown ? "brief-digits" : "brief-digits brief-time");
+    digits.setAttribute("aria-label", value);
+    Array.from(value).forEach((char, i) => {
+      const digit = el("i", "", char);
+      digit.setAttribute("aria-hidden", "true");
+      digit.style.setProperty("--digit", i);
+      digits.append(digit);
+    });
     const caption = countdown ? current ? copy("До конца", "Ends in", "距下课", "종료까지")
       : copy("До начала", "Starts in", "距上课", "시작까지") : dayLabel(key);
     hero.append(arc, el("span","",caption),
-      el("b",countdown ? "" : "brief-time",countdown ? String(left) : time || "?"),
+      digits,
       el("span","",countdown ? copy("мин", "min", "分钟", "분") : nextDate && key === tomorrowKey ? fmt(nextDate) : group.title || group.id));
     if (nextDate) root.append(el("div", "brief-day", times.length ? over : free));
     root.append(hero);
@@ -14638,7 +14660,7 @@ function adaptiveIntro() {
   splash.append(root);
   splash.classList.add("has-intro");
   splash.addEventListener("click", dropSplash, { once: true });
-  return (document.body.dataset.returning ? 900 : 1000) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
+  return (document.body.dataset.returning ? 980 : 1080) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
 }
 
 async function finishSplash() {
