@@ -14384,54 +14384,12 @@ function revealSchedule() {
     return;
   }
 
-  const animations = [];
-  const duration = 570;
-  const daysAt = 250;
-  const statusAt = 390;
-  const cardStep = 115;
-  let start = null;
-  let frame = 0;
-  // Размытая копия неподвижна внутри своего слоя. Во время перехода
-  // меняются только прозрачность и сдвиг, радиус blur не пересчитывается.
-  const mist = document.createElement("div");
-  mist.className = "schedule-mist";
-  mist.setAttribute("aria-hidden", "true");
-  mist.inert = true;
-  mist.style.cssText = "position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:8";
-  const animate = (node, frames, delay) => {
-    const animation = node.animate(frames, {
-      delay, duration, easing: "cubic-bezier(.4,0,.24,1)", fill: "backwards"
-    });
-    animations.push(animation);
-    if (start === null) animation.pause();
-    else animation.startTime = start;
-  };
-  const enter = (node, delay, first = false) => {
-    const from = "translate3d(0,12px,0)";
-    const to = "translate3d(0,0,0)";
-    if (!mist.isConnected && !node.matches(".gap")) {
-      const rect = node.getBoundingClientRect();
-      const copy = node.cloneNode(true);
-      copy.querySelector("#forum-btn")?.remove();
-      copy.removeAttribute("id");
-      for (const child of copy.querySelectorAll("[id]")) child.removeAttribute("id");
-      copy.style.cssText += ";position:absolute!important;pointer-events:none!important;margin:0!important;" +
-        "top:" + rect.top + "px!important;left:" + rect.left + "px!important;width:" + rect.width +
-        "px!important;height:" + rect.height + "px!important;-webkit-filter:blur(7px);filter:blur(7px);opacity:0;animation:none!important";
-      mist.append(copy);
-      animate(copy, [
-        { opacity: first ? .68 : .12, transform: from },
-        { opacity: .7, transform: "translate3d(0,9px,0)", offset: .24 },
-        { opacity: 0, transform: to }
-      ], delay);
-    }
-    animate(node, [
-      { opacity: .01, transform: from },
-      { opacity: .01, transform: "translate3d(0,9px,0)", offset: .22 },
-      { opacity: 1, transform: to }
-    ], delay);
-  };
-
+  const animations = new Map();
+  const timers = [];
+  const duration = 670;
+  const daysAt = 180;
+  const cardStep = 85;
+  let start = null, frame = 0, touched = false;
   const onScreen = node => {
     const rect = node.getBoundingClientRect();
     return rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
@@ -14439,19 +14397,36 @@ function revealSchedule() {
   const blocks = [...page.children].filter(node =>
     node !== els.lessons && !node.hidden && !node.matches(".pc-aside,.menu-pop") && onScreen(node)
   );
-  const lessonDelay = blocks.some(node => node.matches("#nowcard,#next")) ? 540 : 410;
+  const lessonDelay = blocks.some(node => node.matches("#nowcard,#next")) ? 390 : 290;
+
+  // Дымка остаётся только у даты. Без изменения радиуса размытия на
+  // каждом кадре и без второго слоя с копиями карточек.
+  function enter(node, delay, opacity, shift) {
+    if (animations.has(node)) return;
+    const from = { opacity, translate: "0 " + shift + "px" };
+    const to = { opacity: 1, translate: "0 0" };
+    if (node === els.dateLabel) {
+      from.textShadow = "0 0 5px color-mix(in srgb, currentColor 65%, transparent)";
+      to.textShadow = "0 0 5px transparent";
+    }
+    const animation = node.animate([from, to], {
+      delay, duration, easing: "cubic-bezier(.34,.1,.29,1)", fill: "backwards"
+    });
+    animations.set(node, animation);
+    if (start === null) animation.pause();
+    else animation.startTime = start;
+  }
+
   function showCards() {
-    // Обновление замен или МФК может заменить карточки в середине входа.
-    // Новые карточки продолжают с того же момента, без второго каскада.
+    // Поздние замены и МФК продолжают переход с текущего момента.
     els.lessons.classList.add("no-cascade");
     if (els.lessons.querySelector(".free-day")) {
-      enter(els.lessons, lessonDelay);
+      enter(els.lessons, lessonDelay, .32, 5);
       return;
     }
-    const cards = [...els.lessons.children].filter(onScreen);
     let step = 0;
-    for (const card of cards) {
-      enter(card, lessonDelay + Math.min(step, 3) * cardStep);
+    for (const card of [...els.lessons.children].filter(onScreen)) {
+      enter(card, lessonDelay + Math.min(step, 3) * cardStep, .23, 10);
       if (!card.matches(".gap")) step++;
     }
   }
@@ -14459,40 +14434,38 @@ function revealSchedule() {
   const observer = new MutationObserver(() => {
     try { showCards(); } catch { finish(); }
   });
-  const input = ["pointerdown", "keydown", "wheel", "pagehide", "orientationchange"];
-  const timers = [];
+  const input = ["pointerdown", "keydown", "wheel"];
+  function interact() {
+    // При касании не обрываем вход на полпути. Дальнейшие жесты и вибрация
+    // принадлежат уже самому расписанию.
+    touched = true;
+    observer.disconnect();
+    for (const event of input) window.removeEventListener(event, interact, true);
+  }
   function finish() {
     openingSchedule = false;
+    interact();
     cancelAnimationFrame(frame);
-    mist.remove();
-    observer.disconnect();
-    for (const event of input) window.removeEventListener(event, finish, true);
+    window.removeEventListener("pagehide", finish);
     for (const timer of timers) clearTimeout(timer);
-    for (const animation of animations) animation.cancel();
+    for (const animation of animations.values()) animation.cancel();
   }
 
   openingSchedule = true;
   try {
     for (const node of blocks) {
-      const delay = node.matches(".bar--schedule") ? 0 :
-        node.id === "days" ? daysAt : node.matches("#nowcard,#next") ? statusAt : 135;
-      enter(node, delay, delay === 0);
+      if (node.matches(".bar--schedule")) {
+        enter(node, 0, .66, 5);
+        if (els.dateLabel) enter(els.dateLabel, 0, .72, 0);
+      } else if (node.id === "days") enter(node, daysAt, .4, 7);
+      else if (node.matches("#nowcard,#next")) enter(node, 280, .31, 9);
+      else enter(node, 95, .4, 6);
     }
     showCards();
-    // Снимок не должен проигрывать собственные анимации (например, выходной).
-    const still = document.createElement("style");
-    still.textContent = ".schedule-mist * { animation:none!important; transition:none!important; pointer-events:none!important }";
-    mist.append(still);
-    document.body.append(mist);
-    if (!PC_WIDE?.matches) {
-      for (const control of [els.tabs, document.getElementById("forum-fab")]) {
-        if (control) animate(control, [{ opacity: .01 }, { opacity: 1 }], daysAt);
-      }
-    }
     observer.observe(els.lessons, { childList: true });
-    for (const event of input) window.addEventListener(event, finish, { capture: true, passive: true });
-    // На холодном старте рендерер может ещё собирать первый кадр.
-    // Держим начальное размытие, пока браузер не начал отдавать кадры.
+    for (const event of input) window.addEventListener(event, interact, { capture: true, passive: true });
+    window.addEventListener("pagehide", finish);
+    // Пауза при инициализации WebView не должна съедать начало перехода.
     let stable = 0, attempts = 0, last = 0;
     function begin(now) {
       stable = now - last < 42 ? stable + 1 : 0;
@@ -14504,13 +14477,13 @@ function revealSchedule() {
       if (page.hidden || document.hidden) return finish();
       start = now;
       try {
-        for (const animation of animations) animation.startTime = start;
+        for (const animation of animations.values()) animation.startTime = start;
       } catch {
         return finish();
       }
       for (const delay of [0, daysAt, lessonDelay]) {
         timers.push(setTimeout(() => {
-          if (!document.hidden && !page.hidden) haptic(delay ? "select" : "light");
+          if (!touched && !document.hidden && !page.hidden) haptic(delay ? "select" : "light");
         }, delay));
       }
       timers.push(setTimeout(finish, lessonDelay + 3 * cardStep + duration + 50));
@@ -14518,13 +14491,13 @@ function revealSchedule() {
     timers.push(setTimeout(finish, 3200));
     frame = requestAnimationFrame(begin);
   } catch {
-    // В старых WebView оставляем день доступным даже при ошибке анимации.
     finish();
   }
 }
 
 function finishSplash() {
   els.lessons?.classList.add("no-cascade");
+  els.days?.classList.remove("days--intro");
   dropSplash();
   revealSchedule();
 }
