@@ -14369,20 +14369,48 @@ function dropSplash() {
 function finishSplash() {
   els.lessons?.classList.add('no-cascade');
   dropSplash();
-  if (document.hidden || els.schedule.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const bar = els.schedule.querySelector(".bar--schedule");
-  const list = els.lessons;
-  if (!bar?.animate || !list?.animate) return;
-  const enter = (node, shift, delay) => node.animate(
-    [{opacity: .65, translate: "0 " + shift + "px"}, {opacity: 1, translate: "0 0"}],
-    {duration: 310, delay, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards"}
-  );
-  for (const effect of els.schedule.getAnimations?.({subtree:true}) || []) {
-    if (["tile-in", "appear", "nowcard-in"].includes(effect.animationName)) effect.finish();
+  if (els.schedule.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  function reveal() {
+    if (document.hidden) return;
+    document.removeEventListener("visibilitychange", reveal);
+    const bar = els.schedule.querySelector(".bar--schedule");
+    if (els.schedule.hidden || !bar?.animate || !els.lessons?.animate) return;
+    for (const effect of els.schedule.getAnimations?.({subtree:true}) || []) {
+      if (["tile-in", "appear", "nowcard-in"].includes(effect.animationName)) {
+        try { effect.finish(); } catch {}
+      }
+    }
+    const fog = document.createElement("div");
+    fog.setAttribute("aria-hidden", "true");
+    fog.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:80;background:color-mix(in srgb,var(--bg) 42%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)";
+    document.body.append(fog);
+    const clean = () => fog.remove();
+    setTimeout(clean, 3000);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!fog.isConnected) return;
+      let previous, elapsed = 0;
+      function dissolve(now) {
+        if (!fog.isConnected) return;
+        if (previous !== undefined) elapsed += Math.min(48, now - previous);
+        previous = now;
+        const t = Math.min(1, elapsed / 760);
+        fog.style.opacity = String(1 - t * t * (3 - 2 * t));
+        if (t < 1) requestAnimationFrame(dissolve);
+        else clean();
+      }
+      requestAnimationFrame(dissolve);
+      const enter = (node, shift, delay) => node.animate(
+        [{opacity:.3, translate:"0 " + shift + "px"}, {opacity:1, translate:"0 0"}],
+        {duration:580, delay, easing:"cubic-bezier(.22,.72,.26,1)", fill:"backwards"}
+      );
+      enter(bar, -7, 0);
+      enter(els.lessons, 14, 65);
+      haptic("light");
+    }));
   }
-  enter(bar, -6, 0);
-  enter(list, 12, 55);
-  haptic("light");
+  if (document.hidden) document.addEventListener("visibilitychange", reveal);
+  else reveal();
 }
 
 /* ---------- Окна снизу: плавный уход для всех ---------- */
