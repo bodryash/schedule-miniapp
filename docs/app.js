@@ -6066,7 +6066,7 @@ async function loadTenants() {
   } catch {
     // Испорченная запись — возьмём из сети.
   }
-  const fresh = fetch("data/tenants.json", { cache: "no-cache" })
+  const fresh = fetch("data/tenants.json", { cache: "no-cache", signal: AbortSignal.timeout(5000) })
     .then((res) => (res.ok ? res.json() : null))
     .then((list) => {
       if (!list) return;
@@ -14076,7 +14076,7 @@ let lastUpdateCheck = 0;
 
 async function serverPageDate(path = location.pathname) {
   try {
-    const res = await fetch(path, { method: "HEAD", cache: "no-store" });
+    const res = await fetch(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4500) });
     const header = res.ok && res.headers.get("last-modified");
     return header ? Date.parse(header) : null;
   } catch {
@@ -14084,7 +14084,7 @@ async function serverPageDate(path = location.pathname) {
   }
 }
 
-async function checkForUpdate() {
+async function checkForUpdate(startup = false) {
   // Вне сайта (локальный файл) и чаще раза в пять минут не проверяем.
   if (!location.protocol.startsWith("http")) return;
   const now = Date.now();
@@ -14101,6 +14101,14 @@ async function checkForUpdate() {
     knownCode = Number(localStorage.getItem(CODE_DATE_KEY)) || 0;
     if (codeDate && !knownCode) localStorage.setItem(CODE_DATE_KEY, String(codeDate));
   } catch {}
+  // Never navigate away while the first screen is mounting. The next
+  // launch uses the new cache key, while resume can still refresh a stale tab.
+  if (startup) {
+    try {
+      if (codeDate && codeDate > knownCode) localStorage.setItem(CODE_DATE_KEY, String(codeDate));
+    } catch {}
+    return;
+  }
   const codeNewer = Boolean(codeDate && knownCode && codeDate > knownCode + 2000);
   // Дата загруженной страницы. Без заголовка браузер ставит «сейчас» —
   // тогда сервер окажется старше, и мы ничего не сделаем: безопасно.
@@ -15083,6 +15091,7 @@ async function init() {
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  const tenantsReady = loadTenants();
   if (tg?.initData) {
     const access = await fetch(`${API_URL}/app/subscription`, {
       method: "POST", body: JSON.stringify({ initData: tg.initData }),
@@ -15103,14 +15112,14 @@ async function init() {
   // Страховка: что бы ни случилось с загрузкой, заставка не зависнет.
   setTimeout(dropSplash, SPLASH_MAX + 1500);
 
-  await loadTenants();
+  await tenantsReady;
 
   // Переводы названий грузим вместе с расписанием; не загрузились —
   // покажем по-русски, но расписание откроется.
   // Общий словарь (с ФГП) работает у всех факультетов; свой, если есть, —
   // поверх него.
   const dictionary = (file) =>
-    fetch(file, { cache: "no-cache" })
+    fetch(file, { cache: "no-cache", signal: AbortSignal.timeout(2500) })
       .then((res) => (res.ok ? res.json() : {}))
       .catch(() => ({}));
   const subjects =
@@ -15122,7 +15131,7 @@ async function init() {
         ]).then(([common, own]) => ({ ...common, ...own }));
 
   try {
-    const res = await fetch(dataFile("schedule.json"), { cache: "no-cache" });
+    const res = await fetch(dataFile("schedule.json"), { cache: "no-cache", signal: AbortSignal.timeout(8500) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = scopeData(await res.json());
   } catch (e) {
@@ -15335,7 +15344,7 @@ async function init() {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) { checkForUpdate(); }
   });
-  checkForUpdate();
+  checkForUpdate(true);
 
   // Открытый на весь день экран тоже получает команду включения или возврата.
   const openedOn = isoDate(new Date());
