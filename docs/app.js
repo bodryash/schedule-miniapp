@@ -14425,9 +14425,10 @@ function revealSchedule() {
 
   const effects = [];
   const input = ["pointerdown", "wheel", "keydown"];
-  let touched = false;
-  const mute = () => { touched = true; };
+  let secondPulse;
+  const mute = () => { clearTimeout(secondPulse); };
   const finish = () => {
+    mute();
     openingSchedule = false;
     for (const event of input) window.removeEventListener(event, mute, true);
     window.removeEventListener("pagehide", finish);
@@ -14443,8 +14444,8 @@ function revealSchedule() {
     if (/^#[c-f][0-9a-f][c-f][0-9a-f][c-f][0-9a-f]$/i.test(toHex(paint))) {
       root.style.backgroundColor = paint;
       root.classList.add("bg-root");
-      effects.push(root.animate([{ backgroundColor: "#fff" }, { backgroundColor: paint }],
-        { duration: 360, easing: "ease-in-out" }));
+      root.animate([{ backgroundColor: "#fff" }, { backgroundColor: paint }],
+        { duration: 1000, easing: "ease-in-out" });
     }
     const blocks = [...page.children].filter(node => {
       if (node.hidden || node.matches(".bar--schedule,.pc-aside,.menu-pop")) return false;
@@ -14466,12 +14467,13 @@ function revealSchedule() {
         { opacity: 1, translate: "0 0" }
       ], { delay, duration: 290, easing: "cubic-bezier(.22,.42,.26,1)", fill: "backwards" }));
     }
-    const pulse = kind => {
-      if (!touched && !document.hidden && !page.hidden) haptic(kind);
-    };
-    pulse("light");
-    const last = effects.at(-1);
-    if (last) last.finished.then(() => pulse("select"), () => {});
+    const started = performance.now();
+    haptic("light");
+    secondPulse = setTimeout(() => {
+      if (performance.now() - started < 200 && !document.hidden && !page.hidden && tg?.isActive !== false) {
+        haptic("light");
+      }
+    }, 95);
     Promise.all(effects.map(effect => effect.finished.catch(() => {}))).then(finish);
   } catch {
     finish();
