@@ -3,12 +3,48 @@ import { randomBytes } from "node:crypto";
 const ttl = 12 * 3600;
 const sessions = new Map();
 const cookie = "__Host-schedule-beta";
-const gate = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Вход в бету</title><p id="status">Откройте бету кнопкой из команды /beta в боте @FGPshedulebot.</p><script src="https://telegram.org/js/telegram-web-app.js"></script><script>
-const data = window.Telegram?.WebApp?.initData;
-if (data) fetch("/_beta/login", {method:"POST", body:data}).then(r => {
-  if (r.ok) location.reload();
-  else document.getElementById("status").textContent = "Бета доступна приглашённым аккаунтам. Откройте её заново через /beta.";
-}).catch(() => document.getElementById("status").textContent = "Не удалось войти. Откройте бету заново через /beta.");
+const gate = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вход в бету</title>
+<style>html{color-scheme:light dark;font:16px system-ui}body{margin:0;display:grid;place-content:center;text-align:center;min-height:92vh;padding:0 24px}button{font:inherit;border:0;border-radius:18px;background:#e47513;color:white;padding:12px 20px}</style>
+<p id="status" role="status">Открываем расписание…</p><button id="retry" hidden>Повторить вход</button>
+<script>
+const label = document.getElementById("status"), retry = document.getElementById("retry");
+// Read the signed launch payload directly. Keep it out of URLs and logs.
+const hash = location.hash.slice(1);
+const args = new URLSearchParams(hash.slice(hash.indexOf("?") + 1));
+let data = args.get("tgWebAppData");
+if (!data) {
+  try { data = JSON.parse(sessionStorage.getItem("__telegram__initParams"))?.tgWebAppData; } catch {}
+}
+function show(message) {
+  label.textContent = message;
+  retry.hidden = !data;
+  try {
+    if (window.TelegramWebviewProxy) window.TelegramWebviewProxy.postEvent("web_app_ready","{}");
+    else if (window.webkit?.messageHandlers?.performAction) window.webkit.messageHandlers.performAction.postMessage({eventName:"web_app_ready",eventData:"{}"});
+    else if (window.parent !== window) window.parent.postMessage(JSON.stringify({eventType:"web_app_ready"}),"https://web.telegram.org");
+  } catch {}
+}
+async function login() {
+  if (!data) return show("Откройте бету кнопкой из команды /beta в боте @FGPshedulebot.");
+  retry.hidden = true;
+  label.textContent = "Открываем расписание…";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const options = {signal:controller.signal, credentials:"same-origin", cache:"no-store"};
+    const r = await fetch("/_beta/login", {...options,method:"POST",body:data});
+    if (r.status === 403) return show("Вход не подтверждён. Закройте окно и снова отправьте /beta с разрешённого аккаунта.");
+    if (r.status !== 204) throw new Error();
+    const probe = await fetch("/", {...options,method:"HEAD"});
+    if (probe.status === 401) return show("Telegram не сохранил вход. Закройте окно и откройте бету заново через /beta.");
+    if (!probe.ok) throw new Error();
+    location.reload();
+  } catch { show("Не удалось подключиться к бете. Попробуйте ещё раз."); }
+  finally { clearTimeout(timer); }
+}
+retry.onclick = login;
+login();
 </script></html>`;
 
 export async function betaAccess(req, res, env, verify, canAccess, readBody) {
