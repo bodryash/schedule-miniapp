@@ -427,7 +427,7 @@ async function loadNotices(group, retry = true) {
   // Режим преподавателя: групп много, объявления и отмены — у каждой свои.
   // В первой версии их не грузим, показываем чистое расписание.
   if (group.teacher || group.planner) {
-    notices = { ...notices, group: groupId, list: [], cancels: [], changes: [], homework: [], owner: false,
+    notices = { ...notices, group: groupId, pending: false, list: [], cancels: [], changes: [], homework: [], owner: false,
       canEdit: false, canComment: false, comments: new Map(), weeks: new Set([0, 1]) };
     renderNotices(false);
     return;
@@ -435,7 +435,7 @@ async function loadNotices(group, retry = true) {
   // Домашку при открытии берём только на показанную неделю; вторую —
   // когда до неё долистают. Так запрос вдвое легче.
   notices = {
-    group: groupId, signedIn,
+    group: groupId, signedIn, pending: signedIn,
     list: [],
     cancels: [],
     changes: [],
@@ -468,6 +468,7 @@ async function loadNotices(group, retry = true) {
     if (notices !== request) return;
     // Заблокированному расписание не показываем совсем.
     if (body.ban) return showBanned(body.ban);
+    notices.pending = false;
     notices.list = body.notices || [];
     notices.cancels = body.cancels || [];
     notices.changes = body.changes || [];
@@ -485,12 +486,17 @@ async function loadNotices(group, retry = true) {
     notices.deadlines = body.deadlines || [];
     if (tab === "deadlines") renderDeadlines();
     mergeCommentCounts(weekRange(selectedWeek), body.comments);
-    renderNotices(true);
+    const preparing = els.schedule.hidden && els.splash?.isConnected;
+    renderNotices(!preparing);
+    if (preparing) {
+      sendReminderSettings();
+      return; // Все правки применит первая отрисовка дня.
+    }
     if (tab === "week") showWeek();
     // Замены меняют саму карточку (время, преподавателя), поверх её не
     // наложить — перерисовываем день, только если он задет.
     if (notices.changes.some((c) => c.day === isoDate(dateOfDay(selectedDay)))) {
-      renderLessons(group, weekParity(data.weeks));
+      renderLessons(group, { quiet: true });
     }
     applyCancels();
     applyHomework();
@@ -500,6 +506,8 @@ async function loadNotices(group, retry = true) {
     sendReminderSettings();
   } catch {
     if (notices !== request) return;
+    notices.pending = false;
+    els.lessons.querySelectorAll(".lesson-tools--pending").forEach(node => node.classList.remove("lesson-tools--pending"));
     notices.group = null;
     if (retry) setTimeout(() => {
       if (notices === request && activeGroup()?.id === groupId) loadNotices(group, false);
@@ -708,10 +716,8 @@ function applyCancels() {
         });
     note.textContent = cancel.reason ? `${label} · ${cancel.reason}` : label;
   }
-  refreshNow();
   refreshNext();
-  renderRibbon();
-  renderNowCard();
+  refreshNow();
 }
 
 /* ---------- Домашка ---------- */
@@ -780,6 +786,7 @@ function applyHomework() {
   const seen = new Set();
   for (const card of els.lessons.querySelectorAll(".card")) {
     card.querySelector(".hw")?.remove();
+    card.querySelector(".lesson-tools--pending")?.classList.remove("lesson-tools--pending");
     card.querySelector(".lesson-hw-tools")?.remove();
     card.querySelector(".owner-actions")?.remove();
     card.querySelector(".card-bignote")?.remove();
@@ -796,6 +803,8 @@ function applyHomework() {
     if (!subject || seen.has(subject)) continue;
     seen.add(subject);
 
+    // Не сдвигаем следующие пары, когда приходят права на комментарии.
+    if (notices.pending && els.cmSheet) lessonTools(card).classList.add("lesson-tools--pending");
     const items = homeworkFor(card);
     if (!items.length && !notices.canEdit && !notices.canComment) continue;
 
@@ -2658,9 +2667,13 @@ function refreshExamMode() {
 // Список МФК из личного кабинета МГУ: в расписании ФГП стоит только строка
 // «Межфакультетские учебные курсы МГУ», без названия курса и его времени.
 let MFK_LIST = null;
+let mfkRequest;
 
-async function loadMfk() {
-  if (MFK_LIST) return MFK_LIST;
+function loadMfk() {
+  return mfkRequest ||= fetchMfk();
+}
+
+async function fetchMfk() {
   try {
     // Межфакультетские курсы — особенность МГУ, у других их нет. Каталог
     // общий на весь университет, поэтому лежит один, рядом с ФГП.
@@ -6478,6 +6491,7 @@ function fillDigits() {
         }
         document.body.dataset[pick.attr] = id;
         fillDigits();
+        pickDayFonts();
         refitDate();
       });
       row.append(chip);
@@ -7061,7 +7075,7 @@ function renderExamBanner() {
     haptic("light");
     openExams();
   });
-  examBox.replaceChildren(card);
+  if (!examBox.firstElementChild?.isEqualNode(card)) examBox.replaceChildren(card);
 }
 
 function openExams() {
@@ -8236,21 +8250,22 @@ function renderRibbon() {
     const start = new Date(`${weeks[0].from}T00:00:00`);
     const end = new Date(`${weeks.at(-1).to}T23:59:59`);
     const share = Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
-    const btn = el("button", "sem-ring");
+    const actions = document.querySelector("#schedule .bar-actions");
+    const btn = actions?.querySelector(".sem-ring") || el("button", "sem-ring");
     btn.type = "button";
     btn.style.setProperty("--p", String(share));
     btn.setAttribute("aria-label", t("Прогресс семестра: {p}%", { p: Math.round(share * 100) }));
-    btn.append(el("span", "sem-ring-num", `${Math.round(share * 100)}%`));
-    btn.addEventListener("click", () => {
-      haptic("light");
-      openSemester();
-    });
-    // Кольцо — в шапку рядом с «•••»: в строке плашек оно переносилось
-    // на вторую строку и раздувало блок.
-    const actions = document.querySelector("#schedule .bar-actions");
-    actions?.querySelector(".sem-ring")?.remove();
-    if (actions) actions.prepend(btn);
-    else chips.push(btn);
+    if (!btn.firstChild) {
+      btn.append(el("span", "sem-ring-num"));
+      btn.addEventListener("click", () => {
+        haptic("light");
+        openSemester();
+      });
+      if (actions) actions.prepend(btn);
+      else chips.push(btn);
+    }
+    const percent = Math.round(share * 100) + "%";
+    if (btn.firstChild.textContent !== percent) btn.firstChild.textContent = percent;
   } else {
     document.querySelector("#schedule .bar-actions .sem-ring")?.remove();
   }
@@ -10856,7 +10871,8 @@ function openTab(name, { scrollToTop = true } = {}) {
   // Меряем на следующем кадре, когда новый раздел уже показан: у одних
   // разделов есть полоса прокрутки, у других нет, и от этого вся панель
   // меняет ширину на несколько пикселей — капля вставала бы мимо.
-  requestAnimationFrame(() => moveDrop(name));
+  const firstShow = els.tabs?.hidden;
+  requestAnimationFrame(() => moveDrop(name, !firstShow));
   els.free.hidden = true;
   els.picker.hidden = true;
   const forumBox = document.getElementById("forum");
@@ -10867,9 +10883,7 @@ function openTab(name, { scrollToTop = true } = {}) {
   els.schedule.hidden = name !== "schedule";
   els.search.hidden = name !== "search";
   if (els.tabs) {
-    const wasHidden = els.tabs.hidden;
     els.tabs.hidden = false;
-    if (wasHidden) requestAnimationFrame(() => moveDrop(name, false));
     // Место полосы меряем и без ожидания кадра: свёрнутое приложение кадров
     // не рисует, и полоса осталась бы неприбитой до первого поворота экрана.
     setTimeout(pinTabs, 0);
@@ -11086,10 +11100,6 @@ function ownLessonsForDay(group, day, week) {
 // Куда перелистнули: дата в шапке уезжает в ту же сторону, что и страница.
 let pendingLabel = 0;
 
-// Когда пришли отмены и замены — заставка ждёт их, чтобы не считать
-// отменённую пару.
-let noticesReady = Promise.resolve();
-
 /**
  * Дата меняется как на табло: старая уезжает в сторону листания и гаснет,
  * новая выезжает следом. Поверх друг друга они не стоят ни кадра.
@@ -11099,6 +11109,37 @@ let noticesReady = Promise.resolve();
  * «Понедельник, 28 сентября» переносилась — шапка меняла высоту, и при
  * листании прыгал весь экран. Длинную дату чуть уменьшаем, чтобы влезла.
  */
+// Шрифты запрашиваются параллельно с данными. Не меняем гарнитуру и ширину
+// уже видимой даты при медленной сети: повторим выбор при смене дня.
+function dayFonts() {
+  const { head, digits } = document.body.dataset;
+  const title = head === "tall" ? "Oswald" : head === "pixel" ? "Pixelify Sans" : "";
+  const numbers = digits === "tall" ? "Bebas Neue" : digits === "pixel" ? "Pixelify Sans" : "";
+  return [
+    [els.dateLabel, "font-family", title && '600 32px "' + title + '"', FULL_DATE.format(dateOfDay(selectedDay))],
+    [els.schedule, "--digits", numbers && '400 24px "' + numbers + '"', "01:23"]
+  ];
+}
+
+function prepareDayFonts() {
+  if (!document.fonts?.load) return;
+  return Promise.all(dayFonts().map(([, , face, text]) =>
+    face && document.fonts.load(face, text).catch(() => {})
+  ));
+}
+
+function pickDayFonts() {
+  if (!document.fonts?.check) return;
+  for (const [node, prop, face, text] of dayFonts()) {
+    if (!node) continue;
+    if (face && !document.fonts.check(face, text)) {
+      node.style.setProperty(prop, "system-ui, -apple-system, sans-serif");
+    } else {
+      node.style.removeProperty(prop);
+    }
+  }
+}
+
 function fitDateLabel(text) {
   const label = els.dateLabel;
   label.style.fontSize = "";
@@ -11137,6 +11178,7 @@ function setDateLabel(text, direction) {
   // из них текст давал три даты разом.
   const from = label.dataset.target || label.textContent;
   if (from === text) return;
+  pickDayFonts();
   label.dataset.target = text;
   fitDateLabel(text);
   // Прошлый переход не доиграл — обрываем его, чтобы надписи не копились.
@@ -11213,7 +11255,7 @@ function showSchedule() {
   }
   renderSeason();
   loadNotes().then(applyNotes);
-  noticesReady = loadNotices(group);
+  loadNotices(group);
   ensureHomeworkWeek(selectedWeek);
 }
 
@@ -11598,7 +11640,7 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
   });
 }
 
-function renderLessons(group) {
+function renderLessons(group, { quiet = false } = {}) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
@@ -11684,7 +11726,7 @@ function renderLessons(group) {
   // Пришли листанием — новый день въезжает с той стороны, откуда его тянули.
   const from = enterFrom * 64;
   enterFrom = 0;
-  els.lessons.classList.remove("no-cascade");
+  els.lessons.classList.toggle("no-cascade", !from && (quiet || openingSchedule || els.splash?.isConnected));
   // Листали — пары проявляются из размытия, как дата в шапке.
   els.lessons.classList.toggle("is-swap", from !== 0);
   nodes.forEach((node, i) => {
@@ -14357,21 +14399,19 @@ function dropSplash() {
   const splash = els.splash;
   if (!splash?.isConnected) return;
   splash.remove();
-  els.lessons?.querySelectorAll(".free-day--pre").forEach(node => node.classList.remove("free-day--pre"));
+  els.lessons?.querySelectorAll(".free-day--pre").forEach(node => node.classList.replace("free-day--pre", "free-day--landed"));
   setTimeout(() => {
     if (!els.schedule.hidden) celebrateEvent();
     afterSplashQueue.splice(0).forEach(fn => fn());
   }, 350);
 }
 
-// Одна шкала времени для всех блоков. Запускаем до первой отрисовки дня:
-// даже при быстрой загрузке не должно быть кадра с уже чёткими карточками.
+// Дата и плашки готовы с первого кадра. Один короткий переход под шапкой,
+// включая свободный день и карточку Midterm. Настоящие элементы доступны сразу.
 let openingSchedule = false;
 function revealSchedule() {
   const page = els.schedule;
   if (page.hidden || !page.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  // Telegram может подготовить WebView ещё под чатом.
   if (document.hidden || tg?.isActive === false) {
     const resume = () => {
       if (document.hidden || tg?.isActive === false) return;
@@ -14384,112 +14424,47 @@ function revealSchedule() {
     return;
   }
 
-  const animations = new Map();
-  const timers = [];
-  const duration = 670;
-  const daysAt = 180;
-  const cardStep = 85;
-  let start = null, frame = 0, touched = false;
-  const onScreen = node => {
-    const rect = node.getBoundingClientRect();
-    return rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
-  };
-  const blocks = [...page.children].filter(node =>
-    node !== els.lessons && !node.hidden && !node.matches(".pc-aside,.menu-pop") && onScreen(node)
-  );
-  const lessonDelay = blocks.some(node => node.matches("#nowcard,#next")) ? 390 : 290;
-
-  // Дымка остаётся только у даты. Без изменения радиуса размытия на
-  // каждом кадре и без второго слоя с копиями карточек.
-  function enter(node, delay, opacity, shift) {
-    if (animations.has(node)) return;
-    const from = { opacity, translate: "0 " + shift + "px" };
-    const to = { opacity: 1, translate: "0 0" };
-    if (node === els.dateLabel) {
-      from.textShadow = "0 0 5px color-mix(in srgb, currentColor 65%, transparent)";
-      to.textShadow = "0 0 5px transparent";
-    }
-    const animation = node.animate([from, to], {
-      delay, duration, easing: "cubic-bezier(.34,.1,.29,1)", fill: "backwards"
-    });
-    animations.set(node, animation);
-    if (start === null) animation.pause();
-    else animation.startTime = start;
-  }
-
-  function showCards() {
-    // Поздние замены и МФК продолжают переход с текущего момента.
-    els.lessons.classList.add("no-cascade");
-    if (els.lessons.querySelector(".free-day")) {
-      enter(els.lessons, lessonDelay, .32, 5);
-      return;
-    }
-    let step = 0;
-    for (const card of [...els.lessons.children].filter(onScreen)) {
-      enter(card, lessonDelay + Math.min(step, 3) * cardStep, .23, 10);
-      if (!card.matches(".gap")) step++;
-    }
-  }
-
-  const observer = new MutationObserver(() => {
-    try { showCards(); } catch { finish(); }
-  });
-  const input = ["pointerdown", "keydown", "wheel"];
-  function interact() {
-    // При касании не обрываем вход на полпути. Дальнейшие жесты и вибрация
-    // принадлежат уже самому расписанию.
-    touched = true;
-    observer.disconnect();
-    for (const event of input) window.removeEventListener(event, interact, true);
-  }
-  function finish() {
+  const effects = [];
+  const input = ["pointerdown", "wheel", "keydown"];
+  let touched = false;
+  const mute = () => { touched = true; };
+  const finish = () => {
     openingSchedule = false;
-    interact();
-    cancelAnimationFrame(frame);
+    for (const event of input) window.removeEventListener(event, mute, true);
     window.removeEventListener("pagehide", finish);
-    for (const timer of timers) clearTimeout(timer);
-    for (const animation of animations.values()) animation.cancel();
-  }
-
+    for (const effect of effects) effect.cancel();
+    clearTimeout(guard);
+  };
+  const guard = setTimeout(finish, 1100);
   openingSchedule = true;
   try {
-    for (const node of blocks) {
-      if (node.matches(".bar--schedule")) {
-        enter(node, 0, .66, 5);
-        if (els.dateLabel) enter(els.dateLabel, 0, .72, 0);
-      } else if (node.id === "days") enter(node, daysAt, .4, 7);
-      else if (node.matches("#nowcard,#next")) enter(node, 280, .31, 9);
-      else enter(node, 95, .4, 6);
-    }
-    showCards();
-    observer.observe(els.lessons, { childList: true });
-    for (const event of input) window.addEventListener(event, interact, { capture: true, passive: true });
+    const blocks = [...page.children].filter(node => {
+      if (node.hidden || node.matches(".bar--schedule,.pc-aside,.menu-pop")) return false;
+      const rect = node.getBoundingClientRect();
+      return rect.height && rect.bottom > 0 && rect.top < innerHeight;
+    });
+    for (const event of input) window.addEventListener(event, mute, { capture: true, passive: true });
     window.addEventListener("pagehide", finish);
-    // Пауза при инициализации WebView не должна съедать начало перехода.
-    let stable = 0, attempts = 0, last = 0;
-    function begin(now) {
-      stable = now - last < 42 ? stable + 1 : 0;
-      last = now;
-      if (stable < 4 && ++attempts < 12) {
-        frame = requestAnimationFrame(begin);
-        return;
-      }
-      if (page.hidden || document.hidden) return finish();
-      start = now;
-      try {
-        for (const animation of animations.values()) animation.startTime = start;
-      } catch {
-        return finish();
-      }
-      for (const delay of [0, daysAt, lessonDelay]) {
-        timers.push(setTimeout(() => {
-          if (!touched && !document.hidden && !page.hidden) haptic(delay ? "select" : "light");
-        }, delay));
-      }
-      timers.push(setTimeout(finish, lessonDelay + 3 * cardStep + duration + 50));
+    // Все пары движутся вместе. Обновление данных внутри списка не запустит
+    // каскад заново. В шапке только мягкая дымка, без сдвига и затемнения.
+    if (els.dateLabel) effects.push(els.dateLabel.animate([
+      { textShadow: "0 0 3px color-mix(in srgb, currentColor 25%, transparent)" },
+      { textShadow: "0 0 3px transparent" }
+    ], { duration: 200, easing: "ease-out" }));
+    for (const node of blocks) {
+      const delay = node === els.lessons ? 95 : node.matches("#nowcard,#next") ? 65 : node === els.days ? 35 : 0;
+      effects.push(node.animate([
+        { opacity: .68, translate: "0 5px" },
+        { opacity: 1, translate: "0 0" }
+      ], { delay, duration: 290, easing: "cubic-bezier(.22,.42,.26,1)", fill: "backwards" }));
     }
-    timers.push(setTimeout(finish, 3200));
-    frame = requestAnimationFrame(begin);
+    const pulse = kind => {
+      if (!touched && !document.hidden && !page.hidden) haptic(kind);
+    };
+    pulse("light");
+    const last = effects.at(-1);
+    if (last) last.finished.then(() => pulse("select"), () => {});
+    Promise.all(effects.map(effect => effect.finished.catch(() => {}))).then(finish);
   } catch {
     finish();
   }
@@ -14965,6 +14940,7 @@ async function init() {
     if (els.splash?.isConnected && !els.splash.querySelector(".splash-subscription-status"))
       els.splash.dataset.wait = dashboardCopy("Загружаем расписание…", "Loading schedule…", "正在加载课表…", "시간표 불러오는 중…");
   }, 650);
+  const fontsReady = Promise.resolve(window.__cssReady).then(prepareDayFonts).catch(() => {});
   const tenantsReady = loadTenants();
   const namesReady = tenantsReady.then(loadTeacherNames).catch(() => {});
   const mfkReady = tenantsReady.then(loadMfk);
@@ -15226,23 +15202,40 @@ async function init() {
       refreshNow();
       refreshNext();
       refreshFreedom();
-      renderRibbon();
     }
 
   }, 30_000);
 
-  mfkReady.then(() => {
-    if (!els.schedule.hidden) showSchedule();
-  });
-  // Стили грузятся параллельно с расписанием, не задерживая заставку.
-  // Показывать и мерить экран (капля, размер даты) — только с ними,
-  // иначе всё посчиталось бы по голой разметке.
-  await Promise.race([window.__cssReady, new Promise((r) => setTimeout(r, 4000))]);
+  // Права, отмены, имена и шрифты готовим параллельно. На все
+  // дополнительные данные остаётся прежний общий лимит 100 мс.
   const group = activeGroup();
-  // Полные имена преподавателей — в карточках пар. Ждём их недолго, пока
-  // идёт заставка: дорисовывать потом значило бы сдвинуть карточки.
-  if (group && !group.planner) {
-    await Promise.race([Promise.all([namesReady, mfkReady]), new Promise((r) => setTimeout(r, 100))]);
+  const updatesReady = group && !group.teacher && !group.planner ? loadNotices(group) : null;
+  await Promise.race([window.__cssReady, new Promise(r => setTimeout(r, 4000))]);
+  if (group) {
+    await Promise.race([
+      Promise.all([fontsReady, namesReady, mfkReady, updatesReady]),
+      new Promise(r => setTimeout(r, 100))
+    ]);
+    if (document.getElementById("banned")) return dropSplash();
+  }
+
+  // При позднем ответе каталога не пересоздаём день, если его данные прежние.
+  if (group && !group.teacher && !group.planner && !MFK_LIST) {
+    const previousExams = JSON.stringify(sessionExams(true));
+    mfkReady.then(() => {
+      if (els.schedule.hidden || activeGroup()?.id !== group.id) return;
+      const updated = ownLessonsForDay(group, selectedDay, selectedWeek);
+      const changed = JSON.stringify(visible) !== JSON.stringify(updated);
+      if (!changed && !prefs.mfk?.length && previousExams === JSON.stringify(sessionExams(true))) return;
+      renderDays();
+      renderExamBanner();
+      if (changed) {
+        renderLessons(group, { quiet: true });
+        renderSeason();
+      }
+      renderRibbon();
+      renderPcAside();
+    });
   }
   // При старте уже известна чётность недели. Не перекрашиваем все элементы
   // из синего в оранжевый во время появления. Переход оставляем для листания.
@@ -15261,7 +15254,8 @@ async function init() {
   } else {
     showPicker();
   }
-  // Расписание уже нарисовано под заставкой — теперь она может собраться и уйти.
+  // До первого кадра наблюдатель списка успевает собрать Midterm и «Сейчас».
+  await Promise.resolve();
   finishSplash();
   // Материалы (объём, свет, шейдер) — после заставки, чтобы не мешать ей.
   setTimeout(function loadWhenStill() {
@@ -15604,7 +15598,8 @@ function closeDonor() {
   // Видна вместе с баром и только там, где Подслушка доступна.
   const sync = () => {
     fab.hidden = tabs.hidden || src.hasAttribute("hidden");
-    document.body.classList.toggle("no-fab", fab.hidden);
+    // Место для кнопки оставляем до первого замера панели.
+    document.body.classList.toggle("no-fab", src.hasAttribute("hidden"));
   };
   sync();
   new MutationObserver(sync).observe(tabs, { attributes: true, attributeFilter: ["hidden"] });

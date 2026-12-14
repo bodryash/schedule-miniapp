@@ -16626,7 +16626,7 @@ body:not(.neon):not(.neon-day) #days > .day.day--today:not(.active) {
     backdrop-filter: none !important;
     box-shadow: 0 6px 24px -10px rgba(0, 0, 0, 0.28) !important;
   }
-  #tabs[hidden] {
+  #tabs.tabs[hidden] {
     display: none !important;
   }
   #tabs .tabs-drop {
@@ -17472,8 +17472,17 @@ body.app-reveal--free #lessons > .free-day {
   opacity: 1 !important;
   transform: none !important;
 }
-.free-day--landed .free-day-emoji {
-  animation: free-bob 5.2s ease-in-out 400ms infinite !important;
+/* При открытии выходной появляется вместе со списком, без второго каскада. */
+.free-day--landed :is(.free-day-title, .free-day-line, .free-day-add, .free-day-halo) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .free-day--landed .free-day-emoji {
+    animation: free-bob 5.2s ease-in-out 400ms infinite !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .free-day--landed .free-day-emoji { animation: none !important; }
 }
 
 /* ПК без эмодзи: у свободного дня нет значка — убираем и пятно света под ним. */
@@ -18069,7 +18078,8 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
   margin-top: 2px;
   pointer-events: none;
 }
-#schedule .lesson-tools:not(:has(button)) { display: none; }
+#schedule .lesson-tools:not(:has(button)):not(.lesson-tools--pending) { display: none; }
+#schedule .lesson-tools--pending { min-height: 34px; }
 #schedule .lesson-tools > :is(.abs-pair,.card-actions) { display: contents; }
 #schedule .lesson-tools button { pointer-events: auto; position: relative; z-index: 1; margin: 0; }
 .mday-rail { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
