@@ -6066,7 +6066,7 @@ async function loadTenants() {
   } catch {
     // Испорченная запись — возьмём из сети.
   }
-  const fresh = fetch("data/tenants.json", { cache: "no-cache" })
+  const fresh = fetch("data/tenants.json", { cache: "no-cache", signal: AbortSignal.timeout(5000) })
     .then((res) => (res.ok ? res.json() : null))
     .then((list) => {
       if (!list) return;
@@ -14079,7 +14079,7 @@ let lastUpdateCheck = 0;
 
 async function serverPageDate(path = location.pathname) {
   try {
-    const res = await fetch(path, { method: "HEAD", cache: "no-store" });
+    const res = await fetch(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4500) });
     const header = res.ok && res.headers.get("last-modified");
     return header ? Date.parse(header) : null;
   } catch {
@@ -14087,7 +14087,7 @@ async function serverPageDate(path = location.pathname) {
   }
 }
 
-async function checkForUpdate() {
+async function checkForUpdate(startup = false) {
   // Вне сайта (локальный файл) и чаще раза в пять минут не проверяем.
   if (!location.protocol.startsWith("http")) return;
   const now = Date.now();
@@ -14104,6 +14104,14 @@ async function checkForUpdate() {
     knownCode = Number(localStorage.getItem(CODE_DATE_KEY)) || 0;
     if (codeDate && !knownCode) localStorage.setItem(CODE_DATE_KEY, String(codeDate));
   } catch {}
+  // Never navigate away while the first screen is mounting. The next
+  // launch uses the new cache key, while resume can still refresh a stale tab.
+  if (startup) {
+    try {
+      if (codeDate && codeDate > knownCode) localStorage.setItem(CODE_DATE_KEY, String(codeDate));
+    } catch {}
+    return;
+  }
   const codeNewer = Boolean(codeDate && knownCode && codeDate > knownCode + 2000);
   // Дата загруженной страницы. Без заголовка браузер ставит «сейчас» —
   // тогда сервер окажется старше, и мы ничего не сделаем: безопасно.
@@ -14283,43 +14291,9 @@ renderHello();
 
 /* ---------- Заставка: день собирается из точек ---------- */
 
-// Не короче: иначе сборка и приветствие не успевают прочитаться. Кто уже
-// заходил, видел их не раз — ему заставка короче.
-// Расписание открывают на бегу: вся заставка проигрывается быстрее —
-// целиком, с той же сборкой и уходом. Вдвое смотрелось мультяшно: пружины
-// и комета дёргались. В 1,4 раза — заметно быстрее, но естественно.
-const SPLASH_SPEED = 1.4;
-const sp = (ms) => Math.round(ms / SPLASH_SPEED);
-const SPLASH_MIN = sp(document.body.dataset.returning ? 1000 : 1700);
-const SPLASH_MAX = sp(3200); // и не дольше, даже если сеть тормозит
+const SPLASH_MIN = 0;
+const SPLASH_MAX = 2400;
 
-/** CSS-анимации и переходы заставки — в том же ускоренном темпе. */
-function speedUpSplash() {
-  const splash = els.splash;
-  if (!splash || !splash.getAnimations) return;
-  const tick = () => {
-    for (const anim of splash.getAnimations({ subtree: true })) {
-      if (anim.playbackRate !== SPLASH_SPEED) anim.playbackRate = SPLASH_SPEED;
-    }
-    // Раз в 100 мс, а не каждый кадр: обход всех анимаций дерева на каждом
-    // кадре сам отнимал время у заставки.
-    if (document.body.contains(splash)) setTimeout(tick, 100);
-  };
-  tick();
-}
-speedUpSplash();
-const splashStarted = performance.now();
-
-/**
- * Пары ближайшего учебного дня как отрезки времени — из них и собирается
- * полоса. Сегодня пары кончились или воскресенье — берём следующий день.
- */
-/**
- * Пары дня так, как их показывает расписание: одинаковые пары подряд —
- * один блок, параллельные (языки, подгруппы) — одно время. Раньше заставка
- * и точки под датами считали каждую пару отдельно и расходились с
- * карточками: военная кафедра на весь день давала шесть точек вместо одной.
- */
 function dayBlocks(group, day, week, details = false) {
   const date = dateOfDay(day, week);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
@@ -14375,408 +14349,40 @@ function dayBlocks(group, day, week, details = false) {
  * вечером она показывала завтрашний, а под ней открывался сегодняшний — и
  * точек было не столько, сколько пар на экране.
  */
-function splashDayPlan() {
-  const group = activeGroup();
-  if (!group || !data) return null;
-  const times = dayBlocks(group, selectedDay, selectedWeek);
-  return times.length ? { date: dateOfDay(selectedDay), times } : null;
-}
-
-// Сколько летит комета через весь день — совпадает с переходом в CSS.
-const COMET_FLIGHT = 600;
-
-/**
- * Сборка: на полосу по одной падают все пары дня, кроме последней. Потом
- * через весь день пролетает комета, долетает до правого края и сама
- * становится последней парой. Точек и толчков вибрации ровно столько,
- * сколько пар в расписании.
- */
-function assembleSplash(plan) {
-  const track = els.splashTrack;
-  if (!track) return 0;
-  track.classList.add("splash-track--ready");
-
-  if (!plan) {
-    // Группа ещё не выбрана — показывать нечего, сразу к настройкам.
-    if (!activeGroup()) {
-      els.splashDay.textContent = "";
-      els.splash.classList.add("splash--free");
-      return 0;
-    }
-    return assembleFreeSplash();
-  }
-
-  const label = FULL_DATE.format(plan.date);
-  const holiday = eventOn(isoDate(plan.date));
-  const icon = holiday && holiday.ours(activeGroup()) ? ` ${holiday.icon}` : "";
-  els.splashDay.textContent = label[0].toUpperCase() + label.slice(1) + icon;
-
-  const times = plan.times.slice(0, 8);
-  // Шкала — от первой пары до последней: последняя стоит ровно у правого
-  // края, туда и прилетает комета. Одна пара — она посередине.
-  const from = minutes(times[0].start);
-  const span = minutes(times.at(-1).start) - from;
-  const place = (time) => (span > 0 ? ((minutes(time.start) - from) / span) * 100 : 50);
-
-  const landing = (dot, i) => {
-    dot.style.setProperty("--fly-x", `${(i % 2 ? 1 : -1) * (18 + i * 6)}px`);
-    dot.style.setProperty("--fly-y", `${26 + (i % 3) * 10}px`);
-    dot.style.animationDelay = `${120 + i * 110}ms`;
-    // Щелчок вибрации — в момент приземления, а не старта: так точки
-    // ощущаются пальцем, как будто падают на экран.
-    setTimeout(() => haptic("soft"), sp(120 + i * 110 + 300));
-  };
-
-  // Одна пара — просто падает на середину, комете лететь некуда.
-  if (times.length === 1) {
-    const dot = el("span", "splash-dot splash-dot--pair");
-    dot.style.left = "50%";
-    landing(dot, 0);
-    track.append(dot);
-    showSplashTimes(plan, 520);
-    return sp(1100);
-  }
-
-  const dots = times.slice(0, -1).map((time, i) => {
-    const dot = el("span", "splash-dot splash-dot--pair");
-    dot.style.left = `${place(time)}%`;
-    landing(dot, i);
-    return dot;
-  });
-  track.append(...dots);
-
-  // Комета стартует, когда последняя из упавших точек легла на место.
-  const fillAt = 120 + dots.length * 110 + 280;
-  els.splashFill.style.transitionDelay = `${fillAt}ms`;
-  if (els.splashComet) els.splashComet.style.transitionDelay = `${fillAt}ms`;
-  requestAnimationFrame(() => track.classList.add("splash-track--fill"));
-
-  // Долетела — гаснет и оставляет на своём месте последнюю пару.
-  setTimeout(() => {
-    track.classList.add("splash-track--landed");
-    const last = el("span", "splash-dot splash-dot--pair splash-dot--comet");
-    last.style.left = "100%";
-    track.append(last);
-    haptic("soft");
-  }, sp(fillAt + COMET_FLIGHT));
-
-  showSplashTimes(plan, fillAt + 200);
-  return sp(fillAt + COMET_FLIGHT + 420);
-}
-
-/**
- * Заставка свободного дня — своя сцена вместо полосы с парами: от центра
- * расходятся три кольца, каждое отдаётся в пальцы чуть сильнее прошлого, а
- * в середину выпрыгивает значок дня. Дата остаётся на месте — сцена
- * встаёт под ней, там, где у учебного дня летит комета.
- */
-function assembleFreeSplash() {
-  const splash = els.splash;
-  splash.classList.add("splash--free");
-  const date = dateOfDay(selectedDay);
-  const [emoji, title] = freeDayPhrase(date);
-  const scene = el("div", "splash-free");
-  const rect = els.splashTrack.getBoundingClientRect();
-  scene.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
-  scene.append(el("span", "splash-free-emoji", emoji), el("span", "splash-free-title", title));
-  splash.append(scene);
-  // Спокойно: один мягкий толчок, когда значок встал.
-  setTimeout(() => haptic("soft"), sp(560));
-  return sp(1500);
-}
-
-/** Время начала и конца дня под полосой. */
-function showSplashTimes(plan, delay) {
-  els.splashTimes.replaceChildren(
-    el("span", null, plan.times[0].start),
-    el("span", null, plan.times.at(-1).end)
-  );
-  els.splashTimes.style.transitionDelay = `${delay}ms`;
-  requestAnimationFrame(() => els.splashTimes.classList.add("splash-times--on"));
-}
-
-/** Уходим, когда готовы и расписание, и шрифты — и сборка доиграла. */
 function dashboardCopy(ru, en, zh, ko) {
   return ({ en, zh, ko })[LANG] || ru;
 }
 
-function introModel(times, clock) {
-  const current = times.find(b => b.end && minutes(b.start) <= clock && clock < minutes(b.end));
-  const next = times.find(b => minutes(b.start) >= clock);
-  const focus = current || next;
-  const left = focus ? minutes(current ? current.end : focus.start) - clock : 0;
-  return { focus, current, left, dial: !!focus && left > 0 && (!!current || left <= 60) };
-}
-
-function adaptiveIntro() {
-  const group = activeGroup();
-  const splash = els.splash;
-  if (!group || group.planner || !data || !splash?.isConnected || splash.classList.contains("splash--gone")) return null;
-  const now = new Date();
-  const day = now.getDay() || 7;
-  const week = weekOfDate(now);
-  const times = dayBlocks(group, day, week, true);
-  const clock = now.getHours() * 60 + now.getMinutes();
-  const { focus, current, left, dial } = introModel(times, clock);
-  const copy = dashboardCopy;
-  const fmt = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", weekday: "short" });
-  const root = el("div", "day-intro");
-  root.style.textAlign = "center";
-  const today = isoDate(now);
-  const cancelled = !current && ownLessonsForDay(group, day, week)
-    .filter(l => lessonCancelOn(l, today))
-    .map(l => ({ lesson: l, start: l.start || data.bells.find(b => b.n === l.slot)?.start }))
-    .filter(b => b.start && minutes(b.start) >= clock && minutes(b.start) <= clock + 60 &&
-      (!focus || minutes(b.start) < minutes(focus.start)))
-    .sort((a,b) => minutes(a.start) - minutes(b.start))[0];
-  const assessments = sessionExams();
-  const pending = !focus && !cancelled && assessments.find(e => e.day === today && (!e.start || (!e.end && minutes(e.start) < clock)));
-  let block = cancelled || focus;
-  let nextDate;
-  if (!block && !pending) {
-    for (let i = 1; i <= 7; i++) {
-      const d = new Date(now);
-      d.setDate(d.getDate() + i);
-      block = dayBlocks(group, d.getDay() || 7, weekOfDate(d), true)[0];
-      if (block) { nextDate = d; break; }
-    }
-  }
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowKey = isoDate(tomorrow);
-  const dayLabel = key => key === tomorrowKey ? copy("Завтра", "Tomorrow", "明天", "내일")
-    : key === today ? copy("Сегодня", "Today", "今天", "오늘") : fmt(new Date(key + "T12:00:00"));
-  const concise = value => {
-    const project = " · " + t("Проект");
-    const title = value.endsWith(project) ? value.slice(0, -project.length) : value;
-    return tr(title.replace(/\s*\((?:проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|акад\.)[^)]*\)/gi, "")
-      .replace(/\s*[-–—]\s*ауд\..*$/i,"").split(/\s+[-–—]\s+(?=(?:первая|вторая) попытка)/i)[0].trim() || title);
-  };
-  const key = isoDate(nextDate || now);
-  const kind = cancelled ? copy("Отмена", "Cancelled", "已取消", "휴강")
-    : pending ? pending.kind : block ? datedAssessment(block.lesson) : "";
-  const countdown = dial && !cancelled;
-  const time = pending ? pending.start : block?.start;
-  const free = copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요");
-  const over = copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝");
-  root.classList.add("brief");
-  if (kind) root.classList.add("di-exam");
-  if (block || pending) {
-    const hero = el("div", "di-ring");
-    const total = current ? minutes(current.end) - minutes(current.start) : 60;
-    const fraction = countdown ? Math.min(1, left / total) : null;
-    const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    arc.setAttribute("viewBox", "0 0 240 240");
-    arc.setAttribute("aria-hidden", "true");
-    // A single rotating marker follows the arc. On a clock it marks the start minute.
-    const phase = countdown ? fraction : time && /^\d{1,2}:\d\d$/.test(time) ? minutes(time) % 60 / 60 : null;
-    arc.setAttribute("viewBox", "0 0 240 240");
-    const sweep = phase === null ? 0 : (phase || 1) * 360;
-    arc.style.setProperty("--sweep", sweep + "deg");
-    const ticks = Array.from({length:60}, (_, i) => {
-      const major = i % 5 === 0;
-      const lit = countdown && i < fraction * 60;
-      return '<g transform="rotate(' + i*6 + ' 120 120)" opacity="' + (lit ? .96 : major ? .62 : .26) +
-        '"><path d="M120 15v' + (major ? 10 : 4) +
-        '" stroke-linecap="round" stroke-width="' + (major ? 2.4 : 1.45) + '"/></g>';
-    }).join("");
-    arc.innerHTML = '<circle cx="120" cy="120" r="116" opacity=".16" stroke-width="3"/>' +
-      '<circle cx="120" cy="120" r="88" stroke-width="1" opacity=".13"/>' +
-      '<defs><mask id="brief-face"><circle class="brief-face" cx="120" cy="120" r="100" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 120 120)" fill="none" stroke="white" stroke-width="20"/></mask></defs>' +
-      '<g mask="url(#brief-face)">' + ticks + '</g>';
-    if (countdown) {
-      arc.innerHTML += '<g transform="rotate(-90 120 120)"><circle class="brief-arc" cx="120" cy="120" r="116" pathLength="100" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="100 100" stroke-dashoffset="' + (100 - 100*fraction) + '"/></g>';
-    }
-    if (phase !== null) {
-      arc.innerHTML += '<g class="brief-hand" fill="currentColor" stroke="none"><circle cx="120" cy="4" r="11" opacity=".17"/><circle cx="120" cy="4" r="6"/><circle cx="120" cy="4" r="2.6" fill="var(--bg)"/></g>';
-    }
-    const value = countdown ? String(left) : time || "?";
-    const digits = el("b",countdown ? "brief-digits" : "brief-digits brief-time");
-    digits.setAttribute("aria-label", value);
-    Array.from(value).forEach((char, i) => {
-      const digit = el("i", "", char);
-      digit.setAttribute("aria-hidden", "true");
-      digit.style.setProperty("--digit", i);
-      digits.append(digit);
-    });
-    const caption = countdown ? current ? copy("До конца", "Ends in", "距下课", "종료까지")
-      : copy("До начала", "Starts in", "距上课", "시작까지") : dayLabel(key);
-    hero.append(arc, el("span","",caption),
-      digits,
-      el("span","",countdown ? copy("мин", "min", "分钟", "분") : nextDate && key === tomorrowKey ? fmt(nextDate) : group.title || group.id));
-    if (nextDate) root.append(el("div", "brief-day", times.length ? over : free));
-    root.append(hero);
-    const item = el("div", "di-item brief-subject" + (kind ? " di-exam" : ""));
-    const room = !cancelled && (pending ? pending.room : block.room);
-    const status = current ? copy("Сейчас", "Now", "正在进行", "진행 중") : "";
-    const label = [status, kind, countdown && (current ? current.start + "–" + current.end : time)].filter(Boolean).join(" · ");
-    if (label) item.append(el("span","",label));
-    item.append(el("h2","",concise(pending ? pending.subject : shownSubject(block.lesson))));
-    if (room) item.append(el("div","brief-room",roomLabel(room)));
-    root.append(item);
-  } else {
-    root.append(el("div","brief-date",fmt(now)),el("h1","",times.length ? over : free));
-  }
-  const credit = assessments.find(e => (e.kind === t("Зачёт") || e.kind === t("Экзамен")) &&
-    (e.day > today || !e.start || !e.end || minutes(e.end) > clock));
-  const alreadyShown = credit && (credit === pending || (block && !cancelled &&
-    kind === credit.kind && credit.day === key && credit.start === block.start && (!credit.target || credit.target === sessionTargetKey(block.lesson) || credit.subject.startsWith(block.lesson.subject))));
-  if (credit && !alreadyShown) {
-    const reminder = el("div", "di-item di-exam brief-alert");
-    const when = dayLabel(credit.day) + " · " + (credit.start || "?");
-    reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", concise(credit.subject)));
-    root.append(reminder);
-  }
-  // One pulse per visible stage. Ignore child animations and interrupted launches.
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const stagger = 220;
-  if (!reduce) {
-    [...root.children].forEach((part, index) => {
-      part.style.animationDelay = (index * stagger) + "ms";
-      part.style.animationDuration = "210ms";
-      const pulse = event => {
-        if (event.target !== part || event.animationName !== "di-reveal") return;
-        part.removeEventListener("animationstart", pulse);
-        if (document.hidden || !splash.isConnected || splash.classList.contains("splash--gone")) return;
-        haptic(part.matches(".di-exam") ? "medium" : part.matches(".di-item,h1") ? "light" : "select");
-      };
-      part.addEventListener("animationstart", pulse);
-    });
-  }
-  const release = () => {
-    if (!splash.hasAttribute("data-reading")) return;
-    splash.removeAttribute("data-reading");
-    dropSplash();
-  };
-  splash.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0 || splash.classList.contains("splash--gone")) return;
-    if (!splash.setPointerCapture) return;
-    splash.setPointerCapture(event.pointerId);
-    splash.setAttribute("data-reading", "");
-  });
-  splash.addEventListener("lostpointercapture", release);
-  splash.addEventListener("pointercancel", release);
-  splash.addEventListener("pointerup", release);
-  splash.append(root);
-  splash.classList.add("has-intro");
-  splash.addEventListener("click", dropSplash, { once: true });
-  return (document.body.dataset.returning ? 980 : 1080) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
-}
-
-async function finishSplash() {
-  if (!els.splash) return;
-  const fonts = document.fonts?.ready || Promise.resolve();
-  // Ждём и отмены с заменами: они приходят от бота чуть позже расписания,
-  // и без них заставка ставила точку на уже отменённую пару — в расписании
-  // она зачёркнута, а точка есть. Но не дольше 0,6 с: обычно бот отвечает
-  // за 0,2–0,4, а ждать дольше — значит показывать пустой экран.
-  await Promise.race([
-    Promise.all([fonts, noticesReady]),
-    new Promise((r) => setTimeout(r, 300)),
-  ]);
-  if (!els.splash.isConnected || els.splash.classList.contains("splash--gone")) return;
-  let played;
-  try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
-  els.splash.classList.remove("intro-pending");
-  if (played == null) played = assembleSplash(splashDayPlan());
-  const waited = performance.now() - splashStarted;
-  const rest = Math.max(played, SPLASH_MIN - waited);
-  setTimeout(dropSplash, Math.min(rest, SPLASH_MAX));
-}
-
+// Show the actual schedule immediately. Animate the stable containers, not
+// individual lessons: notices can replace their DOM during the first frame.
 function dropSplash() {
-  if (els.splash?.hasAttribute("data-reading")) return;
   const splash = els.splash;
-  if (!splash || splash.classList.contains("splash--gone")) return;
-  // Схлопываемся к полосе, а не к центру экрана: кажется, что день
-  // сворачивается в линию, из которой потом разворачивается расписание.
-  const free = splash.classList.contains("splash--free");
-  const track = els.splashTrack?.getBoundingClientRect();
-  if (!free && track && track.height) {
-    const y = ((track.top + track.height / 2) / window.innerHeight) * 100;
-    splash.style.setProperty("--fold-y", `${y}%`);
-  }
-  // Свободный день: заставка не складывается в пустую линию, а тает, и
-  // в этот же момент на экране заново собирается сцена «пар нет» — раньше
-  // она успевала отыграть под заставкой, и открывалась уже застывшей.
-  if (free && els.lessons?.querySelector(".free-day")) {
-    // Пары не проступают из тумана: иначе сцена сдвигается и мигает
-    // прямо под летящим значком.
-    document.body.classList.add("app-reveal--free");
-    setTimeout(() => document.body.classList.remove("app-reveal--free"), 900);
-    // Значок не исчезает вместе с заставкой, а переезжает на своё место на
-    // экране «пар нет»: заставка тает, он летит, сцена собирается вокруг.
-    // Та же сцена, что уже стоит под заставкой (невидимой): без подмены
-    // узла — подмена давала мигание надписи и значка.
-    const scene = els.lessons.querySelector(".free-day");
-    scene.classList.add("free-day--await");
-    void scene.offsetWidth;
-    scene.classList.remove("free-day--pre");
-    const from = splash.querySelector(".splash-free-emoji");
-    const to = scene.querySelector(".free-day-emoji");
-    if (from && to) flyEmoji(from, to, scene);
-    else scene.classList.remove("free-day--await");
-  }
-  splash.classList.add("splash--gone");
-  if (splash.classList.contains("has-intro") && !document.hidden &&
-      !matchMedia("(prefers-reduced-motion: reduce)").matches) haptic("medium");
-  els.lessons?.querySelectorAll(".free-day--pre").forEach((n) => n.classList.remove("free-day--pre"));
-  // Расписание проступает из тумана вместе с уходом заставки.
-  document.body.classList.add("app-reveal");
-  setTimeout(() => document.body.classList.remove("app-reveal"), 900);
-  setTimeout(() => splash.remove(), sp(700));
-  // Расписание развернулось — теперь можно и салют в честь праздника.
+  if (!splash?.isConnected) return;
+  splash.remove();
+  els.lessons?.querySelectorAll(".free-day--pre").forEach(node => node.classList.remove("free-day--pre"));
   setTimeout(() => {
-    celebrateEvent();
-    afterSplashQueue.splice(0).forEach((fn) => fn());
-  }, sp(450));
+    if (!els.schedule.hidden) celebrateEvent();
+    afterSplashQueue.splice(0).forEach(fn => fn());
+  }, 350);
 }
 
-/** Перелёт значка с заставки на экран: один и тот же предмет, а не два. */
-function flyEmoji(from, to, scene) {
-  const a = from.getBoundingClientRect();
-  const b = to.getBoundingClientRect();
-  if (!a.width || !b.width || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    from.style.visibility = "hidden";
-    scene.classList.remove("free-day--await");
-    scene.classList.add("free-day--landed");
-    return;
+function finishSplash() {
+  els.lessons?.classList.add('no-cascade');
+  dropSplash();
+  if (document.hidden || els.schedule.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const bar = els.schedule.querySelector(".bar--schedule");
+  const list = els.lessons;
+  if (!bar?.animate || !list?.animate) return;
+  const enter = (node, shift, delay) => node.animate(
+    [{opacity: .65, translate: "0 " + shift + "px"}, {opacity: 1, translate: "0 0"}],
+    {duration: 310, delay, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards"}
+  );
+  for (const effect of els.schedule.getAnimations?.({subtree:true}) || []) {
+    if (["tile-in", "appear", "nowcard-in"].includes(effect.animationName)) effect.finish();
   }
-  const fly = el("span", "free-fly", from.textContent);
-  fly.style.left = `${a.left}px`;
-  fly.style.top = `${a.top}px`;
-  fly.style.width = `${a.width}px`;
-  fly.style.height = `${a.height}px`;
-  fly.style.fontSize = getComputedStyle(from).fontSize;
-  document.body.append(fly);
-  from.style.visibility = "hidden";
-  const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-  const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-  const scale = parseFloat(getComputedStyle(to).fontSize) / parseFloat(getComputedStyle(from).fontSize) || 1;
-  let landed = false;
-  const land = () => {
-    if (landed) return;
-    landed = true;
-    fly.remove();
-    scene.classList.remove("free-day--await");
-    scene.classList.add("free-day--landed");
-    haptic("light");
-  };
-  if (!fly.animate) return land();
-  // Страховка: если экран в этот момент не рисуется, анимация стоит — и
-  // значок иначе завис бы посреди экрана.
-  setTimeout(land, sp(900));
-  // Летит по дуге: сначала чуть приподнимается и растёт, потом садится.
-  fly
-    .animate(
-      [
-        { transform: "none" },
-
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
-      ],
-      { duration: sp(680), easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" }
-    )
-    .finished.then(land, land);
+  enter(bar, -6, 0);
+  enter(list, 12, 55);
+  haptic("light");
 }
 
 /* ---------- Окна снизу: плавный уход для всех ---------- */
@@ -15238,8 +14844,14 @@ async function init() {
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
-  const scheduleReady = loadTenants()
-    .then(() => fetch(dataFile("schedule.json"), { cache: "no-cache" }))
+  setTimeout(() => {
+    if (els.splash?.isConnected && !els.splash.querySelector(".splash-subscription-status"))
+      els.splash.dataset.wait = dashboardCopy("Загружаем расписание…", "Loading schedule…", "正在加载课表…", "시간표 불러오는 중…");
+  }, 650);
+  const tenantsReady = loadTenants();
+  const namesReady = tenantsReady.then(loadTeacherNames).catch(() => {});
+  const scheduleReady = tenantsReady
+    .then(() => fetch(dataFile("schedule.json"), { cache: "no-cache", signal: AbortSignal.timeout(8500) }))
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
@@ -15268,7 +14880,7 @@ async function init() {
   // Общий словарь (с ФГП) работает у всех факультетов; свой, если есть, —
   // поверх него.
   const dictionary = (file) =>
-    fetch(file, { cache: "no-cache" })
+    fetch(file, { cache: "no-cache", signal: AbortSignal.timeout(2500) })
       .then((res) => (res.ok ? res.json() : {}))
       .catch(() => ({}));
   const subjects =
@@ -15484,7 +15096,7 @@ async function init() {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) { checkForUpdate(); }
   });
-  checkForUpdate();
+  checkForUpdate(true);
 
   // Открытый на весь день экран тоже получает команду включения или возврата.
   const openedOn = isoDate(new Date());
@@ -15512,7 +15124,7 @@ async function init() {
   // Полные имена преподавателей — в карточках пар. Ждём их недолго, пока
   // идёт заставка: дорисовывать потом значило бы сдвинуть карточки.
   if (group && !group.planner) {
-    await Promise.race([loadTeacherNames(), new Promise((r) => setTimeout(r, 600))]);
+    await Promise.race([namesReady, new Promise((r) => setTimeout(r, 100))]);
   }
   if (group?.teacher) {
     openTab("schedule");

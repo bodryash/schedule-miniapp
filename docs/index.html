@@ -328,7 +328,7 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?session=13&v=" + window.__v;
+      link.href = "style.css?session=24&v=" + window.__v;
       link.onload = link.onerror = function () { resolve(); };
       document.head.appendChild(link);
     });
@@ -382,6 +382,11 @@
       }
       #tabs .tab[hidden] { display: none; }
     }
+  </style>
+<style>
+    #splash.intro-pending > :not(.splash-subscription-status) {display:none!important}
+    #splash.intro-pending {transition:none;animation:none}
+    #splash[data-wait]:not(:has(.splash-subscription-status))::after {content:attr(data-wait);font:500 15px system-ui;color:var(--text);opacity:.7}
   </style>
 </head>
 <body data-shell="2">
@@ -454,59 +459,6 @@
             document.body.dataset.returning = "1";
           }
         } catch (e) {}
-        // Одно появление и уход: заставка расходится, как туман.
-        document.getElementById("splash").dataset.intro = "blur";
-        // Вся заставка — в одном ускоренном темпе с первого кадра. Раньше
-        // ускорение включалось позже, с кодом приложения, и подхватывало
-        // уже идущие анимации на ходу: дата и размытие шли вразнобой.
-        (function () {
-          var splash = document.getElementById("splash");
-          if (!splash.getAnimations) return;
-          var speed = 1.4;
-          (function tick() {
-            splash.getAnimations({ subtree: true }).forEach(function (a) {
-              if (a.playbackRate !== speed) a.playbackRate = speed;
-            });
-            if (document.body.contains(splash)) requestAnimationFrame(tick);
-          })();
-        })();
-        var day = new Date();
-        var locale = { ru: "ru-RU", en: "en-GB", zh: "zh-CN", ko: "ko-KR" }[window.__lang] || "ru-RU";
-        var text = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(day);
-        document.getElementById("splash-day").textContent = text.charAt(0).toUpperCase() + text.slice(1);
-        // Приветствие — тоже сразу, как и дата. Его рисовал код приложения, а он
-        // на медленной сети приходит через секунды: заставка успевала уйти без
-        // «Доброе утро». Свою надпись владельца и Хеллоуин дорисует приложение.
-        var custom = "";
-        try { custom = localStorage.getItem("schedule.hello") || ""; } catch (e) {}
-        var halloween = day.getMonth() === 9 && day.getDate() === 31;
-        if (((window.__lang || "ru") === "ru") && !custom && !halloween) {
-          var hour = day.getHours();
-          var title = (hour >= 5 && hour < 11 ? "Доброе утро" : hour >= 11 && hour < 17 ? "Добрый день" : hour >= 17 && hour < 23 ? "Добрый вечер" : "Доброй ночи") + "!";
-          var splashBox = document.getElementById("splash");
-          var hello = document.createElement("div");
-          hello.className = "splash-hello";
-          hello.dataset.key = title;
-          var line = document.createElement("div");
-          line.className = "splash-hello-title";
-          title.split(" ").forEach(function (word, i) {
-            var span = document.createElement("span");
-            span.textContent = word;
-            span.style.setProperty("--w", i);
-            line.appendChild(span);
-            line.appendChild(document.createTextNode(" "));
-          });
-          hello.appendChild(line);
-          // Место под «Сегодня N пар» (компьютер) — с первого кадра, чтобы дата не прыгала.
-          if (window.matchMedia && matchMedia("(min-width: 900px)").matches) {
-            var today = document.createElement("div");
-            today.className = "splash-hello-wish splash-today";
-            today.style.opacity = "0";
-            today.textContent = "\u00a0";
-            hello.appendChild(today);
-          }
-          splashBox.insertBefore(hello, splashBox.firstChild);
-        }
       } catch (e) {}
     })();
   </script>
@@ -1071,7 +1023,7 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?v=' + window.__v + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=19&v=' + window.__v + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=24&v=' + window.__v + '"><\/scr' + 'ipt>');
   </script>
 </body>
 </html>
