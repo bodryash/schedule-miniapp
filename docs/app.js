@@ -11109,8 +11109,7 @@ let pendingLabel = 0;
  * «Понедельник, 28 сентября» переносилась — шапка меняла высоту, и при
  * листании прыгал весь экран. Длинную дату чуть уменьшаем, чтобы влезла.
  */
-// Шрифты запрашиваются параллельно с данными. Не меняем гарнитуру и ширину
-// уже видимой даты при медленной сети: повторим выбор при смене дня.
+// Шапка использует выбранный шрифт с font-display: swap. Фиксируем только ширину цифр.
 function dayFonts() {
   const { head, digits } = document.body.dataset;
   const title = head === "tall" ? "Oswald" : head === "pixel" ? "Pixelify Sans" : "";
@@ -11131,7 +11130,7 @@ function prepareDayFonts() {
 function pickDayFonts() {
   if (!document.fonts?.check) return;
   for (const [node, prop, face, text] of dayFonts()) {
-    if (!node) continue;
+    if (!node || node === els.dateLabel) continue;
     if (face && !document.fonts.check(face, text)) {
       node.style.setProperty(prop, "system-ui, -apple-system, sans-serif");
     } else {
@@ -14438,6 +14437,15 @@ function revealSchedule() {
   const guard = setTimeout(finish, 1100);
   openingSchedule = true;
   try {
+    // Подложка светлой темы меняет цвет независимо от текста и карточек.
+    const root = document.documentElement;
+    const paint = getComputedStyle(root.classList.contains("bg-root") ? root : document.body).backgroundColor;
+    if (/^#[c-f][0-9a-f][c-f][0-9a-f][c-f][0-9a-f]$/i.test(toHex(paint))) {
+      root.style.backgroundColor = paint;
+      root.classList.add("bg-root");
+      effects.push(root.animate([{ backgroundColor: "#fff" }, { backgroundColor: paint }],
+        { duration: 360, easing: "ease-in-out" }));
+    }
     const blocks = [...page.children].filter(node => {
       if (node.hidden || node.matches(".bar--schedule,.pc-aside,.menu-pop")) return false;
       const rect = node.getBoundingClientRect();
