@@ -18163,3 +18163,48 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
  .lv-group .lesson-manage::details-content {transition:content-visibility .22s allow-discrete,block-size .22s ease;block-size:0;overflow:hidden;interpolate-size:allow-keywords}
  .lv-group .lesson-manage[open]::details-content {block-size:auto}
 }
+
+
+/* Opening glance */
+#splash.has-intro:has(.brief) {padding: max(12px,env(safe-area-inset-top)) 20px max(12px,env(safe-area-inset-bottom)); touch-action:manipulation}
+.day-intro.brief {width:min(100%,370px); padding:10px 0; --ink:color-mix(in srgb,var(--di) 66%,var(--text))}
+.brief .di-ring {
+  width:clamp(164px,min(62vw,32vh),238px); margin:0 auto clamp(12px,3vh,24px);
+  aspect-ratio:1; flex-direction:column; gap:4px; container-type:inline-size;
+  border-radius:50%; background:radial-gradient(circle,var(--bg) 31%,color-mix(in srgb,var(--di) 8%,var(--bg)) 69%,transparent 70%);
+  color:var(--ink); box-shadow:0 8px 44px color-mix(in srgb,var(--di) 11%,transparent)
+}
+.brief .di-ring svg {transform:none;stroke:var(--di);color:var(--di);display:block}
+.brief .di-ring b {font:700 32cqw/1 system-ui,sans-serif;letter-spacing:-.065em;color:var(--text);font-variant-numeric:tabular-nums}
+.brief .di-ring b.brief-time {font-size:21cqw}
+.brief .di-ring span {font-size:clamp(11px,6cqw,15px);max-width:70%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.brief .brief-subject {background:none;padding:0 4px;margin:0}
+.brief .brief-subject h2 {font-size:clamp(23px,6.8vw,30px);line-height:1.1;margin:8px 0; text-wrap:balance}
+.brief .brief-subject span,.brief-date {color:var(--ink);font-size:14px}
+.brief-room {display:inline-block;vertical-align:top;background:color-mix(in srgb,var(--di) 12%,var(--bg));color:var(--ink);border-radius:20px;padding:6px 14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brief-alert {text-align:left;margin:clamp(14px,3.4vh,28px) auto 0;padding:14px 18px 14px 50px;position:relative;background:color-mix(in srgb,var(--di) 7%,var(--bg));border:1px solid color-mix(in srgb,var(--di) 12%,transparent)}
+.brief-alert::before {content:"";position:absolute;left:18px;top:18px;width:17px;height:16px;border:1.7px solid var(--di);border-radius:5px;background:linear-gradient(transparent 27%,var(--di) 28% 36%,transparent 37%),radial-gradient(circle at 50% 66%,var(--di) 1.7px,transparent 2px)}
+.brief-alert strong {font-size:16px;line-height:1.22}
+@keyframes brief-turn {from{transform:rotate(-32deg);opacity:0}}
+@keyframes brief-draw {from{stroke-dashoffset:100;stroke-dasharray:100 100}}
+@keyframes brief-land {from{transform:translateY(10px) scale(.92);opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+ .brief .di-ring svg {animation:brief-turn .56s cubic-bezier(.2,.75,.25,1) both}
+ .brief-arc {animation:brief-draw .65s cubic-bezier(.25,.8,.3,1) backwards}
+ .brief-dot {animation:di-reveal .18s .46s backwards}
+ .brief .di-ring b {animation:brief-land .4s cubic-bezier(.16,.84,.32,1) backwards}
+ .brief-room {animation:brief-land .26s .32s backwards}
+}
+@media(max-height:540px){
+ .brief .di-ring {width:130px;margin-bottom:8px;gap:1px}
+ .brief .brief-subject h2{font-size:20px;margin:4px 0}
+ .brief-alert{margin-top:10px;padding-block:9px}
+}
+@media(max-height:390px){
+ .brief .di-ring {width:100%;aspect-ratio:auto;flex-direction:row;gap:6px;background:none;box-shadow:none}
+ .brief .di-ring svg{display:none}
+ .brief .di-ring b,.brief .di-ring b.brief-time{font-size:28px}
+}
+
+.brief-day {margin-bottom:16px;color:var(--muted);font-size:14px}
+@media(max-height:540px){.brief-day{margin-bottom:6px}}

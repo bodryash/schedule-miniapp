@@ -14546,49 +14546,63 @@ function adaptiveIntro() {
   const tomorrowKey = isoDate(tomorrow);
   const dayLabel = key => key === tomorrowKey ? copy("Завтра", "Tomorrow", "明天", "내일")
     : key === today ? copy("Сегодня", "Today", "今天", "오늘") : fmt(new Date(key + "T12:00:00"));
-  if (nextDate) {
-    if (!times.length) root.append(el("div", "", copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
-    root.append(el("h1", "", dayLabel(isoDate(nextDate))));
-  }
-  if (dial && !cancelled) {
-    const ring = el("div", "di-ring");
-    const total = current ? minutes(current.end) - minutes(current.start) : 60;
-    const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    arc.setAttribute("viewBox", "0 0 110 110");
-    arc.setAttribute("aria-hidden", "true");
-    arc.innerHTML = '<circle cx="55" cy="55" r="50" opacity=".14"/><circle cx="55" cy="55" r="50" pathLength="100" stroke-linecap="round"/>';
-    arc.lastElementChild.setAttribute("stroke-dasharray", Math.min(100, left * 100 / total) + " 100");
-    ring.append(arc);
-    ring.append(el("span", "", current ? copy("До конца", "Ends in", "距下课", "종료까지") : copy("До начала", "Starts in", "距上课", "시작까지")),
-      el("b", "", String(left)), el("span", "", copy("мин", "min", "分钟", "분")));
-    root.append(ring);
-  }
+  const concise = value => {
+    const project = " · " + t("Проект");
+    const title = value.endsWith(project) ? value.slice(0, -project.length) : value;
+    return tr(title.replace(/\s*\((?:проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|акад\.)[^)]*\)/gi, "")
+      .replace(/\s*[-–—]\s*ауд\..*$/i,"").split(/\s+[-–—]\s+(?=(?:первая|вторая) попытка)/i)[0].trim() || title);
+  };
+  const key = isoDate(nextDate || now);
+  const kind = cancelled ? copy("Отмена", "Cancelled", "已取消", "휴강")
+    : pending ? pending.kind : block ? datedAssessment(block.lesson) : "";
+  const countdown = dial && !cancelled;
+  const time = pending ? pending.start : block?.start;
+  const free = copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요");
+  const over = copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝");
+  root.classList.add("brief");
+  if (kind) root.classList.add("di-exam");
   if (block || pending) {
-    const kind = cancelled ? copy("Отмена", "Cancelled", "已取消", "휴강") :
-      pending ? pending.kind : datedAssessment(block.lesson);
-    const item = el("div", kind ? "di-item di-exam" : "di-item");
+    const hero = el("div", "di-ring");
+    const total = current ? minutes(current.end) - minutes(current.start) : 60;
+    const fraction = countdown ? Math.min(1, left / total) : null;
+    const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    arc.setAttribute("viewBox", "0 0 240 240");
+    arc.setAttribute("aria-hidden", "true");
+    arc.innerHTML = '<circle cx="120" cy="120" r="116" opacity=".18" stroke-width="1"/>' +
+      Array.from({ length: 60 }, (_, i) =>
+        '<path transform="rotate(' + (i * 6) + ' 120 120)" d="M120 13v' + (i%5 ? 3 : 8) + '" stroke-width="' +
+        (i%5 ? 1 : 2) + '" opacity="' + (i%5 ? .32 : .85) + '"/>').join("");
+    if (countdown) {
+      const angle = fraction * 2 * Math.PI;
+      arc.innerHTML += '<circle class="brief-arc" cx="120" cy="120" r="116" pathLength="100" stroke-width="4" stroke-linecap="round" transform="rotate(-90 120 120)" stroke-dasharray="' + (100*fraction) + ' 100"/>' +
+        '<circle class="brief-dot" cx="' + (120+116*Math.sin(angle)) + '" cy="' + (120-116*Math.cos(angle)) + '" r="4" fill="currentColor" stroke="none"/>';
+    }
+    const caption = countdown ? current ? copy("До конца", "Ends in", "距下课", "종료까지")
+      : copy("До начала", "Starts in", "距上课", "시작까지") : dayLabel(key);
+    hero.append(arc, el("span","",caption),
+      el("b",countdown ? "" : "brief-time",countdown ? String(left) : time || "?"),
+      el("span","",countdown ? copy("мин", "min", "分钟", "분") : nextDate && key === tomorrowKey ? fmt(nextDate) : group.title || group.id));
+    if (nextDate) root.append(el("div", "brief-day", times.length ? over : free));
+    root.append(hero);
+    const item = el("div", "di-item brief-subject" + (kind ? " di-exam" : ""));
     const room = !cancelled && (pending ? pending.room : block.room);
-    const time = pending ? pending.start || "?" : current ? "" : block.start;
-    const label = [kind, time].filter(Boolean).join(" · ");
-    if (label) item.append(el("span", "", label));
-    item.append(el("h2", "", tr(pending ? pending.subject : shownSubject(block.lesson))));
-    if (room) item.append(el("div", "", roomLabel(room)));
+    const status = current ? copy("Сейчас", "Now", "正在进行", "진행 중") : "";
+    const label = [status, kind, countdown && (current ? current.start + "–" + current.end : time)].filter(Boolean).join(" · ");
+    if (label) item.append(el("span","",label));
+    item.append(el("h2","",concise(pending ? pending.subject : shownSubject(block.lesson))));
+    if (room) item.append(el("div","brief-room",roomLabel(room)));
     root.append(item);
   } else {
-    root.append(el("h1", "", times.length
-      ? copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝")
-      : copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
+    root.append(el("div","brief-date",fmt(now)),el("h1","",times.length ? over : free));
   }
-  const credit = assessments.find(e => e.kind === t("Зачёт"));
+  const credit = assessments.find(e => (e.kind === t("Зачёт") || e.kind === t("Экзамен")) &&
+    (e.day > today || !e.start || !e.end || minutes(e.end) > clock));
   const alreadyShown = credit && (credit === pending || (block && !cancelled &&
-    datedAssessment(block.lesson) === credit.kind && credit.day === isoDate(nextDate || now) &&
-    credit.start === block.start));
+    kind === credit.kind && credit.day === key && credit.start === block.start && (!credit.target || credit.target === sessionTargetKey(block.lesson) || credit.subject.startsWith(block.lesson.subject))));
   if (credit && !alreadyShown) {
-    const reminder = el("div", "di-item di-exam");
-    const when = credit.day === today || credit.day === tomorrowKey
-      ? dayLabel(credit.day) + " · " + (credit.start || "?")
-      : new Intl.RelativeTimeFormat(LOCALE, { numeric: "always" }).format(daysUntil(credit.day, now), "day");
-    reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", tr(credit.subject)));
+    const reminder = el("div", "di-item di-exam brief-alert");
+    const when = dayLabel(credit.day) + " · " + (credit.start || "?");
+    reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", concise(credit.subject)));
     root.append(reminder);
   }
   // One pulse per visible stage. Ignore child animations and interrupted launches.
@@ -14607,6 +14621,20 @@ function adaptiveIntro() {
       part.addEventListener("animationstart", pulse);
     });
   }
+  const release = () => {
+    if (!splash.hasAttribute("data-reading")) return;
+    splash.removeAttribute("data-reading");
+    dropSplash();
+  };
+  splash.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0 || splash.classList.contains("splash--gone")) return;
+    if (!splash.setPointerCapture) return;
+    splash.setPointerCapture(event.pointerId);
+    splash.setAttribute("data-reading", "");
+  });
+  splash.addEventListener("lostpointercapture", release);
+  splash.addEventListener("pointercancel", release);
+  splash.addEventListener("pointerup", release);
   splash.append(root);
   splash.classList.add("has-intro");
   splash.addEventListener("click", dropSplash, { once: true });
@@ -14635,6 +14663,7 @@ async function finishSplash() {
 }
 
 function dropSplash() {
+  if (els.splash?.hasAttribute("data-reading")) return;
   const splash = els.splash;
   if (!splash || splash.classList.contains("splash--gone")) return;
   // Схлопываемся к полосе, а не к центру экрана: кажется, что день
