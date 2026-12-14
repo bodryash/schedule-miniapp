@@ -14440,12 +14440,17 @@ function revealSchedule() {
   try {
     // Подложка светлой темы меняет цвет независимо от текста и карточек.
     const root = document.documentElement;
-    const paint = getComputedStyle(root.classList.contains("bg-root") ? root : document.body).backgroundColor;
+    // При повторном входе на html пока ещё белый фон заставки.
+    // Меряем фон страницы до первого кадра, как в rememberLook().
+    const cached = root.classList.contains("bg-root");
+    if (cached) root.classList.remove("bg-root");
+    const paint = getComputedStyle(document.body).backgroundColor;
+    if (cached) root.classList.add("bg-root");
     if (/^#[c-f][0-9a-f][c-f][0-9a-f][c-f][0-9a-f]$/i.test(toHex(paint))) {
       root.style.backgroundColor = paint;
       root.classList.add("bg-root");
-      root.animate([{ backgroundColor: "#fff" }, { backgroundColor: paint }],
-        { duration: 1000, easing: "ease-in-out" });
+      root.animate([{ backgroundColor: "#fff" }, { backgroundColor: toHex(paint) }],
+        { duration: 1000, easing: "cubic-bezier(.32,.18,.62,.92)" });
     }
     const blocks = [...page.children].filter(node => {
       if (node.hidden || node.matches(".bar--schedule,.pc-aside,.menu-pop")) return false;
