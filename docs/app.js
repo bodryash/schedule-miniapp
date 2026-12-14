@@ -8742,7 +8742,7 @@ function initFlash() {
  * контрольная). Группы — по курсу факультета, предмет — по началу названия.
  */
 const SPECIALS = [
-  { tenant: "msu-fgp", course: 3, date: "2026-12-15", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Лексика · LSP", icon: "🎤", decks: ["fgp-dec15-lsp2", "fgp-dec15-economics", "fgp-dec15-lsp1"] },
+  { tenant: "msu-fgp", course: 3, date: "2026-12-15", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Лексика · LSP", icon: "🎤", decks: ["fgp-dec15-lsp2", "fgp-dec15-economics", "fgp-dec15-lsp1", "fgp-dec15-lsp10"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-27", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Устная часть", icon: "🎤", decks: ["fgp-lsp-10", "fgp-lsp-1"] },
   { tenant: "msu-fgp", course: 3, date: "2026-10-28", subject: /английский/i, title: "Midterm", kind: "Английский язык", part: "Письменная часть · изложение", icon: "✍️" },
 ];
@@ -13380,7 +13380,7 @@ function scrollToNow() {
   const box = card.getBoundingClientRect();
   if (box.top >= 0 && box.bottom <= window.innerHeight) return;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  card.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  card.scrollIntoView({ behavior: reduce || els.splash?.isConnected ? "instant" : "smooth", block: "center" });
 }
 
 /** Минуты с полуночи для строки «09:00». */
@@ -14353,8 +14353,6 @@ function dashboardCopy(ru, en, zh, ko) {
   return ({ en, zh, ko })[LANG] || ru;
 }
 
-// Show the actual schedule immediately. Animate the stable containers, not
-// individual lessons: notices can replace their DOM during the first frame.
 function dropSplash() {
   const splash = els.splash;
   if (!splash?.isConnected) return;
@@ -14366,51 +14364,169 @@ function dropSplash() {
   }, 350);
 }
 
-function finishSplash() {
-  els.lessons?.classList.add('no-cascade');
-  dropSplash();
-  if (els.schedule.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+// Одна шкала времени для всех блоков. Запускаем до первой отрисовки дня:
+// даже при быстрой загрузке не должно быть кадра с уже чёткими карточками.
+let openingSchedule = false;
+function revealSchedule() {
+  const page = els.schedule;
+  if (page.hidden || !page.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  function reveal() {
-    if (document.hidden) return;
-    document.removeEventListener("visibilitychange", reveal);
-    const bar = els.schedule.querySelector(".bar--schedule");
-    if (els.schedule.hidden || !bar?.animate || !els.lessons?.animate) return;
-    for (const effect of els.schedule.getAnimations?.({subtree:true}) || []) {
-      if (["tile-in", "appear", "nowcard-in"].includes(effect.animationName)) {
-        try { effect.finish(); } catch {}
+  // Telegram может подготовить WebView ещё под чатом.
+  if (document.hidden || tg?.isActive === false) {
+    const resume = () => {
+      if (document.hidden || tg?.isActive === false) return;
+      document.removeEventListener("visibilitychange", resume);
+      tg?.offEvent?.("activated", resume);
+      revealSchedule();
+    };
+    document.addEventListener("visibilitychange", resume);
+    tg?.onEvent?.("activated", resume);
+    return;
+  }
+
+  const animations = [];
+  const duration = 570;
+  const daysAt = 250;
+  const statusAt = 390;
+  const cardStep = 115;
+  let start = null;
+  let frame = 0;
+  // Размытая копия неподвижна внутри своего слоя. Во время перехода
+  // меняются только прозрачность и сдвиг, радиус blur не пересчитывается.
+  const mist = document.createElement("div");
+  mist.className = "schedule-mist";
+  mist.setAttribute("aria-hidden", "true");
+  mist.inert = true;
+  mist.style.cssText = "position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:8";
+  const animate = (node, frames, delay) => {
+    const animation = node.animate(frames, {
+      delay, duration, easing: "cubic-bezier(.4,0,.24,1)", fill: "backwards"
+    });
+    animations.push(animation);
+    if (start === null) animation.pause();
+    else animation.startTime = start;
+  };
+  const enter = (node, delay, first = false) => {
+    const from = "translate3d(0,12px,0)";
+    const to = "translate3d(0,0,0)";
+    if (!mist.isConnected && !node.matches(".gap")) {
+      const rect = node.getBoundingClientRect();
+      const copy = node.cloneNode(true);
+      copy.querySelector("#forum-btn")?.remove();
+      copy.removeAttribute("id");
+      for (const child of copy.querySelectorAll("[id]")) child.removeAttribute("id");
+      copy.style.cssText += ";position:absolute!important;pointer-events:none!important;margin:0!important;" +
+        "top:" + rect.top + "px!important;left:" + rect.left + "px!important;width:" + rect.width +
+        "px!important;height:" + rect.height + "px!important;-webkit-filter:blur(7px);filter:blur(7px);opacity:0;animation:none!important";
+      mist.append(copy);
+      animate(copy, [
+        { opacity: first ? .68 : .12, transform: from },
+        { opacity: .7, transform: "translate3d(0,9px,0)", offset: .24 },
+        { opacity: 0, transform: to }
+      ], delay);
+    }
+    animate(node, [
+      { opacity: .01, transform: from },
+      { opacity: .01, transform: "translate3d(0,9px,0)", offset: .22 },
+      { opacity: 1, transform: to }
+    ], delay);
+  };
+
+  const onScreen = node => {
+    const rect = node.getBoundingClientRect();
+    return rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+  };
+  const blocks = [...page.children].filter(node =>
+    node !== els.lessons && !node.hidden && !node.matches(".pc-aside,.menu-pop") && onScreen(node)
+  );
+  const lessonDelay = blocks.some(node => node.matches("#nowcard,#next")) ? 540 : 410;
+  function showCards() {
+    // Обновление замен или МФК может заменить карточки в середине входа.
+    // Новые карточки продолжают с того же момента, без второго каскада.
+    els.lessons.classList.add("no-cascade");
+    if (els.lessons.querySelector(".free-day")) {
+      enter(els.lessons, lessonDelay);
+      return;
+    }
+    const cards = [...els.lessons.children].filter(onScreen);
+    let step = 0;
+    for (const card of cards) {
+      enter(card, lessonDelay + Math.min(step, 3) * cardStep);
+      if (!card.matches(".gap")) step++;
+    }
+  }
+
+  const observer = new MutationObserver(() => {
+    try { showCards(); } catch { finish(); }
+  });
+  const input = ["pointerdown", "keydown", "wheel", "pagehide", "orientationchange"];
+  const timers = [];
+  function finish() {
+    openingSchedule = false;
+    cancelAnimationFrame(frame);
+    mist.remove();
+    observer.disconnect();
+    for (const event of input) window.removeEventListener(event, finish, true);
+    for (const timer of timers) clearTimeout(timer);
+    for (const animation of animations) animation.cancel();
+  }
+
+  openingSchedule = true;
+  try {
+    for (const node of blocks) {
+      const delay = node.matches(".bar--schedule") ? 0 :
+        node.id === "days" ? daysAt : node.matches("#nowcard,#next") ? statusAt : 135;
+      enter(node, delay, delay === 0);
+    }
+    showCards();
+    // Снимок не должен проигрывать собственные анимации (например, выходной).
+    const still = document.createElement("style");
+    still.textContent = ".schedule-mist * { animation:none!important; transition:none!important; pointer-events:none!important }";
+    mist.append(still);
+    document.body.append(mist);
+    if (!PC_WIDE?.matches) {
+      for (const control of [els.tabs, document.getElementById("forum-fab")]) {
+        if (control) animate(control, [{ opacity: .01 }, { opacity: 1 }], daysAt);
       }
     }
-    const fog = document.createElement("div");
-    fog.setAttribute("aria-hidden", "true");
-    fog.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:80;background:color-mix(in srgb,var(--bg) 42%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)";
-    document.body.append(fog);
-    const clean = () => fog.remove();
-    setTimeout(clean, 3000);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!fog.isConnected) return;
-      let previous, elapsed = 0;
-      function dissolve(now) {
-        if (!fog.isConnected) return;
-        if (previous !== undefined) elapsed += Math.min(48, now - previous);
-        previous = now;
-        const t = Math.min(1, elapsed / 760);
-        fog.style.opacity = String(1 - t * t * (3 - 2 * t));
-        if (t < 1) requestAnimationFrame(dissolve);
-        else clean();
+    observer.observe(els.lessons, { childList: true });
+    for (const event of input) window.addEventListener(event, finish, { capture: true, passive: true });
+    // На холодном старте рендерер может ещё собирать первый кадр.
+    // Держим начальное размытие, пока браузер не начал отдавать кадры.
+    let stable = 0, attempts = 0, last = 0;
+    function begin(now) {
+      stable = now - last < 42 ? stable + 1 : 0;
+      last = now;
+      if (stable < 4 && ++attempts < 12) {
+        frame = requestAnimationFrame(begin);
+        return;
       }
-      requestAnimationFrame(dissolve);
-      const enter = (node, shift, delay) => node.animate(
-        [{opacity:.3, translate:"0 " + shift + "px"}, {opacity:1, translate:"0 0"}],
-        {duration:580, delay, easing:"cubic-bezier(.22,.72,.26,1)", fill:"backwards"}
-      );
-      enter(bar, -7, 0);
-      enter(els.lessons, 14, 65);
-      haptic("light");
-    }));
+      if (page.hidden || document.hidden) return finish();
+      start = now;
+      try {
+        for (const animation of animations) animation.startTime = start;
+      } catch {
+        return finish();
+      }
+      for (const delay of [0, daysAt, lessonDelay]) {
+        timers.push(setTimeout(() => {
+          if (!document.hidden && !page.hidden) haptic(delay ? "select" : "light");
+        }, delay));
+      }
+      timers.push(setTimeout(finish, lessonDelay + 3 * cardStep + duration + 50));
+    }
+    timers.push(setTimeout(finish, 3200));
+    frame = requestAnimationFrame(begin);
+  } catch {
+    // В старых WebView оставляем день доступным даже при ошибке анимации.
+    finish();
   }
-  if (document.hidden) document.addEventListener("visibilitychange", reveal);
-  else reveal();
+}
+
+function finishSplash() {
+  els.lessons?.classList.add("no-cascade");
+  dropSplash();
+  revealSchedule();
 }
 
 /* ---------- Окна снизу: плавный уход для всех ---------- */
@@ -14878,6 +14994,7 @@ async function init() {
   }, 650);
   const tenantsReady = loadTenants();
   const namesReady = tenantsReady.then(loadTeacherNames).catch(() => {});
+  const mfkReady = tenantsReady.then(loadMfk);
   const scheduleReady = tenantsReady
     .then(() => fetch(dataFile("schedule.json"), { cache: "no-cache", signal: AbortSignal.timeout(8500) }))
     .then((response) => {
@@ -15141,7 +15258,7 @@ async function init() {
 
   }, 30_000);
 
-  loadMfk().then(() => {
+  mfkReady.then(() => {
     if (!els.schedule.hidden) showSchedule();
   });
   // Стили грузятся параллельно с расписанием, не задерживая заставку.
@@ -15152,7 +15269,15 @@ async function init() {
   // Полные имена преподавателей — в карточках пар. Ждём их недолго, пока
   // идёт заставка: дорисовывать потом значило бы сдвинуть карточки.
   if (group && !group.planner) {
-    await Promise.race([namesReady, new Promise((r) => setTimeout(r, 100))]);
+    await Promise.race([Promise.all([namesReady, mfkReady]), new Promise((r) => setTimeout(r, 100))]);
+  }
+  // При старте уже известна чётность недели. Не перекрашиваем все элементы
+  // из синего в оранжевый во время появления. Переход оставляем для листания.
+  if (group) {
+    const previous = document.body.style.transition;
+    document.body.style.transition = "none";
+    document.body.dataset.parity = weekParity(data.weeks) || "none";
+    requestAnimationFrame(() => { document.body.style.transition = previous; });
   }
   if (group?.teacher) {
     openTab("schedule");
@@ -15166,7 +15291,10 @@ async function init() {
   // Расписание уже нарисовано под заставкой — теперь она может собраться и уйти.
   finishSplash();
   // Материалы (объём, свет, шейдер) — после заставки, чтобы не мешать ей.
-  setTimeout(loadFx, SPLASH_MIN + 500);
+  setTimeout(function loadWhenStill() {
+    if (openingSchedule) setTimeout(loadWhenStill, 250);
+    else loadFx();
+  }, 500);
   // Пришли по ссылке «поделиться» — спросим, когда заставка уйдёт.
   setTimeout(acceptShared, SPLASH_MIN + 600);
   setTimeout(acceptInvite, SPLASH_MIN + 700);
@@ -15607,7 +15735,7 @@ window.addEventListener("scroll", () => syncHeadColor(), { passive: true });
     const splashUp = splash && splash.isConnected && !splash.hidden && getComputedStyle(splash).display !== "none" && Number(getComputedStyle(splash).opacity) > 0.05;
     // Ждём, пока уйдёт заставка: иначе подсказка показывалась под ней и
     // засчитывалась как увиденная.
-    if (!bar || bar.hidden || splashUp || document.body.classList.contains("onboarding")) return setTimeout(show, 300);
+    if (!bar || bar.hidden || splashUp || openingSchedule || document.body.classList.contains("onboarding")) return setTimeout(show, 300);
     try {
       localStorage.setItem(KEY, "1");
     } catch {}
