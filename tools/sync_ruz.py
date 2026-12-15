@@ -130,6 +130,17 @@ def main():
     target = folder / "schedule.json"
     if target.exists():
         old = json.loads(target.read_text(encoding="utf-8"))
+        # Группы с присланной сессией, которых ещё нет в РУЗ.
+        # Когда РУЗ добавит группу, приоритет у официальных данных.
+        imported = {g["id"] for g in groups}
+        manual = [g for g in old.get("groups", []) if g.get("manualSession") and g["id"] not in imported]
+        if manual:
+            ids = {g["id"] for g in manual}
+            extra = [row for row in old.get("lessons", []) if row["group"] in ids
+                     and any(day >= start.isoformat() for day in row.get("dates", []))]
+            active = {row["group"] for row in extra}
+            groups.extend(g for g in manual if g["id"] in active)
+            schedule["lessons"].extend(extra)
         if old.get("lessons") == schedule["lessons"] and old.get("groups") == groups:
             print(f"{args.id}: без изменений")
             return
