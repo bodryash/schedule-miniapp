@@ -1243,5 +1243,6 @@
   {"id": "mtuci-kt", "university": "МТУСИ", "faculty": "Колледж телекоммуникаций", "path": "mtuci-kt", "features": [], "short": "КТ"},
   {"id": "rut-miit-szhd", "university": "РУТ (МИИТ)", "faculty": "СЖД-141", "path": "rut-miit-szhd", "short": "СЖД", "features": []},
   {"id": "mpgu-zf", "university": "МПГУ", "faculty": "Зарубежная филология (очно-заочная)", "path": "mpgu-zf", "short": "МПГУ", "features": []},
-  {"id": "mpgu-fno", "university": "МПГУ", "faculty": "Факультет начального образования", "path": "mpgu-fno", "short": "МПГУ", "features": []}
+  {"id": "mpgu-fno", "university": "МПГУ", "faculty": "Факультет начального образования", "path": "mpgu-fno", "short": "МПГУ", "features": []},
+  {"id": "mpgu-fil-ofo", "university": "МПГУ", "faculty": "Институт филологии (очная форма)", "path": "mpgu-fil-ofo", "short": "МПГУ", "features": []}
 ]
