@@ -9,6 +9,15 @@ const DICT = window.I18N?.[LANG] || {};
 const LOCALE = { ru: "ru-RU", en: "en-GB", zh: "zh-CN", ko: "ko-KR" }[LANG] || "ru-RU";
 const LANG_KEY = "schedule.lang";
 
+// В старых WebView Telegram AbortController есть раньше AbortSignal.timeout.
+// Одинаковое ограничение времени для запуска, обновления и Подслушки.
+function requestTimeout(ms) {
+  if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 /** Перевод по русской строке-ключу; {n} подставляются. Нет перевода — русский. */
 function t(text, vars) {
   const template = DICT[text] ?? text;
@@ -427,7 +436,7 @@ async function loadNotices(group, retry = true) {
   // Режим преподавателя: групп много, объявления и отмены — у каждой свои.
   // В первой версии их не грузим, показываем чистое расписание.
   if (group.teacher || group.planner) {
-    notices = { ...notices, group: groupId, list: [], cancels: [], changes: [], homework: [], owner: false,
+    notices = { ...notices, group: groupId, pending: false, list: [], cancels: [], changes: [], homework: [], owner: false,
       canEdit: false, canComment: false, comments: new Map(), weeks: new Set([0, 1]) };
     renderNotices(false);
     return;
@@ -435,7 +444,7 @@ async function loadNotices(group, retry = true) {
   // Домашку при открытии берём только на показанную неделю; вторую —
   // когда до неё долистают. Так запрос вдвое легче.
   notices = {
-    group: groupId, signedIn,
+    group: groupId, signedIn, pending: signedIn,
     list: [],
     cancels: [],
     changes: [],
@@ -468,6 +477,7 @@ async function loadNotices(group, retry = true) {
     if (notices !== request) return;
     // Заблокированному расписание не показываем совсем.
     if (body.ban) return showBanned(body.ban);
+    notices.pending = false;
     notices.list = body.notices || [];
     notices.cancels = body.cancels || [];
     notices.changes = body.changes || [];
@@ -485,12 +495,17 @@ async function loadNotices(group, retry = true) {
     notices.deadlines = body.deadlines || [];
     if (tab === "deadlines") renderDeadlines();
     mergeCommentCounts(weekRange(selectedWeek), body.comments);
-    renderNotices(true);
+    const preparing = els.schedule.hidden && els.splash?.isConnected;
+    renderNotices(!preparing);
+    if (preparing) {
+      sendReminderSettings();
+      return; // Все правки применит первая отрисовка дня.
+    }
     if (tab === "week") showWeek();
     // Замены меняют саму карточку (время, преподавателя), поверх её не
     // наложить — перерисовываем день, только если он задет.
     if (notices.changes.some((c) => c.day === isoDate(dateOfDay(selectedDay)))) {
-      renderLessons(group, weekParity(data.weeks));
+      renderLessons(group, { quiet: true });
     }
     applyCancels();
     applyHomework();
@@ -500,6 +515,8 @@ async function loadNotices(group, retry = true) {
     sendReminderSettings();
   } catch {
     if (notices !== request) return;
+    notices.pending = false;
+    els.lessons.querySelectorAll(".lesson-tools--pending").forEach(node => node.classList.remove("lesson-tools--pending"));
     notices.group = null;
     if (retry) setTimeout(() => {
       if (notices === request && activeGroup()?.id === groupId) loadNotices(group, false);
@@ -594,8 +611,8 @@ function allCancels() {
   const key = data && group ? `${group.id}` : "";
   if (fileCancelsCache.key !== key || fileCancelsCache.data !== data) {
     const list = [];
-    for (const l of data?.lessons || []) {
-      if (!group || l.group !== group.id || !l.cancelOn) continue;
+    for (const l of data && group ? lessonsOf(group.id) : []) {
+      if (!l.cancelOn) continue;
       for (const day of l.cancelOn) list.push({ day, slots: [l.slot], subject: l.subject, subgroup: l.subgroup || 0, reason: t("Отмена по расписанию") });
     }
     fileCancelsCache = { key, data, list };
@@ -708,10 +725,8 @@ function applyCancels() {
         });
     note.textContent = cancel.reason ? `${label} · ${cancel.reason}` : label;
   }
-  refreshNow();
   refreshNext();
-  renderRibbon();
-  renderNowCard();
+  refreshNow();
 }
 
 /* ---------- Домашка ---------- */
@@ -780,6 +795,7 @@ function applyHomework() {
   const seen = new Set();
   for (const card of els.lessons.querySelectorAll(".card")) {
     card.querySelector(".hw")?.remove();
+    card.querySelector(".lesson-tools--pending")?.classList.remove("lesson-tools--pending");
     card.querySelector(".lesson-hw-tools")?.remove();
     card.querySelector(".owner-actions")?.remove();
     card.querySelector(".card-bignote")?.remove();
@@ -796,6 +812,8 @@ function applyHomework() {
     if (!subject || seen.has(subject)) continue;
     seen.add(subject);
 
+    // Не сдвигаем следующие пары, когда приходят права на комментарии.
+    if (notices.pending && els.cmSheet) lessonTools(card).classList.add("lesson-tools--pending");
     const items = homeworkFor(card);
     if (!items.length && !notices.canEdit && !notices.canComment) continue;
 
@@ -2658,9 +2676,13 @@ function refreshExamMode() {
 // Список МФК из личного кабинета МГУ: в расписании ФГП стоит только строка
 // «Межфакультетские учебные курсы МГУ», без названия курса и его времени.
 let MFK_LIST = null;
+let mfkRequest;
 
-async function loadMfk() {
-  if (MFK_LIST) return MFK_LIST;
+function loadMfk() {
+  return mfkRequest ||= fetchMfk();
+}
+
+async function fetchMfk() {
   try {
     // Межфакультетские курсы — особенность МГУ, у других их нет. Каталог
     // общий на весь университет, поэтому лежит один, рядом с ФГП.
@@ -3309,9 +3331,10 @@ function showWeek() {
 
   // Переключатель: две недели и месяц вперёд — кнопки понятнее листания.
   const month = el("button", weekMode === "month" ? "day active" : "day");
+  month.setAttribute("aria-pressed", String(weekMode === "month"));
   month.append(
     el("span", null, t("Месяц")),
-    el("span", "day-date", t("семестр"))
+    el("span", "day-date", t("Все даты"))
   );
   month.addEventListener("click", () => {
     if (weekMode === "month") return;
@@ -3324,8 +3347,9 @@ function showWeek() {
     // дальше — кнопка показывает ту неделю.
     ...[Math.min(-1, selectedWeek), 0, 1].map((week) => {
       const button = el("button", weekMode === "week" && week === selectedWeek ? "day active" : "day");
+      button.setAttribute("aria-pressed", String(weekMode === "week" && week === selectedWeek));
       button.append(
-        el("span", null, week === 0 ? t("Эта неделя") : week === 1 ? t("Следующая") : week === -1 ? t("Прошлая") : `${-week} ${t("нед. назад")}`),
+        el("span", null, week === 0 ? t("Эта неделя") : week === 1 ? t("Следующая неделя") : week === -1 ? t("Прошлая") : `${-week} ${t("нед. назад")}`),
         el("span", "day-date", `${SHORT_DATE.format(dateOfDay(1, week))}`)
       );
       button.addEventListener("click", () => {
@@ -3343,7 +3367,7 @@ function showWeek() {
   );
 
   if (weekMode === "month") {
-    els.weekParity.textContent = t("Весь семестр");
+    els.weekParity.hidden = true;
     els.weekRange.textContent = t("Месяц");
     els.weekBody.replaceChildren(renderMonth(group));
     return;
@@ -3676,8 +3700,9 @@ function openNote(card) {
   noteSheet.querySelector(".note-delete").hidden = !existing;
   noteSheet.querySelector(".note-error").hidden = true;
   noteSheet.hidden = false;
+  noteSheet.querySelector(".sheet").scrollTop = 0;
   haptic("light");
-  area.focus();
+  area.focus({ preventScroll: true });
 }
 
 function closeNote() {
@@ -4171,8 +4196,10 @@ function openOwn(event, forDate = null) {
   ownSheet.querySelector(".own-delete").hidden = !event;
   ownSheet.querySelector(".own-error").hidden = true;
   ownSheet.hidden = false;
+  ownSheet.querySelector(".sheet").scrollTop = 0;
   haptic("light");
-  if (!event) ownSheet.querySelector(".own-title").focus();
+  // На телефоне сначала видны дата, повтор и кнопка сохранения.
+  if (!event && matchMedia("(pointer: fine)").matches) ownSheet.querySelector(".own-title").focus({ preventScroll: true });
 }
 
 function closeOwn() {
@@ -5195,7 +5222,6 @@ function openRoomSheet(card, slots, kind = "room") {
   );
   roomSheet.replaceChildren(sheet);
   roomSheet.hidden = false;
-  document.body.classList.add("sheet-open");
   // Фокус в том же касании — клавиатура выезжает сразу.
   input.focus({ preventScroll: true });
   input.select?.();
@@ -5285,7 +5311,7 @@ const commentKey = (day, subject) => `${day}|${subject}`;
 
 /** Открыто ли окно снизу. Окон может не быть в закэшированном index.html. */
 function sheetOpen() {
-  return Boolean(document.querySelector(".sheet-backdrop:not([hidden])"));
+  return Boolean(document.querySelector(".sheet-backdrop:not([hidden]), #flash:not([hidden]), #photo-view:not([hidden])"));
 }
 
 /** Счётчики недели приходят целиком — заменяем её дни, остальные не трогаем. */
@@ -5595,8 +5621,8 @@ function languageTeachers(group, subject, subgroup) {
   const key = JSON.stringify([group, subject, subgroup]);
   if (!courses.has(key)) {
     const people = new Set();
-    for (const lesson of data.lessons) {
-      if (lesson.group !== group || lesson.subject !== subject || datedAssessment(lesson)) continue;
+    for (const lesson of lessonsOf(group)) {
+      if (lesson.subject !== subject || datedAssessment(lesson)) continue;
       if (subgroup != null && String(lesson.subgroup) !== String(subgroup)) continue;
       for (const person of teachersOf(lesson.teacher)) people.add(person.key);
     }
@@ -5920,6 +5946,11 @@ function fail(message) {
   // Ошибку не прячем за заставкой.
   dropSplash();
   els.error.textContent = message;
+  const retry = el("button", "primary", t("Попробовать снова"));
+  retry.type = "button";
+  retry.addEventListener("click", () => location.reload());
+  els.error.append(retry);
+  els.error.setAttribute("role", "alert");
   els.error.hidden = false;
 }
 
@@ -6066,7 +6097,7 @@ async function loadTenants() {
   } catch {
     // Испорченная запись — возьмём из сети.
   }
-  const fresh = fetch("data/tenants.json", { cache: "no-cache", signal: AbortSignal.timeout(5000) })
+  const fresh = fetch("data/tenants.json", { cache: "no-cache", signal: requestTimeout(5000) })
     .then((res) => (res.ok ? res.json() : null))
     .then((list) => {
       if (!list) return;
@@ -6478,6 +6509,7 @@ function fillDigits() {
         }
         document.body.dataset[pick.attr] = id;
         fillDigits();
+        pickDayFonts();
         refitDate();
       });
       row.append(chip);
@@ -6995,7 +7027,7 @@ function sessionExams(includePast = false) {
   const clock = now.getHours() * 60 + now.getMinutes();
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const own = group.teacher
-    ? data.lessons.filter((l) => teachersOf(l.teacher).some((p) => p.key === group.teacher))
+    ? rowsForTeacher(group.teacher)
     : lessonsOf(group.id).filter((l) => l.dates?.length && matchesPrefs(l, false));
   const seen = new Set();
   const out = [];
@@ -7054,14 +7086,14 @@ function renderExamBanner() {
   date.dateTime = next.day;
   card.append(
     date,
-    el("span", "exam-text", `${next.kind} · ${next.subject}`),
+    el("span", "exam-text", `${next.kind} · ${tr(next.subject)}`),
     el("span", "exam-till", tillLabel(days))
   );
   card.addEventListener("click", () => {
     haptic("light");
     openExams();
   });
-  examBox.replaceChildren(card);
+  if (!examBox.firstElementChild?.isEqualNode(card)) examBox.replaceChildren(card);
 }
 
 function openExams() {
@@ -7234,7 +7266,7 @@ function renderExams() {
     materials.addEventListener("click", () => openExamMaterials(body));
     materials.hidden = true;
     body.append(materials);
-    fetch(new URL("data/fgp-exam-materials.json", document.baseURI))
+    fetch(new URL("data/fgp-exam-materials.json", document.baseURI), { signal: requestTimeout(5000) })
       .then(response => response.ok ? response.json() : [])
       .then(subjects => {
         if (subjects.some(subject => subject.documents?.length)) materials.hidden = false;
@@ -7644,14 +7676,15 @@ function gridColor(subject) {
   return GRID_PALETTE[hash % GRID_PALETTE.length];
 }
 
-function shortSubject(name) {
-  // В клетке шириной в шестую часть экрана помещается слов пять-шесть букв:
-  // режем каждое слово по слогу, а не посреди как придётся.
-  const words = name.replace(/[«»"(),:]/g, " ").split(/\s+/).filter((w) => w && !/^(и|в|с|на|для|по|к)$/i.test(w));
-  return words
-    .slice(0, 3)
-    .map((w) => (w.length > 6 ? w.slice(0, 5).replace(/[аеёиоуыэюяьъй]+$/i, "") + "." : w))
-    .join(" ");
+// В узкой недельной сетке одно сокращение на строку. Полное название
+// остаётся в подсказке, доступном имени и расписании по нажатию.
+function weekWords(name) {
+  const words = name.replace(/[«»"(),:]/g, " ").split(/\s+/)
+    .filter((w) => w && !/^(и|в|с|на|для|по|к|of|the|and|in|for|to)$/i.test(w));
+  return (words.length ? words : [name]).slice(0, 3).map((w) => {
+    if (/^[\p{Script=Han}\p{Script=Hangul}]+$/u.test(w)) return w.slice(0, 3);
+    return w.length > 4 ? w.slice(0, 3) + "." : w;
+  });
 }
 
 /** Неделя без пар — дни списком, в каждом свои дела и кнопка «добавить». */
@@ -7678,59 +7711,64 @@ function renderPlannerWeek() {
 
 function renderWeekGrid(group) {
   if (group.planner) return renderPlannerWeek();
-  const bells = new Map(data.bells.map((b) => [b.n, b]));
-  const todayIso = isoDate(new Date());
+  const now = new Date();
+  const todayIso = isoDate(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  // Свой старт у экзамена, МФК или переноса важнее обычного звонка.
+  // Объединяем только одновременные занятия. «?» остаётся отдельной строкой.
+  const starts = new Set();
   const days = [];
-  let maxSlot = 0;
-  let minSlot = 99;
-  for (let day = 1; day <= 6; day++) {
+  for (let day = 1; day <= 7; day++) {
     const date = dateOfDay(day, selectedWeek);
-    const lessons = ownLessonsForDay(group, day, selectedWeek).filter((l) => !lessonCancelOn(l, isoDate(date)));
-    for (const l of lessons) {
-      maxSlot = Math.max(maxSlot, l.slot ?? 0);
-      minSlot = Math.min(minSlot, l.slot ?? 0);
-    }
+    const lessons = lessonsWithTimes(group, day, selectedWeek).filter((l) => !l.cancelled);
+    if (day === 7 && !lessons.length) break;
+    for (const item of lessons) starts.add(item.start);
     days.push({ day, date, lessons });
   }
   const grid = el("div", "wgrid");
-  if (minSlot > maxSlot) {
+  if (!starts.size) {
     grid.append(el("div", "week-empty", t("Пар нет")));
     return grid;
   }
-  grid.style.setProperty("--rows", String(maxSlot - minSlot + 1));
+  grid.style.setProperty("--week-days", String(days.length));
+  if (days.length === 7) els.weekRange.textContent = `${SHORT_DATE.format(days[0].date)} — ${SHORT_DATE.format(days[6].date)}`;
   grid.append(el("div", "wgrid-corner"));
   for (const { day, date } of days) {
     const head = el("div", isoDate(date) === todayIso ? "wgrid-day wgrid-day--today" : "wgrid-day");
     head.append(el("b", null, DAYS[day - 1].slice(0, 2)), el("span", null, String(date.getDate())));
     grid.append(head);
   }
-  const clock = new Date();
-  const nowMin = clock.getHours() * 60 + clock.getMinutes();
-  for (let slot = minSlot; slot <= maxSlot; slot++) {
-    const bell = bells.get(slot);
-    grid.append(el("div", "wgrid-time", slot === 0 ? "?" : bell?.start || String(slot)));
+  for (const start of [...starts].sort((a, b) => (a ? minutes(a) : -1) - (b ? minutes(b) : -1))) {
+    grid.append(el("div", "wgrid-time", start || "?"));
     for (const { day, date, lessons } of days) {
-      const here = lessons.filter((l) => (l.slot ?? 0) === slot);
+      const here = lessons.filter((l) => l.start === start);
       if (!here.length) {
         grid.append(el("div", "wgrid-cell wgrid-cell--empty"));
         continue;
       }
-      const first = here[0];
+      const first = here[0].lesson;
       const cell = el("button", "wgrid-cell");
       cell.type = "button";
-      cell.style.setProperty("--c", gridColor(first.subject));
-      const time = timesOf(first, bells);
-      if (time && isoDate(date) === todayIso) {
-        const [sh, sm] = time.start.split(":").map(Number);
-        const [eh, em] = time.end.split(":").map(Number);
-        if (nowMin >= sh * 60 + sm && nowMin < eh * 60 + em) cell.classList.add("wgrid-cell--now");
+      const assessment = here.some(({ lesson }) => {
+        const kind = datedAssessment(lesson);
+        return kind && kind !== t("Консультация");
+      });
+      cell.classList.toggle("wgrid-cell--assessment", assessment);
+      cell.style.setProperty("--c", assessment ? "var(--exam-ink)" : gridColor(first.subject));
+      if (start && isoDate(date) === todayIso && minutes(start) <= nowMin && here.some(({ end }) => end && nowMin < minutes(end))) {
+        cell.classList.add("wgrid-cell--now");
       }
-      const odd = here.length > 1 ? ` +${here.length - 1}` : "";
-      cell.append(el("b", null, shortSubject(tr(first.languageTitle || first.subject)) + odd));
-      if (first.room) cell.append(el("span", null, first.room.replace(/^ауд\.?\s*/i, "")));
+      const details = here.map(({ lesson }) => [datedAssessment(lesson), tr(shownSubject(lesson)), roomLabel(lesson.room)].filter(Boolean).join(" · "));
+      cell.title = [FULL_DATE.format(date), start || "?", ...details].join(" · ");
+      cell.setAttribute("aria-label", cell.title);
+      const name = tr(first.languageTitle || first.subject);
+      const short = el("b", "wgrid-short");
+      for (const word of weekWords(name)) short.append(el("span", null, word));
+      cell.append(short, el("b", "wgrid-long", name));
+      if (here.length > 1) cell.append(el("span", "wgrid-count", "+" + (here.length - 1)));
+      if (first.room) cell.append(el("span", "wgrid-room", first.room.replace(/^ауд\.?\s*/i, "")));
       if (first.week === "odd" || first.week === "even") cell.classList.add("wgrid-cell--parity");
       cell.addEventListener("click", () => {
-        haptic("light");
         selectedDay = day;
         openTab("schedule");
       });
@@ -7754,8 +7792,10 @@ let monthShift = 0;
 
 /** Номер недели (от текущей) для даты: dateOfDay(день, неделя) = дата. */
 function weekOfDate(date) {
-  const monday = new Date(weekStart);
-  return Math.floor((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - monday) / (7 * 86400000));
+  // Сравниваем календарные дни. При переходе на летнее время неделя
+  // между двумя понедельниками может длиться меньше 168 часов.
+  const utcDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.floor((utcDay(date) - utcDay(weekStart)) / (7 * 86400000));
 }
 
 /** Границы семестра в месяцах (год*12+месяц), с запасом на текущий. */
@@ -7787,14 +7827,17 @@ function lessonsWithTimes(group, day, week) {
 
 /** Свободные промежутки дня от часа и дольше, с 8:00 до 22:00. */
 function freeWindows(busy) {
+  // До занятия с неизвестным окончанием свободны только часы до его
+  // начала. Если неизвестно даже начало, свободное окно не гарантируем.
+  if (busy.some((b) => !b.start)) return [];
   const spans = busy
-    .filter((b) => b.start && b.end)
-    .map((b) => [minutes(b.start), minutes(b.end) <= minutes(b.start) ? 24 * 60 : minutes(b.end)])
+    .map((b) => [minutes(b.start), !b.end || minutes(b.end) <= minutes(b.start) ? 24 * 60 : minutes(b.end)])
     .sort((a, b) => a[0] - b[0]);
   const out = [];
   let from = 8 * 60;
   for (const [start, end] of spans) {
-    if (start - from >= 60) out.push([from, start]);
+    const until = Math.min(start, 22 * 60);
+    if (until - from >= 60) out.push([from, until]);
     from = Math.max(from, end);
   }
   if (22 * 60 - from >= 60) out.push([from, 22 * 60]);
@@ -7823,7 +7866,17 @@ function renderMonth(group) {
   const go = (step) => {
     haptic("select");
     monthShift += step;
-    els.weekBody.replaceChildren(renderMonth(group));
+    const updated = renderMonth(group);
+    els.weekBody.replaceChildren(updated);
+    const buttons = updated.querySelectorAll(".month-nav-btn");
+    const active = buttons[step < 0 ? 0 : 1];
+    (active.disabled ? buttons[step < 0 ? 1 : 0] : active).focus({ preventScroll: true });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      updated.querySelector(".mgrid").animate([
+        { opacity: 0.45, transform: `translateX(${step * 12}px)` },
+        { opacity: 1, transform: "none" },
+      ], { duration: 210, easing: "ease-out" });
+    }
   };
   prev.addEventListener("click", () => go(-1));
   next.addEventListener("click", () => go(1));
@@ -7847,10 +7900,9 @@ function renderMonth(group) {
       const cell = el("button", "mgrid-cell");
       cell.type = "button";
       const assessments = lessons.map(({ lesson }) => datedAssessment(lesson)).filter((kind) => kind && kind !== t("Консультация"));
-      if (assessments.length) {
-        cell.classList.add("mgrid-cell--assessment");
-        cell.setAttribute("aria-label", [FULL_DATE.format(date), ...new Set(assessments)].join(" · "));
-      }
+      if (assessments.length) cell.classList.add("mgrid-cell--assessment");
+      const label = [FULL_DATE.format(date), ...new Set(assessments)];
+      if (iso === todayIso) cell.setAttribute("aria-current", "date");
       if (past) cell.classList.add("mgrid-cell--past");
       if (iso === todayIso) cell.classList.add("mgrid-cell--today");
       // Без учёбы «свободный» — день без своих дел, а не без пар.
@@ -7871,13 +7923,18 @@ function renderMonth(group) {
       if (slots.size) {
         const starts = lessons.map((l) => l.start).filter(Boolean).sort();
         const ends = lessons.map((l) => l.end).filter(Boolean).sort();
-        // Коротко, чтобы влезло в клетку: «9–16:15», ровные часы — без «:00».
-        const short = (time) => time.replace(/^0/, "").replace(/:00$/, "");
+        const time = el("span", "mgrid-time");
         if (starts.length) {
           const lastEnd = ends.at(-1);
-          const times = lastEnd && lastEnd > starts.at(-1) ? [starts[0], lastEnd] : [starts[0]];
-          cell.append(el("span", "mgrid-time", times.map(short).join("–")));
+          const range = lastEnd && lastEnd > starts.at(-1) && lessons.every((item) => item.end);
+          time.append(el("span", null, starts[0]));
+          if (range) time.append(el("span", null, lastEnd));
+          label.push(range ? starts[0] + "–" + lastEnd : starts[0]);
+        } else {
+          time.textContent = "?";
+          label.push(t("Время уточняется"));
         }
+        cell.append(time);
         const dots = el("span", "mgrid-dots");
         for (let i = 0; i < Math.min(slots.size, 6); i++) dots.append(el("i"));
         cell.append(dots);
@@ -7886,9 +7943,11 @@ function renderMonth(group) {
         free++;
       }
       if (events.length) {
-        cell.append(el("span", "mgrid-own", events.slice(0, 3).map(ownIcon).join("") + (events.length > 3 ? "+" : "")));
+        label.push(t("Своих дел: {n}", { n: events.length }));
+        cell.append(el("span", "mgrid-own", ownIcon(events[0]) + (events.length > 1 ? "+" + (events.length - 1) : "")));
         if (!outside) own += events.length;
       }
+      cell.setAttribute("aria-label", label.join(" · "));
       cell.addEventListener("click", () => {
         haptic("light");
         openMonthDay(group, day, week);
@@ -7897,15 +7956,13 @@ function renderMonth(group) {
     }
   }
   const summary = el("div", "month-summary");
-  summary.append(
-    ...(group.planner
-      ? [el("span", null, t("Своих дел: {n}", { n: own }))]
-      : [
-          el("span", null, t("Учебных дней: {n}", { n: study })),
-          el("span", null, t("Свободных: {n}", { n: free })),
-          el("span", null, t("Своих дел: {n}", { n: own })),
-        ])
-  );
+  const stat = (label, number) => {
+    const item = el("span");
+    item.append(el("b", null, String(number)), document.createTextNode(label));
+    return item;
+  };
+  if (!group.planner) summary.append(stat(t("Дни учёбы"), study), stat(t("Без пар"), free));
+  summary.append(stat(t("Свои дела"), own));
   const hint = el("p", "month-hint", group.planner
     ? t("Нажмите на день — покажем свободное время и добавим своё дело.")
     : t("Нажмите на день — там можно отметить пропуск, посмотреть свободное время и добавить своё дело."));
@@ -7944,7 +8001,7 @@ function openMonthDay(group, day, week) {
   for (const item of lessons) {
     const row = el("div", item.cancelled ? "mday-row mday-row--cancelled" : "mday-row");
     const assessment = datedAssessment(item.lesson);
-    if (!item.cancelled && assessment === t("Зачёт")) row.classList.add("mday-row--credit");
+    if (!item.cancelled && assessment && assessment !== t("Консультация")) row.classList.add("mday-row--credit");
     const subject = shownSubject(item.lesson);
     row.append(
       el("span", "mday-time", [item.start, item.end].filter(Boolean).join("–") || (assessment ? "?" : "")),
@@ -8004,8 +8061,10 @@ function openMonthDay(group, day, week) {
   const freeBox = el("div", "mday-free");
   freeBox.append(el("span", "mday-free-title", t("Свободно")));
   if (windows.length) for (const w of windows) freeBox.append(el("span", "mday-free-slot", w));
-  else freeBox.append(el("span", "mday-free-none", t("весь день занят")));
-  if (live.every(item => item.start && item.end)) sheet.append(freeBox);
+  const uncertain = live.some((l) => !l.start || !l.end);
+  if (uncertain) freeBox.append(el("span", "mday-free-none", t("Время уточняется")));
+  else if (!windows.length) freeBox.append(el("span", "mday-free-none", t("весь день занят")));
+  sheet.append(freeBox);
 
   const add = el("button", "primary", t("+ Своё дело на этот день"));
   add.type = "button";
@@ -8190,7 +8249,7 @@ function renderRibbon() {
   const chips = [...examChips].map(([label, kind]) => chip(label, kind));
   const [nextEvent] = sessionExams();
   if (nextEvent) {
-    const countdown = chip(t(nextEvent.kind) + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
+    const countdown = chip(nextEvent.kind + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
     countdown.title = tr(nextEvent.subject);
     chips.unshift(countdown);
   }
@@ -8201,7 +8260,7 @@ function renderRibbon() {
   const daysLeft = weeks.length ? Math.ceil((new Date(`${weeks.at(-1).to}T23:59:59`) - new Date()) / 86400000) : null;
   const semester = () => {
     if (daysLeft !== null && daysLeft <= 0) return chips.push(chip(t("Семестр кончился"), "calm"));
-    if (daysLeft !== null && daysLeft <= 14) return chips.push(chip(t("Сессия через {d} дн.", { d: daysLeft }), "warn"));
+    if (!nextEvent && daysLeft !== null && daysLeft <= 14) return chips.push(chip(t("Сессия через {d} дн.", { d: daysLeft }), "warn"));
     if (wIndex >= 0) chips.push(chip(t("Неделя {k} из {n}", { k: wIndex + 1, n: weeks.length })));
   };
   if (!list.length) {
@@ -8242,21 +8301,22 @@ function renderRibbon() {
     const start = new Date(`${weeks[0].from}T00:00:00`);
     const end = new Date(`${weeks.at(-1).to}T23:59:59`);
     const share = Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
-    const btn = el("button", "sem-ring");
+    const actions = document.querySelector("#schedule .bar-actions");
+    const btn = actions?.querySelector(".sem-ring") || el("button", "sem-ring");
     btn.type = "button";
     btn.style.setProperty("--p", String(share));
     btn.setAttribute("aria-label", t("Прогресс семестра: {p}%", { p: Math.round(share * 100) }));
-    btn.append(el("span", "sem-ring-num", `${Math.round(share * 100)}%`));
-    btn.addEventListener("click", () => {
-      haptic("light");
-      openSemester();
-    });
-    // Кольцо — в шапку рядом с «•••»: в строке плашек оно переносилось
-    // на вторую строку и раздувало блок.
-    const actions = document.querySelector("#schedule .bar-actions");
-    actions?.querySelector(".sem-ring")?.remove();
-    if (actions) actions.prepend(btn);
-    else chips.push(btn);
+    if (!btn.firstChild) {
+      btn.append(el("span", "sem-ring-num"));
+      btn.addEventListener("click", () => {
+        haptic("light");
+        openSemester();
+      });
+      if (actions) actions.prepend(btn);
+      else chips.push(btn);
+    }
+    const percent = Math.round(share * 100) + "%";
+    if (btn.firstChild.textContent !== percent) btn.firstChild.textContent = percent;
   } else {
     document.querySelector("#schedule .bar-actions .sem-ring")?.remove();
   }
@@ -8298,7 +8358,8 @@ function renderNowCard() {
     return;
   }
   const subject = card.querySelector(".subject")?.textContent.trim() || "";
-  const room = card.querySelector(".room-badge")?.textContent.replace(/\s+/g, " ").trim() || "";
+  const room = [...(card.querySelector(".room-badge")?.childNodes || [])]
+    .map((n) => n.textContent.trim()).filter(Boolean).join(" ");
   const leftText = humanLeft(left);
   const label = mode === "now" ? t("Идёт сейчас") : t("Дальше");
   const until = mode === "now" ? t("до конца") : t("до начала");
@@ -8499,21 +8560,33 @@ async function loadBuiltinDecks(ids) {
   return out;
 }
 
+let flashClosing;
+let flashRequest = 0;
 async function openFlash(ids = []) {
-  flash.builtin = await loadBuiltinDecks(ids);
-  flashEl("flash").hidden = false;
-  document.body.classList.add("sheet-open");
+  const request = ++flashRequest;
+  const decks = await loadBuiltinDecks(ids);
+  if (request !== flashRequest) return;
+  flash.builtin = decks;
+  const box = flashEl("flash");
+  clearTimeout(flashClosing);
+  box.classList.remove("flash--out");
+  box.hidden = false;
   showDeckList();
+  flashEl("flash-close").focus({ preventScroll: true });
 }
 
 function closeFlash() {
   const box = flashEl("flash");
-  box.classList.add("flash--out");
-  setTimeout(() => {
+  if (box.hidden || box.classList.contains("flash--out")) return;
+  flashRequest++;
+  flash.deck = null;
+  const finish = () => {
     box.hidden = true;
     box.classList.remove("flash--out");
-  }, 260);
-  document.body.classList.remove("sheet-open");
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
+  box.classList.add("flash--out");
+  flashClosing = setTimeout(finish, 260);
 }
 
 function showDeckList() {
@@ -8521,6 +8594,7 @@ function showDeckList() {
   flashEl("flash-title").textContent = t("Карточки");
   flashEl("flash-back").style.visibility = "hidden";
   const body = flashEl("flash-body");
+  body.scrollTop = 0;
   const decks = [...flash.builtin.map((d) => ({ ...d, builtin: true })), ...myDecks()];
   const list = el("div", "deck-list");
   for (const deck of decks) {
@@ -8573,6 +8647,7 @@ function showDeckList() {
 }
 
 function startDeck(deck, favOnly = false) {
+  flashNextAt = 0;
   flash.deck = deck;
   flash.favOnly = favOnly;
   flash.fav = new Set(readLocal(favKey(deck.id), []));
@@ -8633,6 +8708,7 @@ function showCard() {
   const star = el("button", `flash-star${flash.fav.has(index) ? " flash-star--on" : ""}`, flash.fav.has(index) ? "★" : "☆");
   star.type = "button";
   star.setAttribute("aria-label", t("В избранное"));
+  star.setAttribute("aria-pressed", String(flash.fav.has(index)));
   star.addEventListener("pointerdown", (e) => e.stopPropagation());
   star.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -8642,47 +8718,61 @@ function showCard() {
     const on = flash.fav.has(index);
     star.textContent = on ? "★" : "☆";
     star.classList.toggle("flash-star--on", on);
-    star.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+    star.setAttribute("aria-pressed", String(on));
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      star.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+    }
     haptic(on ? "success" : "light");
   });
   scene.append(inner, star);
-  let handled = false;
+  inner.setAttribute("role", "button");
+  inner.tabIndex = 0;
+  inner.setAttribute("aria-label", flash.flipped ? front + " · " + back : front);
+  let drag = null;
+  let suppressTap = false;
   const flip = () => {
+    if (inner.dataset.answered || !flash.deck) return;
     flash.flipped = !flash.flipped;
     inner.classList.toggle("flash-card--flipped", flash.flipped);
+    inner.setAttribute("aria-label", flash.flipped ? front + " · " + back : front);
     haptic("select");
   };
-  scene.addEventListener("click", () => { if (!handled) flip(); });
-  // Свайп: вправо — знаю, влево — ещё раз.
-  let startX = null;
-  let startY = 0;
-  scene.addEventListener("pointerdown", (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    handled = false;
-    startY = e.clientY;
-    startX = e.clientX;
+  scene.addEventListener("click", () => { if (!suppressTap) flip(); });
+  inner.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    if (!event.repeat) flip();
   });
-  scene.addEventListener("pointercancel", () => { startX = null; inner.style.transform = ""; });
-  scene.addEventListener("lostpointercapture", (e) => {
-    if (e.target !== scene) return;
-    startX = null;
-    inner.style.transform = "";
+  // Карточка следует за пальцем без задержки CSS-переворота. Двигается
+  // вся сцена, поэтому при коротком свайпе оборот не меняется.
+  inner.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || inner.dataset.answered || performance.now() < flashNextAt) return;
+    suppressTap = false;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    inner.setPointerCapture?.(e.pointerId);
+    scene.style.transition = "none";
   });
-  scene.addEventListener("pointermove", (e) => {
-    if (!e.isPrimary || startX === null) return;
-    const dx = e.clientX - startX;
-    if (Math.abs(dx) > 8 && !scene.hasPointerCapture(e.pointerId)) scene.setPointerCapture(e.pointerId);
-    if (Math.abs(dx) > 8) inner.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)${flash.flipped ? " rotateY(180deg)" : ""}`;
+  inner.addEventListener("pointermove", (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x;
+    if (!suppressTap && (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(e.clientY - drag.y))) return;
+    suppressTap = true;
+    scene.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
   });
-  scene.addEventListener("pointerup", (e) => {
-    if (!e.isPrimary || startX === null) return;
-    const dx = e.clientX - startX;
-    startX = null;
-    inner.style.transform = "";
-    handled = true;
-    if (Math.abs(dx) > 90) answer(dx > 0, inner, Math.sign(dx));
-    else if (Math.abs(dx) < 9 && Math.abs(e.clientY - startY) < 9) flip();
-  });
+  const stopDrag = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x;
+    drag = null;
+    if (e.type === "pointerup" && suppressTap && Math.abs(dx) >= Math.min(scene.clientWidth * 0.28, 90)) {
+      answer(dx > 0, inner, Math.sign(dx));
+    } else {
+      scene.style.transition = "transform 180ms ease-out";
+      scene.style.transform = "";
+    }
+  };
+  inner.addEventListener("pointerup", stopDrag);
+  inner.addEventListener("pointercancel", stopDrag);
+  inner.addEventListener("lostpointercapture", stopDrag);
 
   const buttons = el("div", "flash-buttons");
   const again = el("button", "flash-btn flash-btn--again", t("Следующая"));
@@ -8701,9 +8791,16 @@ function showCard() {
     showCard();
   });
   body.replaceChildren(progress, stats, scene, buttons, swap);
+  body.scrollTop = 0;
 }
 
+let flashNextAt = 0;
 function answer(known, inner, dir) {
+  // Пока предыдущая карточка уезжает, повторный тап не должен списать следующую.
+  if (inner.dataset.answered || !inner.isConnected || !flash.deck || !flash.queue.length) return;
+  if (performance.now() < flashNextAt) return;
+  flashNextAt = performance.now() + 180;
+  inner.dataset.answered = "1";
   const index = flash.queue.shift();
   if (known) {
     flash.known.add(index);
@@ -8716,13 +8813,37 @@ function answer(known, inner, dir) {
     haptic("light");
   }
   flash.flipped = false;
-  inner.animate(
-    [{ transform: inner.style.transform || "none", opacity: 1 }, { transform: `translateX(${dir * 420}px) rotate(${dir * 18}deg)`, opacity: 0 }],
-    { duration: 260, easing: "ease-in" }
-  ).finished.then(showCard, showCard);
+  const next = () => {
+    // Успели открыть другую колоду, поменять направление или выйти.
+    if (inner.isConnected && flash.deck) showCard();
+  };
+  const scene = inner.parentNode;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !scene.animate) return next();
+  scene.animate(
+    [{ transform: scene.style.transform || "none", opacity: 1 },
+     { transform: `translateX(${dir * 110}%) rotate(${dir * 14}deg)`, opacity: 0 }],
+    { duration: 210, easing: "ease-in" }
+  ).finished.then(next, next);
 }
 
 function initFlash() {
+  const box = flashEl("flash");
+  if (!box) return;
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-labelledby", "flash-title");
+  document.addEventListener("keydown", (event) => {
+    if (box.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      if (flash.deck) showDeckList();
+      else closeFlash();
+    } else if (flash.deck && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      const inner = box.querySelector(".flash-card");
+      const right = event.key === "ArrowRight";
+      if (inner && !event.repeat) answer(right, inner, right ? 1 : -1);
+    } else return;
+    event.preventDefault();
+  });
   flashEl("flash-close")?.addEventListener("click", closeFlash);
   flashEl("flash-back")?.addEventListener("click", showDeckList);
   flashEl("flash-file")?.addEventListener("change", async (event) => {
@@ -8779,10 +8900,10 @@ function applySpecials() {
   const end = cards.map((c) => c.dataset.end).filter(Boolean).sort().at(-1) || "";
   const box = el("div", "special");
   const head = el("div", "special-head");
-  head.append(el("span", "special-badge", rule.kind), el("span", "special-time", start && end ? `${start} – ${end}` : ""));
+  head.append(el("span", "special-badge", t(rule.kind)), el("span", "special-time", start && end ? `${start} – ${end}` : ""));
   const title = el("div", "special-title");
   title.append(el("span", "special-icon", rule.icon), el("span", null, rule.title));
-  box.append(head, title, el("div", "special-part", rule.part), el("div", "special-luck", "Удачи! 🍀"));
+  box.append(head, title, el("div", "special-part", t(rule.part)), el("div", "special-luck", t("Удачи! 🍀")));
   if (rule.decks) {
     const study = el("button", "special-study", t("🃏 Учить выражения"));
     study.type = "button";
@@ -8940,7 +9061,7 @@ function renderDeadlines() {
 function groupSubjects() {
   const group = activeGroup();
   if (!group || !data) return [];
-  return [...new Set(data.lessons.filter((l) => l.group === group.id).map((l) => l.subject))].sort((a, b) => a.localeCompare(b, "ru"));
+  return [...new Set(lessonsOf(group.id).map((l) => l.subject))].sort((a, b) => a.localeCompare(b, "ru"));
 }
 
 function openDeadline(item = null) {
@@ -8971,7 +9092,6 @@ function openDeadline(item = null) {
   document.getElementById("dl-error").hidden = true;
   syncDeadlineSheet();
   sheet.hidden = false;
-  document.body.classList.add("sheet-open");
 }
 
 /** Подпись под заголовком и выбранная кнопка срока — по текущим полям. */
@@ -8991,12 +9111,15 @@ function slideSheetAway(sheet) {
   // Курсор в поле — сначала убираем клавиатуру, иначе её уход и перестройка
   // экрана совпадали с анимацией закрытия, и окно дёргалось.
   if (sheet.contains(document.activeElement)) document.activeElement.blur();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    sheet.hidden = true;
+    return;
+  }
   sheet.classList.add("sheet-backdrop--out");
   setTimeout(() => {
     sheet.hidden = true;
     sheet.classList.remove("sheet-backdrop--out");
   }, 300);
-  document.body.classList.remove("sheet-open");
 }
 
 function closeDeadline() {
@@ -9545,6 +9668,7 @@ function openLessonView(card) {
   slot.style.height = head.offsetHeight + "px";
 
   lessonView = { refreshManagement, dim, group, surface, scroller, head, slot, chrome: [bar, rest], panel, radius };
+  document.body.classList.add("lesson-open");
   dim.addEventListener("click", closeLessonView);
   dragToClose(lessonView);
 
@@ -9672,14 +9796,11 @@ function closeLessonView(instant = false) {
     tg.BackButton.offClick(closeLessonView);
     tg.BackButton.hide();
   }
-  try {
-    tg?.enableVerticalSwipes?.();
-  } catch {
-    // Старый Telegram без этой возможности.
-  }
+  syncOverlaySwipes();
   const { dim, group, surface, scroller, head, panel, radius } = view;
   const finish = () => {
     if (card) card.style.visibility = "";
+    if (!lessonView) document.body.classList.remove("lesson-open");
     dim.remove();
     group.remove();
     head.remove();
@@ -9872,8 +9993,33 @@ function renderCalendar() {
   );
 }
 
+// Повторное чтение той же группы для 35 дат не должно 35 раз обходить
+// все факультетские пары. Кэшируем только исходные строки: настройки,
+// отмены и замены применяются заново для каждого дня.
+const lessonIndex = new WeakMap();
+function indexedLessons() {
+  const rows = data.lessons;
+  let index = lessonIndex.get(rows);
+  // У преподавателя массив пополняется при загрузке других факультетов.
+  if (!index || index.size !== rows.length) {
+    index = { size: rows.length, groups: new Map(), teachers: new Map() };
+    lessonIndex.set(rows, index);
+  }
+  return index;
+}
+
 function lessonsOf(groupId) {
-  return data.lessons.filter((l) => l.group === groupId);
+  const { groups } = indexedLessons();
+  if (!groups.has(groupId)) groups.set(groupId, data.lessons.filter((l) => l.group === groupId));
+  return groups.get(groupId);
+}
+
+function rowsForTeacher(key) {
+  const { teachers } = indexedLessons();
+  if (!teachers.has(key)) {
+    teachers.set(key, data.lessons.filter((l) => teachersOf(l.teacher).some((p) => p.key === key)));
+  }
+  return teachers.get(key);
 }
 
 function subgroupsOf(groupId, subject) {
@@ -10602,7 +10748,31 @@ function onboardShow(step, direction) {
   }
 }
 
+let pickerClosing;
+
+function closePicker() {
+  if (pickerClosing || els.picker.hidden) return;
+  const destination = tab === "picker" ? "today" : tab;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !els.picker.animate) {
+    openTab(destination);
+    return;
+  }
+  const animation = els.picker.animate(
+    [{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 8px" }],
+    { duration: 180, easing: "ease-in-out", fill: "forwards" }
+  );
+  pickerClosing = animation;
+  animation.finished.then(() => {
+    if (!els.picker.hidden) openTab(destination);
+  }, () => {}).finally(() => {
+    animation.cancel();
+    if (pickerClosing === animation) pickerClosing = null;
+  });
+}
+
 function showPicker() {
+  pickerClosing?.cancel();
+  pickerClosing = null;
   els.schedule.hidden = true;
   els.week.hidden = true;
   if (els.queues) els.queues.hidden = true;
@@ -10717,7 +10887,7 @@ function settingsPageHasContent(page) {
 function settingsSummary(id) {
   const group = activeGroup();
   if (id === "study") return group ? `${groupLabel(group)} · ${tenant().short || tenant().faculty}` : t("Выберите группу");
-  if (id === "look") return [{ auto: t("Как в Telegram"), light: t("Светлая"), dark: t("Тёмная") }[scheme()], COLOR_THEMES.find(([c]) => c === colorTheme())?.[1]].filter(Boolean).join(" · ");
+  if (id === "look") return [{ auto: t("Как в Telegram"), light: t("Светлая"), dark: t("Тёмная") }[scheme()], t(COLOR_THEMES.find(([c]) => c === colorTheme())?.[1] || "")].filter(Boolean).join(" · ");
   if (id === "lang") return els.lang?.selectedOptions[0]?.text || "";
   if (id === "remind") return prefs.remindMorning || prefs.remindBefore ? t("Включены") : t("Выключены");
   return "";
@@ -10852,7 +11022,8 @@ function openTab(name, { scrollToTop = true } = {}) {
   // Меряем на следующем кадре, когда новый раздел уже показан: у одних
   // разделов есть полоса прокрутки, у других нет, и от этого вся панель
   // меняет ширину на несколько пикселей — капля вставала бы мимо.
-  requestAnimationFrame(() => moveDrop(name));
+  const firstShow = els.tabs?.hidden;
+  requestAnimationFrame(() => moveDrop(name, !firstShow));
   els.free.hidden = true;
   els.picker.hidden = true;
   const forumBox = document.getElementById("forum");
@@ -10863,9 +11034,7 @@ function openTab(name, { scrollToTop = true } = {}) {
   els.schedule.hidden = name !== "schedule";
   els.search.hidden = name !== "search";
   if (els.tabs) {
-    const wasHidden = els.tabs.hidden;
     els.tabs.hidden = false;
-    if (wasHidden) requestAnimationFrame(() => moveDrop(name, false));
     // Место полосы меряем и без ожидания кадра: свёрнутое приложение кадров
     // не рисует, и полоса осталась бы неприбитой до первого поворота экрана.
     setTimeout(pinTabs, 0);
@@ -10913,8 +11082,7 @@ function renderPcAside() {
       const index = selectedDay - 1 + step;
       const week = selectedWeek + Math.floor(index / 7);
       const day = (index % 7) + 1;
-      if (day === 7) continue;
-      const list = ownLessonsForDay(group, day, week);
+      const list = ownLessonsForDay(group, day, week).filter((l) => !lessonCancelOn(l, isoDate(dateOfDay(day, week))));
       if (list.length) found = { day, week, list };
     }
     if (found) {
@@ -11030,13 +11198,7 @@ function lessonsForDay(group, day, week) {
   const iso = isoDate(date);
   const list = group.teacher
     ? teacherLessons(group.teacher, parity, day, iso)
-    : data.lessons.filter(
-        (l) =>
-          l.group === group.id &&
-          l.day === day &&
-          onDate(l, parity, iso) &&
-          matchesPrefs(l, false)
-      );
+    : lessonsOf(group.id).filter((l) => l.day === day && onDate(l, parity, iso) && matchesPrefs(l, false));
   const changed = list.map((lesson) => {
     const effective = withChange(lesson, date);
     return datedAssessment(lesson) ? { ...effective, sessionTarget: sessionTargetKey(lesson) } : effective;
@@ -11082,10 +11244,6 @@ function ownLessonsForDay(group, day, week) {
 // Куда перелистнули: дата в шапке уезжает в ту же сторону, что и страница.
 let pendingLabel = 0;
 
-// Когда пришли отмены и замены — заставка ждёт их, чтобы не считать
-// отменённую пару.
-let noticesReady = Promise.resolve();
-
 /**
  * Дата меняется как на табло: старая уезжает в сторону листания и гаснет,
  * новая выезжает следом. Поверх друг друга они не стоят ни кадра.
@@ -11095,6 +11253,36 @@ let noticesReady = Promise.resolve();
  * «Понедельник, 28 сентября» переносилась — шапка меняла высоту, и при
  * листании прыгал весь экран. Длинную дату чуть уменьшаем, чтобы влезла.
  */
+// Шапка использует выбранный шрифт с font-display: swap. Фиксируем только ширину цифр.
+function dayFonts() {
+  const { head, digits } = document.body.dataset;
+  const title = head === "tall" ? "Oswald" : head === "pixel" ? "Pixelify Sans" : "";
+  const numbers = digits === "tall" ? "Bebas Neue" : digits === "pixel" ? "Pixelify Sans" : "";
+  return [
+    [els.dateLabel, "font-family", title && '600 32px "' + title + '"', FULL_DATE.format(dateOfDay(selectedDay))],
+    [els.schedule, "--digits", numbers && '400 24px "' + numbers + '"', "01:23"]
+  ];
+}
+
+function prepareDayFonts() {
+  if (!document.fonts?.load) return;
+  return Promise.all(dayFonts().map(([, , face, text]) =>
+    face && document.fonts.load(face, text).catch(() => {})
+  ));
+}
+
+function pickDayFonts() {
+  if (!document.fonts?.check) return;
+  for (const [node, prop, face, text] of dayFonts()) {
+    if (!node || node === els.dateLabel) continue;
+    if (face && !document.fonts.check(face, text)) {
+      node.style.setProperty(prop, "system-ui, -apple-system, sans-serif");
+    } else {
+      node.style.removeProperty(prop);
+    }
+  }
+}
+
 function fitDateLabel(text) {
   const label = els.dateLabel;
   label.style.fontSize = "";
@@ -11133,6 +11321,7 @@ function setDateLabel(text, direction) {
   // из них текст давал три даты разом.
   const from = label.dataset.target || label.textContent;
   if (from === text) return;
+  pickDayFonts();
   label.dataset.target = text;
   fitDateLabel(text);
   // Прошлый переход не доиграл — обрываем его, чтобы надписи не копились.
@@ -11193,7 +11382,9 @@ function showSchedule() {
   // Без учёбы чётность недели ни к чему.
   els.weekLabel.hidden = Boolean(group?.planner);
 
-  renderDays();
+  // При переходе внутри недели факты о днях не меняются. Обновляем
+  // только выбор, сохраняя полосу, её прокрутку и активное нажатие.
+  if (!direction || !selectVisibleDay()) renderDays();
   renderPcAside();
   renderRemindAsk();
   renderEvent();
@@ -11209,7 +11400,7 @@ function showSchedule() {
   }
   renderSeason();
   loadNotes().then(applyNotes);
-  noticesReady = loadNotices(group);
+  loadNotices(group);
   ensureHomeworkWeek(selectedWeek);
 }
 
@@ -11224,29 +11415,32 @@ dayDrop.setAttribute("aria-hidden", "true");
 // белела раньше, чем капля доезжала, и на миг пропадала на светлом фоне.
 const dayDropInner = el("span", "days-drop-inner");
 dayDrop.append(dayDropInner);
+dayDrop.inert = true;
 let dayDropPlaced = false;
 let daysShown = false;
 let lastDayIndex = -1;
 
-function placeDayDrop() {
+function placeDayDrop(rebuild = true) {
   const active = els.days.querySelector(":scope > .day.active");
   if (!active) return;
   dayDrop.classList.toggle("days-drop--assessment", active.classList.contains("day--assessment"));
   // Первый раз ставим без движения — иначе капля выезжала бы из угла.
   if (!dayDropPlaced) dayDrop.classList.add("days-drop--still");
   // Копии плиток стоят в капле на тех же местах, что и сами плитки.
-  const ghosts = [...els.days.querySelectorAll(":scope > .day")].map((tile) => {
-    const ghost = tile.cloneNode(true);
-    // Копия — не выбранный день: искать его должны только среди настоящих.
-    ghost.classList.remove("active");
-    ghost.tabIndex = -1;
-    ghost.style.left = `${tile.offsetLeft}px`;
-    ghost.style.top = `${tile.offsetTop}px`;
-    ghost.style.width = `${tile.offsetWidth}px`;
-    ghost.style.height = `${tile.offsetHeight}px`;
-    return ghost;
-  });
-  dayDropInner.replaceChildren(...ghosts);
+  if (rebuild) {
+    const ghosts = [...els.days.querySelectorAll(":scope > .day")].map((tile) => {
+      const ghost = tile.cloneNode(true);
+      // Копия — не выбранный день: искать его должны только среди настоящих.
+      ghost.classList.remove("active");
+      ghost.tabIndex = -1;
+      ghost.style.left = `${tile.offsetLeft}px`;
+      ghost.style.top = `${tile.offsetTop}px`;
+      ghost.style.width = `${tile.offsetWidth}px`;
+      ghost.style.height = `${tile.offsetHeight}px`;
+      return ghost;
+    });
+    dayDropInner.replaceChildren(...ghosts);
+  }
   const x = active.offsetLeft;
   const y = active.offsetTop;
   dayDrop.style.width = `${active.offsetWidth}px`;
@@ -11330,6 +11524,29 @@ function renderDayEnd() {
   return null;
 }
 
+function selectVisibleDay() {
+  const week = Math.floor(lastDayIndex / DAYS.length);
+  if (!daysShown || week !== selectedWeek) return false;
+  const next = els.days.querySelector(`:scope > .day[data-index="${dayIndex()}"]`);
+  const old = els.days.querySelector(":scope > .day.active");
+  if (!old || !next) return false;
+  old.classList.remove("active", "day--pop");
+  old.setAttribute("aria-pressed", "false");
+  next.classList.add("active", "day--pop");
+  next.setAttribute("aria-pressed", "true");
+  const visible = dayDropInner.querySelector(".day--pop");
+  visible?.classList.remove("day--pop");
+  dayDropInner.querySelector(`[data-index="${dayIndex()}"]`)?.classList.add("day--pop");
+  lastDayIndex = dayIndex();
+  placeDayDrop(false);
+  if (els.month) {
+    const month = MONTH_NAME.format(dateOfDay(selectedDay));
+    els.month.textContent = month[0].toUpperCase() + month.slice(1);
+  }
+  keepSelectedVisible();
+  return true;
+}
+
 function renderDays() {
   const nodes = [];
   const todayIso = isoDate(new Date());
@@ -11355,6 +11572,9 @@ function renderDays() {
 
       const btn = el("button", active ? "day active" : "day");
       btn.dataset.week = week;
+      btn.dataset.index = week * DAYS.length + day - 1;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.setAttribute("aria-label", FULL_DATE.format(date));
       if (day === 1) btn.classList.add("day--week-start");
       if (isoDate(date) === todayIso) btn.classList.add("day--today");
       // День праздника — огонёк в углу плитки, у тех, чей это праздник.
@@ -11546,8 +11766,7 @@ function renderFreeDay() {
   if (els.splash?.isConnected && !els.splash.classList.contains("splash--gone")) node.classList.add("free-day--pre");
   const date = dateOfDay(selectedDay);
   const [emoji, title, line] = freeDayPhrase(date);
-  // Сцена: значок падает сверху и пружинит, под ним расходится круг, вокруг
-  // всплывают искры. Подписи поднимаются следом — день «собирается» за секунду.
+  // Значок, подпись и действие входят вместе с небольшим сдвигом во времени.
   const stage = el("div", "free-day-stage");
   stage.append(el("span", "free-day-halo"));
   stage.append(el("div", "free-day-emoji", emoji));
@@ -11560,7 +11779,7 @@ function renderFreeDay() {
   // Плюс нарисован, а не символом: у «+» в шрифтах разная посадка, на iPhone он съезжал.
   plus.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   add.append(plus, document.createTextNode(t("Добавить своё дело")));
-  add.addEventListener("click", () => openOwn(null));
+  add.addEventListener("click", () => openOwn(null, date));
   caption.append(add);
   node.append(caption);
   return node;
@@ -11572,9 +11791,8 @@ function renderFreeDay() {
  */
 function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(day))) {
   const merged = new Map();
-  for (const l of data.lessons) {
+  for (const l of rowsForTeacher(key)) {
     if (l.day !== day || !onDate(l, parity, iso)) continue;
-    if (!teachersOf(l.teacher).some((p) => p.key === key)) continue;
     const id = [l.slot, l.subject, l.type, l.room, l.week, l.start, l.end, l.foreign || ""].join("|");
     if (!merged.has(id)) merged.set(id, { ...l, subgroup: null, groups: [] });
     merged.get(id).groups.push(l.groupLabel || groupById(l.group)?.title || l.group);
@@ -11594,12 +11812,16 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
   });
 }
 
-function renderLessons(group) {
+function renderLessons(group, { quiet = false } = {}) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
 
   if (list.length === 0) {
+    // Переход относится к этому дню, в том числе когда занятий нет.
+    els.lessons.classList.toggle("is-swap", Boolean(enterFrom));
+    els.lessons.classList.toggle("no-cascade", quiet || openingSchedule || Boolean(els.splash?.isConnected));
+    enterFrom = 0;
     // Пар нет, но свои дела в этот день могут быть — они под картинкой дня.
     const own = [];
     placeOwn(own, dateOfDay(selectedDay));
@@ -11680,7 +11902,7 @@ function renderLessons(group) {
   // Пришли листанием — новый день въезжает с той стороны, откуда его тянули.
   const from = enterFrom * 64;
   enterFrom = 0;
-  els.lessons.classList.remove("no-cascade");
+  els.lessons.classList.toggle("no-cascade", !from && (quiet || openingSchedule || els.splash?.isConnected));
   // Листали — пары проявляются из размытия, как дата в шапке.
   els.lessons.classList.toggle("is-swap", from !== 0);
   nodes.forEach((node, i) => {
@@ -11711,7 +11933,8 @@ function renderLessons(group) {
   applyCancels();
   applyHomework();
   refreshFreedom();
-  if (!focusedTarget) scrollToNow();
+  // Текущая пара уже открывается по нажатию «Сейчас». Самопрокрутка
+  // до её карточки при входе уводила с экрана заголовок и весь календарь.
 }
 
 /* ---------- Ярлык на главном экране ---------- */
@@ -12398,7 +12621,7 @@ function busyIntervals(date) {
     const time = timesOf(lesson, bells);
     if (!time) continue;
     if (!busy.has(room)) busy.set(room, []);
-    busy.get(room).push([time.start ? minutes(time.start) : 0, time.end ? minutes(time.end) : 1440]);
+    busy.get(room).push([minutes(time.start), minutes(time.end)]);
   }
   return busy;
 }
@@ -12837,11 +13060,7 @@ async function forumKill() {
   const within = (promise) => promise.then((res) => (res.ok ? res.json() : null)).catch(() => null);
   // AbortSignal.timeout есть не во всех Telegram (старые iOS): без него
   // форум вообще не открывался — делаем таймер сами.
-  const timeout = () => {
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(), 2500);
-    return controller.signal;
-  };
+  const timeout = () => requestTimeout(2500);
   const flags = await Promise.all([
     ...FORUM_FLAG_URLS.map((url) => within(fetch(`${url}?t=${Date.now()}`, { cache: "no-store", signal: timeout() }))),
     // Сервер знает и про /fclose, и про кнопку владельца в приложении; заодно скажет, владелец ли это.
@@ -12928,31 +13147,17 @@ window.openGame = openGame;
  * только одно: пока окно открыто, свайп вниз не должен сворачивать всё
  * мини-приложение — иначе Telegram забирает жест у окна.
  */
-function initSheetSwipe() {
-  // Главное: в Telegram свайп вниз сворачивает само мини-приложение, и
-  // жест до окна не доходил. Пока открыто любое окно снизу, этот системный
-  // свайп выключаем, закрылись все — включаем обратно.
-  const syncTelegramSwipes = () => {
-    // Подслушка и игра — отдельные режимы на весь экран: там свайп по полю
-    // или по ленте тоже не должен сворачивать приложение.
-    const open =
-      [...document.querySelectorAll(".sheet-backdrop")].some((b) => !b.hidden) ||
-      Boolean(document.querySelector("#flash:not([hidden])")) ||
-      document.body.classList.contains("g2-open") ||
-      document.body.classList.contains("fm-open");
-    try {
-      if (open) tg?.disableVerticalSwipes?.();
-      else if (!lessonView) tg?.enableVerticalSwipes?.();
-    } catch {
-      // Старый Telegram без этой возможности.
-    }
-  };
-  new MutationObserver(syncTelegramSwipes).observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ["hidden"],
-  });
+// Вызываем только при смене режима. Перерисовка пары, счётчика или
+// снежинки не должна включать жест сворачивания поверх карточек.
+function syncOverlaySwipes() {
+  const body = document.body.classList;
+  const open = sheetOpen() || lessonView || body.contains("g2-open") || body.contains("fm-open");
+  try {
+    if (open) tg?.disableVerticalSwipes?.();
+    else tg?.enableVerticalSwipes?.();
+  } catch {
+    // Старый Telegram без управления жестами.
+  }
 }
 
 /** Профили — верхней строкой в меню: переключиться в одно нажатие. */
@@ -12989,7 +13194,6 @@ function renderMenuProfiles(pop) {
 }
 
 function initMenu() {
-  initSheetSwipe();
   const pop = els.menuPop;
   if (!els.menu || !pop) return;
   const close = () => {
@@ -13244,7 +13448,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (els.schedule?.hidden || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
-  if (document.querySelector(".sheet-backdrop:not([hidden])") || document.body.classList.contains("fm-open")) return;
+  if (event.defaultPrevented || sheetOpen() || lessonViewBusy() || document.body.classList.contains("fm-open") || document.body.classList.contains("g2-open")) return;
   if (goToDay(event.key === "ArrowRight" ? 1 : -1)) event.preventDefault();
 });
 
@@ -13277,7 +13481,7 @@ function initSwipe() {
     // Окно домашки лежит поверх расписания: печать в нём не должна листать дни.
     // Плашка праздника — кликер: тап у её края листал день, как в сторис.
     // Открыто окно — листать дни под ним нельзя, куда бы ни попал палец.
-    if (document.body.classList.contains("sheet-open")) return;
+    if (document.body.classList.contains("sheet-open") || document.body.classList.contains("fm-open") || document.body.classList.contains("g2-open")) return;
     if (event.target.closest?.(".days, button, .sheet, .event")) return;
     if (sheetOpen()) return;
     // Развёрнута пара (или ещё закрывается) — дни не листаются.
@@ -13322,6 +13526,11 @@ function initSwipe() {
   const finish = (event) => {
     if (event.pointerId !== pointer) return;
     pointer = null;
+    if (event.type === "pointercancel" || sheetOpen() || lessonViewBusy()) {
+      dragging = false;
+      release();
+      return;
+    }
 
     if (!dragging) {
       // Палец не поехал — это касание. У края экрана листаем, как в сторис.
@@ -13355,6 +13564,7 @@ function initSwipe() {
     }
 
     // Не дотянули — возвращаем на место.
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return release();
     strip.style.transition =
       "transform 240ms var(--ease-out), opacity 240ms var(--ease-out)";
     strip.style.transform = "translateX(0)";
@@ -13366,19 +13576,6 @@ function initSwipe() {
   document.addEventListener("pointercancel", finish);
 }
 
-/** При открытии подводим к идущей паре, если она не попала на экран. */
-let scrolledToNow = false;
-function scrollToNow() {
-  if (scrolledToNow) return;
-  const card = els.lessons.querySelector(".card--now");
-  if (!card) return;
-  scrolledToNow = true;
-
-  const box = card.getBoundingClientRect();
-  if (box.top >= 0 && box.bottom <= window.innerHeight) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  card.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-}
 
 /** Минуты с полуночи для строки «09:00». */
 function minutes(time) {
@@ -13415,7 +13612,7 @@ function currentLesson(belongs = () => true) {
     if (!time || lessonCancel(lesson)) continue;
     const start = minutes(time.start);
     const end = minutes(time.end);
-    if (nowMinutes >= start && nowMinutes <= end) {
+    if (nowMinutes >= start && nowMinutes < end) {
       return {
         slot: lesson.slot,
         elapsed: nowMinutes - start,
@@ -13530,6 +13727,12 @@ function refreshNext() {
 
   if (!upcoming) {
     if (!currentLesson()) {
+      // Экзамен без окончания нельзя считать завершённым по его началу.
+      const bells = new Map(data.bells.map((b) => [b.n, b]));
+      if (visible.some((l) => datedAssessment(l) && !lessonCancel(l) && !timesOf(l, bells)?.end)) {
+        els.next.hidden = true;
+        return;
+      }
       els.next.textContent = t("Пары закончились");
       return;
     }
@@ -14076,7 +14279,7 @@ let lastUpdateCheck = 0;
 
 async function serverPageDate(path = location.pathname) {
   try {
-    const res = await fetch(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4500) });
+    const res = await fetch(path, { method: "HEAD", cache: "no-store", signal: requestTimeout(4500) });
     const header = res.ok && res.headers.get("last-modified");
     return header ? Date.parse(header) : null;
   } catch {
@@ -14288,43 +14491,8 @@ renderHello();
 
 /* ---------- Заставка: день собирается из точек ---------- */
 
-// Не короче: иначе сборка и приветствие не успевают прочитаться. Кто уже
-// заходил, видел их не раз — ему заставка короче.
-// Расписание открывают на бегу: вся заставка проигрывается быстрее —
-// целиком, с той же сборкой и уходом. Вдвое смотрелось мультяшно: пружины
-// и комета дёргались. В 1,4 раза — заметно быстрее, но естественно.
-const SPLASH_SPEED = 1.4;
-const sp = (ms) => Math.round(ms / SPLASH_SPEED);
-const SPLASH_MIN = sp(document.body.dataset.returning ? 1000 : 1700);
-const SPLASH_MAX = sp(3200); // и не дольше, даже если сеть тормозит
+const SPLASH_MIN = 0;
 
-/** CSS-анимации и переходы заставки — в том же ускоренном темпе. */
-function speedUpSplash() {
-  const splash = els.splash;
-  if (!splash || !splash.getAnimations) return;
-  const tick = () => {
-    for (const anim of splash.getAnimations({ subtree: true })) {
-      if (anim.playbackRate !== SPLASH_SPEED) anim.playbackRate = SPLASH_SPEED;
-    }
-    // Раз в 100 мс, а не каждый кадр: обход всех анимаций дерева на каждом
-    // кадре сам отнимал время у заставки.
-    if (document.body.contains(splash)) setTimeout(tick, 100);
-  };
-  tick();
-}
-speedUpSplash();
-const splashStarted = performance.now();
-
-/**
- * Пары ближайшего учебного дня как отрезки времени — из них и собирается
- * полоса. Сегодня пары кончились или воскресенье — берём следующий день.
- */
-/**
- * Пары дня так, как их показывает расписание: одинаковые пары подряд —
- * один блок, параллельные (языки, подгруппы) — одно время. Раньше заставка
- * и точки под датами считали каждую пару отдельно и расходились с
- * карточками: военная кафедра на весь день давала шесть точек вместо одной.
- */
 function dayBlocks(group, day, week, details = false) {
   const date = dateOfDay(day, week);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
@@ -14380,357 +14548,106 @@ function dayBlocks(group, day, week, details = false) {
  * вечером она показывала завтрашний, а под ней открывался сегодняшний — и
  * точек было не столько, сколько пар на экране.
  */
-function splashDayPlan() {
-  const group = activeGroup();
-  if (!group || !data) return null;
-  const times = dayBlocks(group, selectedDay, selectedWeek);
-  return times.length ? { date: dateOfDay(selectedDay), times } : null;
-}
-
-// Сколько летит комета через весь день — совпадает с переходом в CSS.
-const COMET_FLIGHT = 600;
-
-/**
- * Сборка: на полосу по одной падают все пары дня, кроме последней. Потом
- * через весь день пролетает комета, долетает до правого края и сама
- * становится последней парой. Точек и толчков вибрации ровно столько,
- * сколько пар в расписании.
- */
-function assembleSplash(plan) {
-  const track = els.splashTrack;
-  if (!track) return 0;
-  track.classList.add("splash-track--ready");
-
-  if (!plan) {
-    // Группа ещё не выбрана — показывать нечего, сразу к настройкам.
-    if (!activeGroup()) {
-      els.splashDay.textContent = "";
-      els.splash.classList.add("splash--free");
-      return 0;
-    }
-    return assembleFreeSplash();
-  }
-
-  const label = FULL_DATE.format(plan.date);
-  const holiday = eventOn(isoDate(plan.date));
-  const icon = holiday && holiday.ours(activeGroup()) ? ` ${holiday.icon}` : "";
-  els.splashDay.textContent = label[0].toUpperCase() + label.slice(1) + icon;
-
-  const times = plan.times.slice(0, 8);
-  // Шкала — от первой пары до последней: последняя стоит ровно у правого
-  // края, туда и прилетает комета. Одна пара — она посередине.
-  const from = minutes(times[0].start);
-  const span = minutes(times.at(-1).start) - from;
-  const place = (time) => (span > 0 ? ((minutes(time.start) - from) / span) * 100 : 50);
-
-  const landing = (dot, i) => {
-    dot.style.setProperty("--fly-x", `${(i % 2 ? 1 : -1) * (18 + i * 6)}px`);
-    dot.style.setProperty("--fly-y", `${26 + (i % 3) * 10}px`);
-    dot.style.animationDelay = `${120 + i * 110}ms`;
-    // Щелчок вибрации — в момент приземления, а не старта: так точки
-    // ощущаются пальцем, как будто падают на экран.
-    setTimeout(() => haptic("soft"), sp(120 + i * 110 + 300));
-  };
-
-  // Одна пара — просто падает на середину, комете лететь некуда.
-  if (times.length === 1) {
-    const dot = el("span", "splash-dot splash-dot--pair");
-    dot.style.left = "50%";
-    landing(dot, 0);
-    track.append(dot);
-    showSplashTimes(plan, 520);
-    return sp(1100);
-  }
-
-  const dots = times.slice(0, -1).map((time, i) => {
-    const dot = el("span", "splash-dot splash-dot--pair");
-    dot.style.left = `${place(time)}%`;
-    landing(dot, i);
-    return dot;
-  });
-  track.append(...dots);
-
-  // Комета стартует, когда последняя из упавших точек легла на место.
-  const fillAt = 120 + dots.length * 110 + 280;
-  els.splashFill.style.transitionDelay = `${fillAt}ms`;
-  if (els.splashComet) els.splashComet.style.transitionDelay = `${fillAt}ms`;
-  requestAnimationFrame(() => track.classList.add("splash-track--fill"));
-
-  // Долетела — гаснет и оставляет на своём месте последнюю пару.
-  setTimeout(() => {
-    track.classList.add("splash-track--landed");
-    const last = el("span", "splash-dot splash-dot--pair splash-dot--comet");
-    last.style.left = "100%";
-    track.append(last);
-    haptic("soft");
-  }, sp(fillAt + COMET_FLIGHT));
-
-  showSplashTimes(plan, fillAt + 200);
-  return sp(fillAt + COMET_FLIGHT + 420);
-}
-
-/**
- * Заставка свободного дня — своя сцена вместо полосы с парами: от центра
- * расходятся три кольца, каждое отдаётся в пальцы чуть сильнее прошлого, а
- * в середину выпрыгивает значок дня. Дата остаётся на месте — сцена
- * встаёт под ней, там, где у учебного дня летит комета.
- */
-function assembleFreeSplash() {
-  const splash = els.splash;
-  splash.classList.add("splash--free");
-  const date = dateOfDay(selectedDay);
-  const [emoji, title] = freeDayPhrase(date);
-  const scene = el("div", "splash-free");
-  const rect = els.splashTrack.getBoundingClientRect();
-  scene.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
-  scene.append(el("span", "splash-free-emoji", emoji), el("span", "splash-free-title", title));
-  splash.append(scene);
-  // Спокойно: один мягкий толчок, когда значок встал.
-  setTimeout(() => haptic("soft"), sp(560));
-  return sp(1500);
-}
-
-/** Время начала и конца дня под полосой. */
-function showSplashTimes(plan, delay) {
-  els.splashTimes.replaceChildren(
-    el("span", null, plan.times[0].start),
-    el("span", null, plan.times.at(-1).end)
-  );
-  els.splashTimes.style.transitionDelay = `${delay}ms`;
-  requestAnimationFrame(() => els.splashTimes.classList.add("splash-times--on"));
-}
-
-/** Уходим, когда готовы и расписание, и шрифты — и сборка доиграла. */
 function dashboardCopy(ru, en, zh, ko) {
   return ({ en, zh, ko })[LANG] || ru;
 }
 
-function introModel(times, clock) {
-  const current = times.find(b => b.end && minutes(b.start) <= clock && clock < minutes(b.end));
-  const next = times.find(b => minutes(b.start) >= clock);
-  const focus = current || next;
-  const left = focus ? minutes(current ? current.end : focus.start) - clock : 0;
-  return { focus, current, left, dial: !!focus && left > 0 && (!!current || left <= 60) };
-}
-
-function adaptiveIntro() {
-  const group = activeGroup();
-  const splash = els.splash;
-  if (!group || group.planner || !data || !splash?.isConnected || splash.classList.contains("splash--gone")) return null;
-  const now = new Date();
-  const day = now.getDay() || 7;
-  const week = weekOfDate(now);
-  const times = dayBlocks(group, day, week, true);
-  const clock = now.getHours() * 60 + now.getMinutes();
-  const { focus, current, left, dial } = introModel(times, clock);
-  const copy = dashboardCopy;
-  const fmt = d => d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", weekday: "short" });
-  const root = el("div", "day-intro");
-  root.style.textAlign = "center";
-  const today = isoDate(now);
-  const cancelled = !current && ownLessonsForDay(group, day, week)
-    .filter(l => lessonCancelOn(l, today))
-    .map(l => ({ lesson: l, start: l.start || data.bells.find(b => b.n === l.slot)?.start }))
-    .filter(b => b.start && minutes(b.start) >= clock && minutes(b.start) <= clock + 60 &&
-      (!focus || minutes(b.start) < minutes(focus.start)))
-    .sort((a,b) => minutes(a.start) - minutes(b.start))[0];
-  const assessments = sessionExams();
-  const pending = !focus && !cancelled && assessments.find(e => e.day === today && (!e.start || (!e.end && minutes(e.start) < clock)));
-  let block = cancelled || focus;
-  let nextDate;
-  if (!block && !pending) {
-    for (let i = 1; i <= 7; i++) {
-      const d = new Date(now);
-      d.setDate(d.getDate() + i);
-      block = dayBlocks(group, d.getDay() || 7, weekOfDate(d), true)[0];
-      if (block) { nextDate = d; break; }
-    }
-  }
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowKey = isoDate(tomorrow);
-  const dayLabel = key => key === tomorrowKey ? copy("Завтра", "Tomorrow", "明天", "내일")
-    : key === today ? copy("Сегодня", "Today", "今天", "오늘") : fmt(new Date(key + "T12:00:00"));
-  if (nextDate) {
-    if (!times.length) root.append(el("div", "", copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
-    root.append(el("h1", "", dayLabel(isoDate(nextDate))));
-  }
-  if (dial && !cancelled) {
-    const ring = el("div", "di-ring");
-    const total = current ? minutes(current.end) - minutes(current.start) : 60;
-    const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    arc.setAttribute("viewBox", "0 0 110 110");
-    arc.setAttribute("aria-hidden", "true");
-    arc.innerHTML = '<circle cx="55" cy="55" r="50" opacity=".14"/><circle cx="55" cy="55" r="50" pathLength="100" stroke-linecap="round"/>';
-    arc.lastElementChild.setAttribute("stroke-dasharray", Math.min(100, left * 100 / total) + " 100");
-    ring.append(arc);
-    ring.append(el("span", "", current ? copy("До конца", "Ends in", "距下课", "종료까지") : copy("До начала", "Starts in", "距上课", "시작까지")),
-      el("b", "", String(left)), el("span", "", copy("мин", "min", "分钟", "분")));
-    root.append(ring);
-  }
-  if (block || pending) {
-    const kind = cancelled ? copy("Отмена", "Cancelled", "已取消", "휴강") :
-      pending ? pending.kind : datedAssessment(block.lesson);
-    const item = el("div", kind ? "di-item di-exam" : "di-item");
-    const room = !cancelled && (pending ? pending.room : block.room);
-    const time = pending ? pending.start || "?" : current ? "" : block.start;
-    const label = [kind, time].filter(Boolean).join(" · ");
-    if (label) item.append(el("span", "", label));
-    item.append(el("h2", "", tr(pending ? pending.subject : shownSubject(block.lesson))));
-    if (room) item.append(el("div", "", roomLabel(room)));
-    root.append(item);
-  } else {
-    root.append(el("h1", "", times.length
-      ? copy("Пары закончились", "Classes are over", "今天的课已结束", "오늘 수업 끝")
-      : copy("Сегодня без пар", "No classes today", "今天没课", "오늘은 수업이 없어요")));
-  }
-  const credit = assessments.find(e => e.kind === t("Зачёт"));
-  const alreadyShown = credit && (credit === pending || (block && !cancelled &&
-    datedAssessment(block.lesson) === credit.kind && credit.day === isoDate(nextDate || now) &&
-    credit.start === block.start));
-  if (credit && !alreadyShown) {
-    const reminder = el("div", "di-item di-exam");
-    const when = credit.day === today || credit.day === tomorrowKey
-      ? dayLabel(credit.day) + " · " + (credit.start || "?")
-      : new Intl.RelativeTimeFormat(LOCALE, { numeric: "always" }).format(daysUntil(credit.day, now), "day");
-    reminder.append(el("span", "", credit.kind + " · " + when), el("strong", "", tr(credit.subject)));
-    root.append(reminder);
-  }
-  // One pulse per visible stage. Ignore child animations and interrupted launches.
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const stagger = 220;
-  if (!reduce) {
-    [...root.children].forEach((part, index) => {
-      part.style.animationDelay = (index * stagger) + "ms";
-      part.style.animationDuration = "210ms";
-      const pulse = event => {
-        if (event.target !== part || event.animationName !== "di-reveal") return;
-        part.removeEventListener("animationstart", pulse);
-        if (document.hidden || !splash.isConnected || splash.classList.contains("splash--gone")) return;
-        haptic(part.matches(".di-exam") ? "medium" : part.matches(".di-item,h1") ? "light" : "select");
-      };
-      part.addEventListener("animationstart", pulse);
-    });
-  }
-  splash.append(root);
-  splash.classList.add("has-intro");
-  splash.addEventListener("click", dropSplash, { once: true });
-  return (document.body.dataset.returning ? 900 : 1000) + (reduce ? 0 : (root.childElementCount - 1) * stagger / SPLASH_SPEED);
-}
-
-async function finishSplash() {
-  if (!els.splash) return;
-  const fonts = document.fonts?.ready || Promise.resolve();
-  // Ждём и отмены с заменами: они приходят от бота чуть позже расписания,
-  // и без них заставка ставила точку на уже отменённую пару — в расписании
-  // она зачёркнута, а точка есть. Но не дольше 0,6 с: обычно бот отвечает
-  // за 0,2–0,4, а ждать дольше — значит показывать пустой экран.
-  await Promise.race([
-    Promise.all([fonts, noticesReady]),
-    new Promise((r) => setTimeout(r, 300)),
-  ]);
-  if (!els.splash.isConnected || els.splash.classList.contains("splash--gone")) return;
-  let played;
-  try { played = adaptiveIntro(); } catch (error) { console.warn("Intro", error); }
-  els.splash.classList.remove("intro-pending");
-  if (played == null) played = assembleSplash(splashDayPlan());
-  const waited = performance.now() - splashStarted;
-  const rest = Math.max(played, SPLASH_MIN - waited);
-  setTimeout(dropSplash, Math.min(rest, SPLASH_MAX));
-}
-
 function dropSplash() {
   const splash = els.splash;
-  if (!splash || splash.classList.contains("splash--gone")) return;
-  // Схлопываемся к полосе, а не к центру экрана: кажется, что день
-  // сворачивается в линию, из которой потом разворачивается расписание.
-  const free = splash.classList.contains("splash--free");
-  const track = els.splashTrack?.getBoundingClientRect();
-  if (!free && track && track.height) {
-    const y = ((track.top + track.height / 2) / window.innerHeight) * 100;
-    splash.style.setProperty("--fold-y", `${y}%`);
-  }
-  // Свободный день: заставка не складывается в пустую линию, а тает, и
-  // в этот же момент на экране заново собирается сцена «пар нет» — раньше
-  // она успевала отыграть под заставкой, и открывалась уже застывшей.
-  if (free && els.lessons?.querySelector(".free-day")) {
-    // Пары не проступают из тумана: иначе сцена сдвигается и мигает
-    // прямо под летящим значком.
-    document.body.classList.add("app-reveal--free");
-    setTimeout(() => document.body.classList.remove("app-reveal--free"), 900);
-    // Значок не исчезает вместе с заставкой, а переезжает на своё место на
-    // экране «пар нет»: заставка тает, он летит, сцена собирается вокруг.
-    // Та же сцена, что уже стоит под заставкой (невидимой): без подмены
-    // узла — подмена давала мигание надписи и значка.
-    const scene = els.lessons.querySelector(".free-day");
-    scene.classList.add("free-day--await");
-    void scene.offsetWidth;
-    scene.classList.remove("free-day--pre");
-    const from = splash.querySelector(".splash-free-emoji");
-    const to = scene.querySelector(".free-day-emoji");
-    if (from && to) flyEmoji(from, to, scene);
-    else scene.classList.remove("free-day--await");
-  }
-  splash.classList.add("splash--gone");
-  if (splash.classList.contains("has-intro") && !document.hidden &&
-      !matchMedia("(prefers-reduced-motion: reduce)").matches) haptic("medium");
-  els.lessons?.querySelectorAll(".free-day--pre").forEach((n) => n.classList.remove("free-day--pre"));
-  // Расписание проступает из тумана вместе с уходом заставки.
-  document.body.classList.add("app-reveal");
-  setTimeout(() => document.body.classList.remove("app-reveal"), 900);
-  setTimeout(() => splash.remove(), sp(700));
-  // Расписание развернулось — теперь можно и салют в честь праздника.
+  if (!splash?.isConnected) return;
+  splash.remove();
+  els.lessons?.querySelectorAll(".free-day--pre").forEach(node => node.classList.replace("free-day--pre", "free-day--landed"));
   setTimeout(() => {
-    celebrateEvent();
-    afterSplashQueue.splice(0).forEach((fn) => fn());
-  }, sp(450));
+    if (!els.schedule.hidden) celebrateEvent();
+    afterSplashQueue.splice(0).forEach(fn => fn());
+  }, 350);
 }
 
-/** Перелёт значка с заставки на экран: один и тот же предмет, а не два. */
-function flyEmoji(from, to, scene) {
-  const a = from.getBoundingClientRect();
-  const b = to.getBoundingClientRect();
-  if (!a.width || !b.width || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    from.style.visibility = "hidden";
-    scene.classList.remove("free-day--await");
-    scene.classList.add("free-day--landed");
+// Дата и плашки готовы с первого кадра. Один короткий переход под шапкой,
+// включая свободный день и карточку Midterm. Настоящие элементы доступны сразу.
+let openingSchedule = false;
+function revealSchedule() {
+  const page = els.schedule;
+  if (page.hidden || !page.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (document.hidden || tg?.isActive === false) {
+    const resume = () => {
+      if (document.hidden || tg?.isActive === false) return;
+      document.removeEventListener("visibilitychange", resume);
+      tg?.offEvent?.("activated", resume);
+      revealSchedule();
+    };
+    document.addEventListener("visibilitychange", resume);
+    tg?.onEvent?.("activated", resume);
     return;
   }
-  const fly = el("span", "free-fly", from.textContent);
-  fly.style.left = `${a.left}px`;
-  fly.style.top = `${a.top}px`;
-  fly.style.width = `${a.width}px`;
-  fly.style.height = `${a.height}px`;
-  fly.style.fontSize = getComputedStyle(from).fontSize;
-  document.body.append(fly);
-  from.style.visibility = "hidden";
-  const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-  const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-  const scale = parseFloat(getComputedStyle(to).fontSize) / parseFloat(getComputedStyle(from).fontSize) || 1;
-  let landed = false;
-  const land = () => {
-    if (landed) return;
-    landed = true;
-    fly.remove();
-    scene.classList.remove("free-day--await");
-    scene.classList.add("free-day--landed");
-    haptic("light");
-  };
-  if (!fly.animate) return land();
-  // Страховка: если экран в этот момент не рисуется, анимация стоит — и
-  // значок иначе завис бы посреди экрана.
-  setTimeout(land, sp(900));
-  // Летит по дуге: сначала чуть приподнимается и растёт, потом садится.
-  fly
-    .animate(
-      [
-        { transform: "none" },
 
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
-      ],
-      { duration: sp(680), easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" }
-    )
-    .finished.then(land, land);
+  const effects = [];
+  const input = ["pointerdown", "wheel", "keydown"];
+  let secondPulse;
+  const mute = () => { clearTimeout(secondPulse); };
+  const finish = () => {
+    mute();
+    openingSchedule = false;
+    for (const event of input) window.removeEventListener(event, mute, true);
+    window.removeEventListener("pagehide", finish);
+    for (const effect of effects) effect.cancel();
+    clearTimeout(guard);
+  };
+  const guard = setTimeout(finish, 1100);
+  openingSchedule = true;
+  try {
+    // Подложка светлой темы меняет цвет независимо от текста и карточек.
+    const root = document.documentElement;
+    // При повторном входе на html пока ещё белый фон заставки.
+    // Меряем фон страницы до первого кадра, как в rememberLook().
+    const cached = root.classList.contains("bg-root");
+    if (cached) root.classList.remove("bg-root");
+    const paint = getComputedStyle(document.body).backgroundColor;
+    if (cached) root.classList.add("bg-root");
+    if (/^#[c-f][0-9a-f][c-f][0-9a-f][c-f][0-9a-f]$/i.test(toHex(paint))) {
+      root.style.backgroundColor = paint;
+      root.classList.add("bg-root");
+      root.animate([{ backgroundColor: "#fff" }, { backgroundColor: toHex(paint) }],
+        { duration: 1000, easing: "cubic-bezier(.32,.18,.62,.92)" });
+    }
+    const blocks = [...page.children].filter(node => {
+      if (node.hidden || node.matches(".bar--schedule,.pc-aside,.menu-pop")) return false;
+      const rect = node.getBoundingClientRect();
+      return rect.height && rect.bottom > 0 && rect.top < innerHeight;
+    });
+    for (const event of input) window.addEventListener(event, mute, { capture: true, passive: true });
+    window.addEventListener("pagehide", finish);
+    // Все пары движутся вместе. Обновление данных внутри списка не запустит
+    // каскад заново. В шапке только мягкая дымка, без сдвига и затемнения.
+    if (els.dateLabel) effects.push(els.dateLabel.animate([
+      { textShadow: "0 0 3px color-mix(in srgb, currentColor 25%, transparent)" },
+      { textShadow: "0 0 3px transparent" }
+    ], { duration: 200, easing: "ease-out" }));
+    for (const node of blocks) {
+      const delay = node === els.lessons ? 95 : node.matches("#nowcard,#next") ? 65 : node === els.days ? 35 : 0;
+      effects.push(node.animate([
+        { opacity: .68, translate: "0 5px" },
+        { opacity: 1, translate: "0 0" }
+      ], { delay, duration: 290, easing: "cubic-bezier(.22,.42,.26,1)", fill: "backwards" }));
+    }
+    const started = performance.now();
+    haptic("light");
+    secondPulse = setTimeout(() => {
+      if (performance.now() - started < 200 && !document.hidden && !page.hidden && tg?.isActive !== false) {
+        haptic("light");
+      }
+    }, 95);
+    Promise.all(effects.map(effect => effect.finished.catch(() => {}))).then(finish);
+  } catch {
+    finish();
+  }
+}
+
+function finishSplash() {
+  els.lessons?.classList.add("no-cascade");
+  els.days?.classList.remove("days--intro");
+  dropSplash();
+  revealSchedule();
 }
 
 /* ---------- Окна снизу: плавный уход для всех ---------- */
@@ -14745,65 +14662,26 @@ const SHEET_OUT = 300;
 const sheetLeaving = new WeakMap();
 
 /**
- * Пока открыто окно, всё, что под ним, выключено: не нажимается, не
- * листается и не прокручивается. Иначе палец, промахнувшись мимо окна,
- * переключал день или открывал пару под размытым фоном.
- */
-/**
  * Окно снизу привязано к видимой части экрана, а не к странице. Когда
  * выезжает клавиатура, телефон сообщает новую видимую высоту — окно встаёт
  * ровно над клавиатурой одним движением, а не догоняет её рывками.
  */
-const KEYBOARD_KEY = "schedule.keyboard";
-
 function pinSheetsToViewport() {
-  const style = document.documentElement.style;
-  // Полная высота экрана — самая большая из виденных: когда выезжает
-  // клавиатура, часть телефонов сжимает само окно приложения.
-  let full = window.innerHeight;
-  let keyboard = 0;
-  try {
-    keyboard = Number(localStorage.getItem(KEYBOARD_KEY)) || 0;
-  } catch {
-    // Память недоступна — возьмём оценку.
-  }
-  // Переменные на корне страницы пересчитывают стили всего приложения —
-  // ставим их, только когда значение правда поменялось (иначе пока
-  // выезжает клавиатура, это происходило каждый кадр и окно подлагивало).
-  const last = {};
-  const put = (name, value) => {
-    if (last[name] === value) return;
-    last[name] = value;
-    style.setProperty(name, value);
-  };
-  const reserve = () => {
-    // Сколько места оставить клавиатуре: её настоящую высоту, если уже
-    // видели, иначе — чуть меньше половины экрана, с запасом.
-    const guess = keyboard > 150 && keyboard < full * 0.7 ? keyboard : Math.round(full * 0.46);
-    put("--full-height", `${full}px`);
-    put("--keyboard", `${guess}px`);
-  };
-  reserve();
   const viewport = window.visualViewport;
   if (!viewport) return;
+  const style = document.documentElement.style;
   let frame = 0;
+  let lastTop, lastHeight;
   const apply = () => {
     frame = 0;
-    put("--vv-top", `${Math.max(0, Math.round(viewport.offsetTop))}px`);
-    put("--vv-height", `${Math.round(viewport.height)}px`);
-    if (window.innerHeight > full) full = window.innerHeight;
-    // Печатают — значит, разница между полной и видимой высотой и есть
-    // клавиатура. Запоминаем самую высокую: в следующий раз окно встанет точно.
-    const gap = Math.round(full - viewport.height);
-    if (document.body.classList.contains("typing") && gap > 150 && gap < full * 0.7 && gap > keyboard) {
-      keyboard = gap;
-      try {
-        localStorage.setItem(KEYBOARD_KEY, String(gap));
-      } catch {
-        // Не запомнилось — останется оценка.
-      }
-    }
-    reserve();
+    // Высоту сообщает сам WebView. При скрытой или внешней клавиатуре
+    // доступно всё окно, при повороте не остаётся прежний запас снизу.
+    const top = Math.max(0, Math.round(viewport.offsetTop));
+    const height = Math.round(viewport.height);
+    if (top !== lastTop) style.setProperty("--vv-top", top + "px");
+    if (height && height !== lastHeight) style.setProperty("--vv-height", height + "px");
+    lastTop = top;
+    lastHeight = height;
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(apply);
@@ -14815,25 +14693,30 @@ function pinSheetsToViewport() {
 pinSheetsToViewport();
 
 let frozenAt = 0;
+const behindSheets = new Set();
 
 function lockBehindSheets() {
-  const open = Boolean(document.querySelector(".sheet-backdrop:not([hidden])"));
+  const open = sheetOpen();
   if (document.body.classList.contains("sheet-open") === open) return;
-  // Страницу под окном прибиваем на месте. Одного «не прокручивать» мало:
-  // айфон всё равно двигает её, когда тянут само окно или выезжает клавиатура.
+  // Один замок до закрытия последнего окна, в том числе при переходе
+  // из подробностей дня к своему делу. Не сбрасываем чужие inert.
   if (open) {
     frozenAt = window.scrollY;
     document.body.style.top = `${-frozenAt}px`;
-  }
-  document.body.classList.toggle("sheet-open", open);
-  if (!open) {
+    document.body.classList.add("sheet-open");
+    for (const node of document.body.children) {
+      if (node.inert || node.matches(".sheet-backdrop, #flash, #photo-view, script, style, link")) continue;
+      node.inert = true;
+      behindSheets.add(node);
+    }
+  } else {
+    document.body.classList.remove("sheet-open");
     document.body.style.top = "";
+    behindSheets.forEach((node) => { node.inert = false; });
+    behindSheets.clear();
     window.scrollTo(0, frozenAt);
   }
-  for (const node of document.body.children) {
-    if (node.classList.contains("sheet-backdrop") || node.tagName === "SCRIPT") continue;
-    node.inert = open;
-  }
+  syncOverlaySwipes();
 }
 
 /**
@@ -14922,8 +14805,10 @@ function addSheetGrab(backdrop) {
     const speed = moved / Math.max(1, performance.now() - start.at);
     start = null;
     grab.releasePointerCapture?.(event.pointerId);
-    if (moved < 80 && !(moved > 30 && speed > 0.6)) sheet.style.animation = "";
-    if (moved < 80 && !(moved > 30 && speed > 0.6)) return reset();
+    if (event.type === "pointercancel" || (moved < 80 && !(moved > 30 && speed > 0.6))) {
+      sheet.style.animation = "";
+      return reset();
+    }
     swipeAway(moved, speed);
   };
   grab.addEventListener("pointerup", finish);
@@ -14967,14 +14852,16 @@ function addSheetGrab(backdrop) {
     touch.last = Math.max(0, dy);
     drag(touch.last);
   }, { passive: false });
-  const touchEnd = () => {
+  const touchEnd = (event) => {
     if (!touch) return;
     const { dragging, last, at } = touch;
     touch = null;
     if (!dragging) return;
     const speed = last / Math.max(1, performance.now() - at);
-    if (last < 90 && !(last > 30 && speed > 0.6)) sheet.style.animation = "";
-    if (last < 90 && !(last > 30 && speed > 0.6)) return reset();
+    if (event.type === "touchcancel" || (last < 90 && !(last > 30 && speed > 0.6))) {
+      sheet.style.animation = "";
+      return reset();
+    }
     swipeAway(last, speed);
   };
   sheet.addEventListener("touchend", touchEnd);
@@ -15013,7 +14900,7 @@ function initSheetFade() {
 
 function watchSheets() {
   if (!("MutationObserver" in window)) return;
-  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const observer = new MutationObserver((changes) => {
     // Сверяем замок после того, как разберём все изменения этого кадра.
     queueMicrotask(lockBehindSheets);
@@ -15033,7 +14920,7 @@ function watchSheets() {
         if (node.classList.contains("sheet-backdrop--out")) sheetLeaving.set(node, performance.now());
         continue;
       }
-      if (!node.hidden || still) continue;
+      if (!node.hidden || motion.matches) continue;
       if (performance.now() - (sheetLeaving.get(node) || -1e9) < SHEET_OUT + 400) continue;
       sheetLeaving.set(node, performance.now());
       node.hidden = false;
@@ -15048,6 +14935,9 @@ function watchSheets() {
   for (const sheet of document.querySelectorAll(".sheet-backdrop")) {
     observer.observe(sheet, { attributes: true, attributeFilter: ["hidden", "class"] });
     addSheetGrab(sheet);
+  }
+  for (const overlay of document.querySelectorAll("#flash, #photo-view")) {
+    observer.observe(overlay, { attributes: true, attributeFilter: ["hidden"] });
   }
   // Часть окон создаётся при первом открытии — подхватываем и их.
   observer.observe(document.body, { childList: true });
@@ -15086,59 +14976,156 @@ function reloadFreshPage() {
   return true;
 }
 
+function subscriptionPopup(message, actions) {
+  const buttons = [...actions, { type: "close" }];
+  return new Promise((resolve) => {
+    let status;
+    const finish = (choice) => {
+      clearTimeout(timer);
+      status?.remove();
+      resolve(choice);
+    };
+    const showStatus = () => {
+      if (status) return;
+      status = el("div", "splash-subscription-status");
+      const text = el("p", "", message);
+      text.setAttribute("role", "status");
+      status.append(text);
+      for (const action of actions) {
+        const button = el("button", "primary", action.text);
+        button.type = "button";
+        button.addEventListener("click", () => finish(action.id));
+        status.append(button);
+      }
+      const close = el("button", "", t("Закрыть"));
+      close.type = "button";
+      close.addEventListener("click", () => finish(null));
+      status.append(close);
+      (els.splash || document.body).append(status);
+    };
+    // Некоторые клиенты принимают вызов, но не показывают окно и не отвечают.
+    // Оставляем выход на самой заставке без второго диалога.
+    const timer = setTimeout(showStatus, 2000);
+    try {
+      tg.showPopup({ message, buttons }, finish);
+    } catch {
+      clearTimeout(timer);
+      showStatus();
+    }
+  });
+}
+
+async function canOpenTelegramApp() {
+  if (!tg?.initData) return true;
+
+  for (;;) {
+    const result = await fetch(`${API_URL}/app/subscription`, {
+      method: "POST",
+      body: JSON.stringify({ initData: tg.initData }),
+      signal: requestTimeout(location.hostname === "beta.bodryash.ru" ? 8500 : 4000),
+    }).then((response) => response.json()).catch(() => null);
+
+    if (result?.error === "schedule_unavailable") {
+      fail(t("Не удалось загрузить расписание. Попробуйте позже."));
+      return false;
+    }
+    // Основное приложение сохраняет доступ при сбое проверки подписки.
+    // Проверка подписки на канал действует только на закрытой бете.
+    if (window.__webLogin || (location.hostname !== "beta.bodryash.ru" && !result?.error)) return true;
+    if (result?.ok === true && result.subscribed === true) return true;
+
+    const unauthorized = result?.error === "unauthorized";
+    const notSubscribed = result?.ok === true && result.subscribed === false;
+    const message = unauthorized
+      ? "Откройте приложение заново через бота."
+      : notSubscribed
+        ? "Сначала подпишитесь на личный канал :Pасписания — @raspnote. После подписки откройте расписание снова."
+        : "Не удалось проверить подписку. Попробуйте ещё раз.";
+    const actions = unauthorized ? [] : notSubscribed
+      ? [{ id: "channel", type: "default", text: "Открыть канал" }]
+      : [
+          { id: "retry", type: "default", text: "Проверить ещё раз" },
+          { id: "browser", type: "default", text: "Открыть в браузере" },
+        ];
+    const choice = await subscriptionPopup(t(message), actions.map((action) => ({ ...action, text: t(action.text) })));
+    if (choice === "retry") continue;
+    if (choice === "browser") {
+      const url = new URL(location.href);
+      if (url.origin === "https://beta.bodryash.ru") {
+        url.hostname = "app.bodryash.ru";
+      }
+      // Подписанные параметры Telegram остаются в мини-приложении.
+      url.hash = "";
+      url.searchParams.delete("tgWebAppData");
+      try {
+        tg.openLink(url.href);
+      } catch {
+        window.open(url.href, "_blank", "noopener");
+      }
+      continue;
+    }
+
+    if (choice === "channel") {
+      const url = "https://t.me/raspnote";
+      try {
+        tg.openTelegramLink(url);
+      } catch {
+        location.replace(url);
+        return false;
+      }
+    }
+    tg.close();
+    return false;
+  }
+}
+
 async function init() {
   tg?.ready();
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
+  setTimeout(() => {
+    if (els.splash?.isConnected && !els.splash.querySelector(".splash-subscription-status"))
+      els.splash.dataset.wait = dashboardCopy("Загружаем расписание…", "Loading schedule…", "正在加载课表…", "시간표 불러오는 중…");
+  }, 650);
+  const fontsReady = Promise.resolve(window.__cssReady).then(prepareDayFonts).catch(() => {});
   const tenantsReady = loadTenants();
-  if (tg?.initData) {
-    const access = await fetch(`${API_URL}/app/subscription`, {
-      method: "POST", body: JSON.stringify({ initData: tg.initData }),
-      signal: AbortSignal.timeout(4000),
-    }).then(r => r.json()).catch(() => null);
-    if (access?.error === "schedule_unavailable") {
-      fail(t("Не удалось загрузить расписание. Попробуйте позже."));
-      return;
-    }
-  }
-
+  // Словарь не зависит от самих пар. Грузим вместе с ними, без
+  // дополнительного сетевого ожидания после открытия большого файла.
+  const dictionary = (file) =>
+    fetch(file, { cache: "no-cache", signal: requestTimeout(2500) })
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({}));
+  const subjects = LANG === "ru" ? Promise.resolve({}) : Promise.all([
+    dictionary("data/subjects.json"),
+    tenantsReady.then(() => tenant().path ? dictionary(dataFile("subjects.json")) : {}),
+  ]).then(([common, own]) => ({ ...common, ...own }));
+  const namesReady = tenantsReady.then(loadTeacherNames).catch(() => {});
+  const mfkReady = tenantsReady.then(loadMfk);
+  const scheduleReady = tenantsReady
+    .then(() => fetch(dataFile("schedule.json"), { cache: "no-cache", signal: requestTimeout(8500) }))
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((schedule) => ({ schedule }), (error) => ({ error }));
+  if (!(await canOpenTelegramApp())) return;
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
   // Режим «только свои дела»: пар в нём нет, значит полоса пар на заставке
   // не нужна — прячем её с первого кадра, а не после загрузки.
   try {
     if (JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}")?.planner) els.splash?.classList.add("splash--free");
   } catch {}
-  // Страховка: что бы ни случилось с загрузкой, заставка не зависнет.
-  setTimeout(dropSplash, SPLASH_MAX + 1500);
-
-  await tenantsReady;
-
-  // Переводы названий грузим вместе с расписанием; не загрузились —
-  // покажем по-русски, но расписание откроется.
-  // Общий словарь (с ФГП) работает у всех факультетов; свой, если есть, —
-  // поверх него.
-  const dictionary = (file) =>
-    fetch(file, { cache: "no-cache", signal: AbortSignal.timeout(2500) })
-      .then((res) => (res.ok ? res.json() : {}))
-      .catch(() => ({}));
-  const subjects =
-    LANG === "ru"
-      ? Promise.resolve({})
-      : Promise.all([
-          dictionary("data/subjects.json"),
-          tenant().path ? dictionary(dataFile("subjects.json")) : Promise.resolve({}),
-        ]).then(([common, own]) => ({ ...common, ...own }));
-
-  try {
-    const res = await fetch(dataFile("schedule.json"), { cache: "no-cache", signal: AbortSignal.timeout(8500) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    data = scopeData(await res.json());
-  } catch (e) {
+  // Сеть может быть медленнее четырёх секунд. Пока запрос в работе,
+  // оставляем сообщение о загрузке, при ошибке — кнопку повторного входа.
+  const { schedule, error } = await scheduleReady;
+  if (error) {
     fail(t("Не удалось загрузить расписание. Попробуйте позже."));
-    console.error(e);
+    console.error(error);
     return;
   }
+  data = scopeData(schedule);
+
   SUBJECTS = await subjects;
   // Преподаватель с парами на других факультетах вуза — догружаем их в фоне.
   setTimeout(loadForeignTeacher, 0);
@@ -15266,9 +15253,12 @@ async function init() {
   initWeekSwipe();
   window.addEventListener("resize", () => {
     moveDrop(tab, false);
-    // Поворот экрана меняет ширину — размер даты подбираем заново.
-    const text = els.dateLabel?.dataset.target || els.dateLabel?.textContent;
-    if (text) fitDateLabel(text);
+    // При повороте меняется ширина не только даты, но и каждой плитки.
+    if (!els.schedule.hidden) {
+      refitDate();
+      placeDayDrop();
+      keepSelectedVisible();
+    }
   });
   // В углу — закрыть очереди (назад к расписанию); создать — кнопкой по центру.
   els.queueAdd?.addEventListener("click", () => {
@@ -15332,7 +15322,7 @@ async function init() {
     });
   }
   // Крестик закрывает настройки, не сохраняя изменений.
-  els.close.addEventListener("click", () => openTab(tab === "picker" ? "today" : tab));
+  els.close.addEventListener("click", closePicker);
 
   // Возврат в свёрнутое приложение — момент, когда расхождение с часами
   // максимально, а следующий тик ещё не наступил.
@@ -15356,23 +15346,49 @@ async function init() {
       refreshNow();
       refreshNext();
       refreshFreedom();
-      renderRibbon();
     }
 
   }, 30_000);
 
-  loadMfk().then(() => {
-    if (!els.schedule.hidden) showSchedule();
-  });
-  // Стили грузятся параллельно с расписанием, не задерживая заставку.
-  // Показывать и мерить экран (капля, размер даты) — только с ними,
-  // иначе всё посчиталось бы по голой разметке.
-  await Promise.race([window.__cssReady, new Promise((r) => setTimeout(r, 4000))]);
+  // Права, отмены, имена и шрифты готовим параллельно. На все
+  // дополнительные данные остаётся прежний общий лимит 100 мс.
   const group = activeGroup();
-  // Полные имена преподавателей — в карточках пар. Ждём их недолго, пока
-  // идёт заставка: дорисовывать потом значило бы сдвинуть карточки.
-  if (group && !group.planner) {
-    await Promise.race([loadTeacherNames(), new Promise((r) => setTimeout(r, 600))]);
+  const updatesReady = group && !group.teacher && !group.planner ? loadNotices(group) : null;
+  const styled = await Promise.race([window.__cssReady, new Promise(r => setTimeout(() => r(false), 8000))]);
+  if (styled === false) return fail(t("Не удалось загрузить расписание. Попробуйте позже."));
+  if (group) {
+    await Promise.race([
+      Promise.all([fontsReady, namesReady, mfkReady, updatesReady]),
+      new Promise(r => setTimeout(r, 100))
+    ]);
+    if (document.getElementById("banned")) return dropSplash();
+  }
+
+  // При позднем ответе каталога не пересоздаём день, если его данные прежние.
+  if (group && !group.teacher && !group.planner && !MFK_LIST) {
+    const previousExams = JSON.stringify(sessionExams(true));
+    mfkReady.then(() => {
+      if (els.schedule.hidden || activeGroup()?.id !== group.id) return;
+      const updated = ownLessonsForDay(group, selectedDay, selectedWeek);
+      const changed = JSON.stringify(visible) !== JSON.stringify(updated);
+      if (!changed && !prefs.mfk?.length && previousExams === JSON.stringify(sessionExams(true))) return;
+      renderDays();
+      renderExamBanner();
+      if (changed) {
+        renderLessons(group, { quiet: true });
+        renderSeason();
+      }
+      renderRibbon();
+      renderPcAside();
+    });
+  }
+  // При старте уже известна чётность недели. Не перекрашиваем все элементы
+  // из синего в оранжевый во время появления. Переход оставляем для листания.
+  if (group) {
+    const previous = document.body.style.transition;
+    document.body.style.transition = "none";
+    document.body.dataset.parity = weekParity(data.weeks) || "none";
+    requestAnimationFrame(() => { document.body.style.transition = previous; });
   }
   if (group?.teacher) {
     openTab("schedule");
@@ -15383,10 +15399,14 @@ async function init() {
   } else {
     showPicker();
   }
-  // Расписание уже нарисовано под заставкой — теперь она может собраться и уйти.
+  // До первого кадра наблюдатель списка успевает собрать Midterm и «Сейчас».
+  await Promise.resolve();
   finishSplash();
   // Материалы (объём, свет, шейдер) — после заставки, чтобы не мешать ей.
-  setTimeout(loadFx, SPLASH_MIN + 500);
+  setTimeout(function loadWhenStill() {
+    if (openingSchedule) setTimeout(loadWhenStill, 250);
+    else loadFx();
+  }, 500);
   // Пришли по ссылке «поделиться» — спросим, когда заставка уйдёт.
   setTimeout(acceptShared, SPLASH_MIN + 600);
   setTimeout(acceptInvite, SPLASH_MIN + 700);
@@ -15401,7 +15421,11 @@ async function init() {
   if (launchParams.get("game")) setTimeout(openGame, SPLASH_MIN + 900);
 }
 
-init();
+init().catch((error) => {
+  console.error(error);
+  window.__report?.("init", error);
+  if (els.splash?.isConnected) fail(t("Не удалось загрузить расписание. Попробуйте позже."));
+});
 
 
 /* ---------- День донора МГУ (9–13 и 16–17 ноября 2026) ---------- */
@@ -15635,13 +15659,11 @@ function openDonor() {
   addSheetGrab(donorSheet);
   donorSheet.classList.remove("sheet-backdrop--out");
   donorSheet.hidden = false;
-  document.body.classList.add("sheet-open");
 }
 
 function closeDonor() {
   if (!donorSheet || donorSheet.hidden) return;
   donorSheet.classList.add("sheet-backdrop--out");
-  document.body.classList.remove("sheet-open");
   setTimeout(() => {
     donorSheet.hidden = true;
     donorSheet.classList.remove("sheet-backdrop--out");
@@ -15723,7 +15745,8 @@ function closeDonor() {
   // Видна вместе с баром и только там, где Подслушка доступна.
   const sync = () => {
     fab.hidden = tabs.hidden || src.hasAttribute("hidden");
-    document.body.classList.toggle("no-fab", fab.hidden);
+    // Место для кнопки оставляем до первого замера панели.
+    document.body.classList.toggle("no-fab", src.hasAttribute("hidden"));
   };
   sync();
   new MutationObserver(sync).observe(tabs, { attributes: true, attributeFilter: ["hidden"] });
@@ -15760,14 +15783,9 @@ function closeDonor() {
     } catch {}
   }, { passive: true });
   bar.addEventListener("touchmove", (e) => e.cancelable && e.preventDefault(), { passive: false });
-  bar.addEventListener("touchend", () => {
-    setTimeout(() => {
-      if (document.body.classList.contains("fm-open") || document.body.classList.contains("sheet-open")) return;
-      try {
-        tg?.enableVerticalSwipes?.();
-      } catch {}
-    }, 400);
-  }, { passive: true });
+  const releaseSwipes = () => setTimeout(syncOverlaySwipes, 400);
+  bar.addEventListener("touchend", releaseSwipes, { passive: true });
+  bar.addEventListener("touchcancel", releaseSwipes, { passive: true });
   bar.addEventListener("pointerup", (e) => {
     if (!start || e.pointerId !== start.id) return;
     const dx = e.clientX - start.x;
@@ -15780,7 +15798,6 @@ function closeDonor() {
     const next = tabs[Math.max(0, Math.min(tabs.length - 1, now + (dx > 0 ? 1 : -1)))];
     if (!next || next === tabs[now]) return;
     swiped = true;
-    haptic("select");
     openTab(next.dataset.tab);
   });
   bar.addEventListener("pointercancel", () => (start = null));
@@ -15827,7 +15844,7 @@ window.addEventListener("scroll", () => syncHeadColor(), { passive: true });
     const splashUp = splash && splash.isConnected && !splash.hidden && getComputedStyle(splash).display !== "none" && Number(getComputedStyle(splash).opacity) > 0.05;
     // Ждём, пока уйдёт заставка: иначе подсказка показывалась под ней и
     // засчитывалась как увиденная.
-    if (!bar || bar.hidden || splashUp || document.body.classList.contains("onboarding")) return setTimeout(show, 300);
+    if (!bar || bar.hidden || splashUp || openingSchedule || document.body.classList.contains("onboarding")) return setTimeout(show, 300);
     try {
       localStorage.setItem(KEY, "1");
     } catch {}
