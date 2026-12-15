@@ -906,7 +906,7 @@
           Object.assign(document.createElement("span"), { className: "fm-me-ico", textContent: me.icon }),
           Object.assign(document.createElement("b"), { textContent: String(me.karma) })
         );
-        S.meChip.setAttribute("aria-label", t("Вы — {name} · {k} кармы", { name: me.name, k: me.karma }));
+        S.meChip.setAttribute("aria-label", t("Вы — {name} · {k} кармы", { name: t(me.name), k: me.karma }));
       }
     }
     box.hidden = !c;
@@ -939,8 +939,8 @@
     bar.append(fillBar);
     wrapper.append(
       Object.assign(document.createElement("div"), { className: "fm-me-big", textContent: me.icon }),
-      Object.assign(document.createElement("h2"), { textContent: me.name }),
-      Object.assign(document.createElement("p"), { className: "fm-sheet-sub", textContent: me.next ? t("{k} кармы · ещё {need} — и вы {icon} {next}", { k: me.karma, icon: me.next.icon, next: me.next.name, need: me.next.need }) : t("{k} кармы", { k: me.karma }) }),
+      Object.assign(document.createElement("h2"), { textContent: t(me.name) }),
+      Object.assign(document.createElement("p"), { className: "fm-sheet-sub", textContent: me.next ? t("{k} кармы · ещё {need} — и вы {icon} {next}", { k: me.karma, icon: me.next.icon, next: t(me.next.name), need: me.next.need }) : t("{k} кармы", { k: me.karma }) }),
       bar
     );
     const list = document.createElement("ul");
@@ -1044,7 +1044,7 @@
       S.gameInfo = body.game || null;
       renderGameBanner();
       S.challenge = body.challenge || null;
-      S.me = body.me || null;
+      S.me = Number.isFinite(body.me?.karma) && body.me.name ? body.me : null;
       renderChallenge();
       if (body.meAva && !S.meAva) {
         S.meAva = `${API_URL}${body.meAva}`;
