@@ -3755,7 +3755,8 @@ export async function handleStudyChat(env,m) {
   const prefix=/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i;
   const explicit=prefix.test(raw), q=raw.replace(prefix,"").trim();
   const sign="\n\n— Помощник команды :Расписания";
-  if(m.reply_to_message && (owner || !m.reply_to_message.text?.endsWith(sign))) return false;
+  if(m.reply_to_message && (!m.reply_to_message.text?.endsWith(sign) ||
+      (owner && /· id \d+/.test(m.reply_to_message.text)))) return false;
   if(!explicit && (!q || q.startsWith("/") || /^(?:📅 Мои пары|☀️ Сегодня|🌙 Завтра|я\s+староста[\s.!)]*)$/i.test(q))) return false;
   if(/https?:\/\/|www\.|t\.me\/|@[\w_]+|[\w-]+\.[a-z]{2,}\b|\+?\d[\d ()-]{8,}\d/i.test(q) ||
     m.entities?.some(e=>["url","text_link","email","phone_number"].includes(e.type))) return false;
@@ -3787,8 +3788,8 @@ export async function handleStudyChat(env,m) {
     "SELECT 1 FROM owner_dialogs WHERE tg_id=? AND until>?"
   ).bind(id,Date.now()+7*864e5-30*60000).first().catch(()=>null)) return false;
   if(!q || /^(привет|здравствуйте|добрый день|hello|hi)[!., ]*$/i.test(q))
-    return send("Привет! Спроси «Какие пары завтра?» или «Как подготовиться к экзамену?». Учебные вопросы обрабатывает GigaChat. Для подключения пришли расписание, вуз, факультет, курс и группу.");
-  if(!explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
+    return send("Привет! Спроси «Какие пары завтра?» или «Как подготовиться к экзамену?». На общие вопросы отвечает GigaChat. Для подключения пришли расписание, вуз, факультет, курс и группу.");
+  if(!owner && !explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
   if(q.length>480) return explicit ? send("Сократи вопрос до 480 символов.") : false;
   if(!env.STUDY_AI_KEY) return send("Учебный помощник временно недоступен.");
   if(pendingStudy.has(id)) return send("Ещё готовлю предыдущий ответ.");
@@ -3801,11 +3802,30 @@ export async function handleStudyChat(env,m) {
       const quota=await env.STATS.prepare("INSERT INTO study_usage VALUES (?, ?, 1) ON CONFLICT(uid) DO UPDATE SET n=CASE WHEN day=excluded.day THEN n+1 ELSE 1 END,day=excluded.day WHERE day<>excluded.day OR n<5 RETURNING n").bind(id,day).first();
       if(!quota) {pendingStudy.delete(id);return send("Все 5 вопросов к GigaChat использованы. Лимит обновится в полночь по Москве. Пары можно смотреть без ограничений.");}
     }
+    // Keep Telegram's typing status alive during both the queue and inference.
+    let active=true, inFlight=false;
+    const signalTyping=async()=>{
+      if(!active || inFlight) return;
+      inFlight=true;
+      try {
+        await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendChatAction",{
+          method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({chat_id:id,action:"typing"}),signal:AbortSignal.timeout(2500)
+        });
+      } catch { /* A failed typing signal must never delay an answer. */ }
+      finally { inFlight=false; }
+    };
+    void signalTyping();
+    const typing=setInterval(signalTyping,4000);
     const start=Math.max(Date.now(),reservedUntil);
     reservedUntil=start+3000;
     function run(){
       if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
-      studyRoute(env,q).catch(()=>null).then(respond).catch(()=>console.warn("Study reply failed")).finally(()=>pendingStudy.delete(id));
+      studyRoute(env,q).catch(()=>null).then(route=>{
+        active=false;
+        clearInterval(typing);
+        return respond(route);
+      }).catch(()=>console.warn("Study reply failed")).finally(()=>pendingStudy.delete(id));
     }
     setTimeout(run,Math.max(0,start-Date.now()));
   } catch(error) {pendingStudy.delete(id);throw error;}
@@ -3826,11 +3846,19 @@ export async function studyRoute(env, question, now = Date.now()) {
     method:"POST", signal:AbortSignal.timeout(15000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
     body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:900,
-      messages:[{role:"system",content:"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. Для объяснений учебных тем, подготовки к экзаменам и советов отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Другие темы unknown."},{role:"user",content:question}]})
+      messages:[{role:"system",content:"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},{role:"user",content:question}]})
   });
   if (!res.ok) return null;
-  const value = JSON.parse((await res.json()).choices[0].message.content);
-  if (value.intent==="help" && typeof value.answer==="string" && value.answer.trim())
+  const content=(await res.json()).choices?.[0]?.message?.content?.trim();
+  if(!content) return null;
+  const clean=content.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,"");
+  let value;
+  try { value=JSON.parse(clean); }
+  catch {
+    if(!/^[{\[]/.test(clean)) return {intent:"help",answer:clean.slice(0,1600)};
+    return null;
+  }
+  if (["help","unknown"].includes(value.intent) && typeof value.answer==="string" && value.answer.trim())
     return {intent:"help",answer:value.answer.trim().slice(0,1600)};
   if (!["day","gaps","session","due"].includes(value.intent)) return null;
   if (value.day===null && ["session","due"].includes(value.intent)) return {intent:value.intent,day:null};
