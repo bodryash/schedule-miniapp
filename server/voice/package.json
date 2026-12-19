@@ -1,0 +1,1 @@
+{"name":"schedule-voice","private":true,"type":"module","dependencies":{"ogg-opus-decoder":"1.7.5","sherpa-onnx-node":"2.0.4"}}

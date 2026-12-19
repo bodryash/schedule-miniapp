@@ -3,6 +3,7 @@
 // SQLite и таймер раз в минуту вместо облачного расписания.
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
+import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -515,6 +516,7 @@ async function checkTelegram() {
   watch.telegramOk = false;
 }
 
+if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
 const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
 const server = createServer(async (req, res) => {
   if (req.url === "/admin/study-key" && req.method === "POST") {
@@ -539,7 +541,7 @@ const server = createServer(async (req, res) => {
     if (req.url === "/healthz") {
       STATS.raw.prepare("SELECT 1").get();
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), polling, avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
+      res.end(JSON.stringify({ ok: true, speech:env.voice?.status, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), polling, avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
       return;
     }
 

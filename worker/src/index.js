@@ -1,3 +1,4 @@
+import * as planner from "./planner.js";
 /**
  * Бот на вебхуке: Telegram сам стучится сюда, поэтому ничего крутить на
  * компьютере не нужно. Отвечает на /start сообщением с кнопкой,
@@ -3749,6 +3750,35 @@ let nextStudyRequest = 0;
 const pendingStudy = new Set();
 let reservedUntil = 0;
 
+let listening=false;
+const voiceTimes=new Map();
+export async function handleVoice(env,m){
+  const id=m.from.id;
+  const reply=text=>callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text:text+"\n\n— Помощник команды :Расписания"});
+  if(!isOwner(env,id) && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key=?").bind("schedule_restriction:"+id).first())return;
+  if(m.voice.duration>30 || m.voice.file_size>1500000)return reply("Запиши голосовое до 30 секунд.");
+  if(!env.voice || env.voice.status!=="ready")return reply("Распознавание пока недоступно. Напиши текстом.");
+  if(listening||pendingStudy.has(id))return reply("Ещё обрабатываю сообщение. Попробуй через несколько секунд.");
+  const now=Date.now();
+  for(const [uid,t] of voiceTimes)if(now-t>10000)voiceTimes.delete(uid);
+  if(voiceTimes.has(id))return reply("Подожди 10 секунд между голосовыми.");
+  voiceTimes.set(id,now);
+  listening=true;
+  try{
+    void callTelegram(env.BOT_TOKEN,"sendChatAction",{chat_id:id,action:"typing"}).catch(()=>{});
+    const file=await (await callTelegram(env.BOT_TOKEN,"getFile",{file_id:m.voice.file_id})).json();
+    if(!file.ok||file.result.file_size>1500000)throw Error("file");
+    const res=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+file.result.file_path,{signal:AbortSignal.timeout(10000)});
+    if(!res.ok)throw Error("download");
+    const audio=new Uint8Array(await res.arrayBuffer());
+    if(audio.length>1500000)throw Error("size");
+    const heard=await env.voice.transcribe(audio);
+    if(!heard)throw Error("empty");
+    if(!await handleStudyChat(env,{...m,text:heard,heard:true}))await reply("Расслышал: "+heard.slice(0,480)+"\nДля обращения к команде напиши текстом.");
+  }catch{await reply("Не получилось разобрать запись. Скажи ещё раз по-русски или напиши текстом.");}
+  finally{listening=false;}
+}
+
 export async function handleStudyChat(env,m) {
   if(!m?.text || m.chat.type!=="private" || !m.from?.id || m.from.is_bot || m.forward_origin || m.forward_date || m.via_bot) return false;
   const id=m.from.id, owner=isOwner(env,id), raw=m.text.trim();
@@ -3762,10 +3792,15 @@ export async function handleStudyChat(env,m) {
     m.entities?.some(e=>["url","text_link","email","phone_number"].includes(e.type))) return false;
   if(!explicit && /поддержк|оператор|админ|команде|ошибк|не работает|не открыва|неверн|исправьте|добавьте|подключите|присылаю|отправляю|(?:групп[аы]?|курс)\s*[\d№]/i.test(q)) return false;
   if(!owner && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key = ?").bind("schedule_restriction:"+id).first()) return false;
-  const send=async answer=>{
-    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:answer+sign,
-      reply_markup:{inline_keyboard:[[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]]}});
-    if(!owner && sent.ok && env.OWNER_ID) {
+  if(!explicit && /^(добавь|подключи|измени|отправь|обнови)\s+(?:мне\s+)?(?:расписание|факультет|группу|вуз|сессию)/i.test(q))return false;
+  const listOnly=/^(?:мои дела|покажи (?:мои )?дела)[.!?]*$/i.test(q);
+  const task=listOnly || /^(?:пожалуйста[,\s]+)?(?:добавь|создай|запиши|запланируй|поставь|перенеси|перенести|сдвинь|поменяй|измени|удали|убери|отмени|переименуй|мои дела|покажи мои дела|покажи дела|добавить|удалить)(?:\s|$)/i.test(q);
+  const send=async (answer,key)=>{
+    const keyboard=key?[[{text:"Подтвердить",callback_data:"plan:yes:"+key},{text:"Отмена",callback_data:"plan:no:"+key}]]:
+      [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
+    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(q)+"\n\n":"")+answer+sign,
+      reply_markup:{inline_keyboard:keyboard}});
+    if(!task && !m.heard && !owner && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,disable_notification:true,parse_mode:"HTML",
         text:"🤖 "+time+" МСК · id "+id+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
@@ -3775,6 +3810,11 @@ export async function handleStudyChat(env,m) {
   const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
   const local=await studyRoute({},normalized);
   const respond=async r=>{
+    if(task && r?.intent==="plan"){
+      const proposal=await planner.propose(env.STATS,id,r);
+      return send(escape(proposal.message),proposal.key);
+    }
+    if(task) return send("Уточни название, дату и время. Например, «Добавь тренировку завтра с 18:00 до 19:00». Изменений нет.");
     if(r?.intent==="day") return send(await myPairsText(env,id,r.day).catch(()=>"Не удалось загрузить расписание."));
     if(r?.intent==="help") return send(escape(r.answer));
     if(r?.intent==="session") return send("Открой «Ещё» → «Сессия». Там видны твои экзамены и зачёты.");
@@ -3782,14 +3822,18 @@ export async function handleStudyChat(env,m) {
     if(r?.intent==="gaps") return send("Открой день в календаре. Свободные промежутки указаны под занятиями.");
     return send("Не получилось ответить. Переформулируй вопрос или напиши «Поддержка» и опиши ситуацию.");
   };
-  if(local) return respond(local);
+  if(listOnly){
+    const list=await planner.propose(env.STATS,id,{action:"list"});
+    return send(escape(list.message));
+  }
+  if(local&&!task) return respond(local);
   // Keep short answers to a recent support message in the inbox.
-  if(!explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
+  if(!task && !m.heard && !explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
     "SELECT 1 FROM owner_dialogs WHERE tg_id=? AND until>?"
   ).bind(id,Date.now()+7*864e5-30*60000).first().catch(()=>null)) return false;
   if(!q || /^(привет|здравствуйте|добрый день|hello|hi)[!., ]*$/i.test(q))
     return send("Привет! Спроси «Какие пары завтра?» или «Как подготовиться к экзамену?». На общие вопросы отвечает GigaChat. Для подключения пришли расписание, вуз, факультет, курс и группу.");
-  if(!owner && !explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
+  if(!task && !m.heard && !owner && !explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
   if(q.length>480) return explicit ? send("Сократи вопрос до 480 символов.") : false;
   if(!env.STUDY_AI_KEY) return send("Учебный помощник временно недоступен.");
   if(pendingStudy.has(id)) return send("Ещё готовлю предыдущий ответ.");
@@ -3821,7 +3865,7 @@ export async function handleStudyChat(env,m) {
     reservedUntil=start+3000;
     function run(){
       if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
-      studyRoute(env,q).catch(()=>null).then(route=>{
+      studyRoute(env,q,Date.now(),task).catch(()=>null).then(route=>{
         active=false;
         clearInterval(typing);
         return respond(route);
@@ -3832,7 +3876,7 @@ export async function handleStudyChat(env,m) {
   return true;
 }
 
-export async function studyRoute(env, question, now = Date.now()) {
+export async function studyRoute(env, question, now = Date.now(), task=false) {
   const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
   if (!q || q.length > 480) return null;
@@ -3846,7 +3890,7 @@ export async function studyRoute(env, question, now = Date.now()) {
     method:"POST", signal:AbortSignal.timeout(15000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
     body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:900,
-      messages:[{role:"system",content:"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},{role:"user",content:question}]})
+      messages:[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},{role:"user",content:question}]})
   });
   if (!res.ok) return null;
   const content=(await res.json()).choices?.[0]?.message?.content?.trim();
@@ -3858,6 +3902,7 @@ export async function studyRoute(env, question, now = Date.now()) {
     if(!/^[{\[]/.test(clean)) return {intent:"help",answer:clean.slice(0,1600)};
     return null;
   }
+  if(task) return value?.intent==="plan"?value:null;
   if (["help","unknown"].includes(value.intent) && typeof value.answer==="string" && value.answer.trim())
     return {intent:"help",answer:value.answer.trim().slice(0,1600)};
   if (!["day","gaps","session","due"].includes(value.intent)) return null;
@@ -4998,6 +5043,15 @@ export default {
       });
     }
 
+    if(url.pathname==="/personal/events" && request.method==="POST"){
+      try {
+        const body=await request.json();
+        const u=await verifyInitData(body.initData||"",env.BOT_TOKEN);
+        if(!u?.id)return jsonReply({ok:false});
+        if(body.id && !await planner.editEvent(env.STATS,u.id,body))return jsonReply({ok:false});
+        return jsonReply({ok:true,...await planner.events(env.STATS,u.id)});
+      } catch {return jsonReply({ok:false});}
+    }
     if (url.pathname === "/prefs" && request.method === "POST") {
       let result;
       try {
@@ -5165,6 +5219,16 @@ export default {
       return new Response("ok");
     }
 
+    const planButton=update.callback_query?.data?.match(/^plan:(yes|no):([a-f0-9]{32})$/);
+    if(planButton){
+      const cb=update.callback_query, uid=cb.from.id;
+      if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
+      const result=await planner.confirm(env.STATS,uid,planButton[2],planButton[1]==="yes");
+      await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id,text:result}).catch(()=>{});
+      await callTelegram(env.BOT_TOKEN,"editMessageText",{chat_id:uid,message_id:cb.message.message_id,
+        text:result+"\n\n— Помощник команды :Расписания",reply_markup:{inline_keyboard:[[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]]}});
+      return new Response("ok");
+    }
     const appOpen = update.callback_query?.data?.match(/^app:(open|join):((?:\?(?:game=1|(?:grp|cfg)=[a-z0-9]{8}|forum=\d+(?:&reply=\d+)?))?)$/);
     if (appOpen) {
       // Кнопки из уже отправленных сообщений используют старый callback.
@@ -5619,6 +5683,10 @@ ${invite}`,
       });
     }
 
+    if(message?.voice && message.chat.type==="private" && message.from?.id && !message.forward_origin && !message.reply_to_message && !message.caption){
+      void handleVoice(env,message).catch(()=>console.warn("Voice processing failed"));
+      return new Response("ok");
+    }
     if (await handleStudyChat(env,message)) return new Response("ok");
 
     // Присланный PDF обновляет расписание. Только от владельца: иначе кто
