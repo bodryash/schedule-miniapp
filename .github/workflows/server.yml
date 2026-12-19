@@ -25,10 +25,11 @@ jobs:
 
       - name: Выполнить на сервере
         run: |
+          set -o pipefail
           ssh_run() {
             sshpass -e ssh -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o SendEnv=NONE "$SSH_USER@$HOST" \
               "sudo -S -p '' bash -s" <<< "$SSHPASS
-          $1" 2>&1 | grep -v -F "$SSHPASS" || true
+          $1" 2>&1 | grep -v -F "$SSHPASS" || { rc=${PIPESTATUS[0]}; return "$rc"; }
           }
           if [ "${{ inputs.action }}" = "inbox" ]; then
             echo "=== Входящие файлы (присланные боту) ==="
@@ -44,8 +45,6 @@ jobs:
           if [ "${{ inputs.action }}" = "restart" ]; then
             echo "=== Обновление кода ==="
             ssh_run "cd /opt/schedule && sudo -u schedule git pull --ff-only 2>&1 | tail -5; git log --oneline -1"
-            echo "=== Проверка распознавания расписаний ==="
-            ssh_run "if ! command -v pdftotext >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -qx rus || ! tesseract --list-langs 2>/dev/null | grep -qx eng; then export DEBIAN_FRONTEND=noninteractive; apt-get -qq update && apt-get -qq install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng; fi; command -v pdftotext; command -v prlimit; tesseract --list-langs"
             echo "=== Перезапуск ==="
             ssh_run "systemctl restart schedule-bot; sleep 5; systemctl is-active schedule-bot; curl -fsS -m 5 http://127.0.0.1:8787/healthz || echo healthz не отвечает"
             echo "=== Журнал после перезапуска ==="

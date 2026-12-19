@@ -135,6 +135,15 @@ if [ -d /opt/schedule-beta/.git ]; then
     || echo "Бету обновить не вышло." >&2
 fi
 cd /opt/schedule
+# Optional PDF and screenshot readers. Keep the bot serving during installation.
+if ! command -v pdftotext >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -qx rus || ! tesseract --list-langs 2>/dev/null | grep -qx eng; then
+  stamp=/var/cache/schedule-readers-attempt
+  if [ ! -e "$stamp" ] || [ -n "$(find "$stamp" -mmin +1440 -print -quit)" ]; then
+    touch "$stamp"
+    export DEBIAN_FRONTEND=noninteractive
+    (timeout 40 apt-get -qq update && timeout 85 apt-get -qq install --no-install-recommends -y poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng) || echo "PDF/OCR unavailable, keeping manual intake"
+  fi
+fi
 BEFORE=$(git rev-parse HEAD)
 timeout 90 sudo -u schedule git pull --ff-only -q
 AFTER=$(git rev-parse HEAD)

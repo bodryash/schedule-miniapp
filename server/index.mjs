@@ -3,6 +3,7 @@
 // SQLite и таймер раз в минуту вместо облачного расписания.
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
+import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {preview,review} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
@@ -74,6 +75,25 @@ for (const name of ["BOT_TOKEN", "OWNER_ID"]) {
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const fresh = !existsSync(DB_PATH);
 const STATS = openDatabase(DB_PATH);
+// No Telegram or production data in the startup check.
+let sessionReady=false;
+async function checkSessionDates(){
+  const probe=openDatabase(":memory:");
+  try{
+    probe.raw.exec("CREATE TABLE reminders(tg_id INTEGER,grp TEXT,shift INTEGER);INSERT INTO reminders VALUES(1,'test',0)");
+    await saveSession(probe,1,"test",[{day:"2030-01-01",kind:"exam",subject:"A"},{day:"2030-01-02",kind:"exam",subject:"B"},{day:"2030-01-03",kind:"credit",subject:"C"}]);
+    const reply=await datesReply(probe,1,"Когда у меня последний экзамен?",()=>({day:"2030-01-01",hhmm:"00:00"}));
+    sessionReady=reply.includes("02.01.2030")&&!reply.includes("03.01.2030");
+  }finally{probe.raw.close();}
+}
+void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
+function studyStatus(){
+  const limited=existsSync("/usr/bin/prlimit");
+  return {sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+    pdf:limited&&existsSync("/usr/bin/pdftotext"),
+    ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
+}
+
 // Пустая база — создаём таблицы. В готовой schema.sql ничего не трогает:
 // там везде IF NOT EXISTS.
 STATS.raw.exec(readFileSync(join(here, "..", "worker", "schema.sql"), "utf8"));
@@ -558,7 +578,7 @@ const server = createServer(async (req, res) => {
     if (req.url === "/healthz") {
       STATS.raw.prepare("SELECT 1").get();
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, speech:env.voice?.status, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), polling, avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
+      res.end(JSON.stringify({ ok: true, assistant:studyStatus(), speech:env.voice?.status, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), polling, avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
       return;
     }
 
