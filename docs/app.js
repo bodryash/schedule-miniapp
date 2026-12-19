@@ -3747,7 +3747,22 @@ function ownIcon(event) {
   return (OWN_KINDS.find(([id]) => id === event?.kind) || OWN_KINDS[OWN_KINDS.length - 1])[1];
 }
 
-function ownEvents() {
+let botAgenda={items:[],rev:0};
+async function syncBotAgenda(change={}) {
+  if(!tg?.initData) return false;
+  try {
+    const res=await fetch(API_URL+"/personal/events",{method:"POST",body:JSON.stringify({initData:tg.initData,...change}),signal:AbortSignal.timeout(8000)});
+    const next=await res.json();
+    if(!res.ok||!next.ok||!Array.isArray(next.items)) return false;
+    if(next.rev>botAgenda.rev){
+      botAgenda=next;
+      if(!change.id && data && activeGroup() && !owning && (tab==="schedule"||tab==="week")) refreshOwn();
+    }
+    return true;
+  }catch{return false;}
+}
+function ownEvents() {return localOwnEvents().concat(botAgenda.items);}
+function localOwnEvents() {
   try {
     const list = JSON.parse(localStorage.getItem(OWN_KEY) || "[]");
     return Array.isArray(list) ? list.filter((e) => e && e.title && e.start && e.end) : [];
@@ -3757,6 +3772,7 @@ function ownEvents() {
 }
 
 function saveOwnEvents(list) {
+  list=list.filter(e=>!String(e.id).startsWith("bot-"));
   try {
     localStorage.setItem(OWN_KEY, JSON.stringify(list));
     return true;
@@ -3810,7 +3826,7 @@ function renderOwnCard(event) {
   const ask = el("span", "own-bin-ask", t("Удалить?"));
   bin.append(ask);
   let armed = 0;
-  bin.addEventListener("click", (click) => {
+  bin.addEventListener("click", async (click) => {
     click.stopPropagation();
     if (!bin.classList.contains("own-bin--ask")) {
       bin.classList.add("own-bin--ask");
@@ -3820,7 +3836,11 @@ function renderOwnCard(event) {
       return;
     }
     clearTimeout(armed);
-    saveOwnEvents(ownEvents().filter((e) => e.id !== event.id));
+    if(String(event.id).startsWith("bot-")){
+      if(!await syncBotAgenda({id:event.id,rev:botAgenda.rev,remove:true})){
+        await syncBotAgenda(); return window.alert(t("Не получилось сохранить. Попробуйте ещё раз."));
+      }
+    }else saveOwnEvents(ownEvents().filter((e) => e.id !== event.id));
     haptic("success");
     refreshOwn();
   });
@@ -4141,7 +4161,7 @@ function openOwn(event, forDate = null) {
       error.textContent = text;
       error.hidden = false;
     };
-    save.addEventListener("click", () => {
+    save.addEventListener("click", async () => {
       if (!owning) return;
       const name = title.value.trim();
       if (!name) return fail(t("Напишите, что это за дело."));
@@ -4155,16 +4175,24 @@ function openOwn(event, forDate = null) {
       const entry = { id: owning.id, title: name, kind, color, start: start.value, end: end.value, place: place.value.trim() };
       if (box.checked) entry.day = owning.date.getDay() || 7;
       else entry.date = isoDate(owning.date);
-      if (!saveOwnEvents([...list, entry])) return fail(t("Не получилось сохранить: в телефоне нет места для данных."));
+      const editing=owning;
+      if(String(entry.id).startsWith("bot-")){
+        if(!await syncBotAgenda({id:entry.id,rev:editing.rev,entry}))return fail(t("Не получилось сохранить. Попробуйте ещё раз."));
+        if(owning!==editing)return;
+      }else if (!saveOwnEvents([...list, entry])) return fail(t("Не получилось сохранить: в телефоне нет места для данных."));
       haptic("success");
       ownJustSaved = entry.id;
       closeOwn();
       refreshOwn();
       revealOwn(entry.id);
     });
-    remove.addEventListener("click", () => {
+    remove.addEventListener("click", async () => {
       if (!owning) return;
-      saveOwnEvents(ownEvents().filter((e) => e.id !== owning.id));
+      const editing=owning;
+      if(String(editing.id).startsWith("bot-")){
+        if(!await syncBotAgenda({id:editing.id,rev:editing.rev,remove:true}))return fail(t("Не получилось сохранить. Попробуйте ещё раз."));
+        if(owning!==editing)return;
+      }else saveOwnEvents(ownEvents().filter((e) => e.id !== editing.id));
       haptic("light");
       closeOwn();
       refreshOwn();
@@ -4176,7 +4204,7 @@ function openOwn(event, forDate = null) {
     document.body.append(ownSheet);
   }
   const date = forDate || dateOfDay(selectedDay);
-  owning = { id: event?.id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, date };
+  owning = { rev:botAgenda.rev, id: event?.id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, date };
   const kind = event?.kind || "other";
   for (const chip of ownSheet.querySelectorAll(".own-kind")) chip.classList.toggle("chip--on", chip.dataset.kind === kind);
   const colorBox = ownSheet.querySelector(".own-colors");
@@ -4192,6 +4220,11 @@ function openOwn(event, forDate = null) {
   ownSheet.querySelector(".own-end").value = endDefault;
   ownSheet.querySelector(".own-where").value = event?.place || "";
   ownSheet.querySelector(".own-times").measure();
+  const fromBot=String(event?.id).startsWith("bot-");
+  ownSheet.querySelector(".own-weekly").hidden=fromBot;
+  const privacy=ownSheet.querySelector(".note-private");
+  privacy.dataset.original ||= privacy.textContent;
+  privacy.textContent=fromBot?dashboardCopy("Дело из Telegram хранится на сервере и доступно в боте.","This event is stored on the server and available in the bot.","此日程保存在服务器上，可在机器人中查看。","서버에 저장된 일정은 봇에서도 볼 수 있어요."):privacy.dataset.original;
   ownSheet.querySelector(".own-weekly-box").checked = event ? !event.date : !forDate;
   ownSheet.querySelector(".own-delete").hidden = !event;
   ownSheet.querySelector(".own-error").hidden = true;
@@ -15316,9 +15349,11 @@ async function init() {
   // Крестик закрывает настройки, не сохраняя изменений.
   els.close.addEventListener("click", closePicker);
 
+  void syncBotAgenda();
   // Возврат в свёрнутое приложение — момент, когда расхождение с часами
   // максимально, а следующий тик ещё не наступил.
   document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void syncBotAgenda();
     if (!document.hidden && !els.schedule.hidden) refreshNow();
     if (!document.hidden) { checkForUpdate(); }
   });
