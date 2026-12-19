@@ -114,6 +114,7 @@ const env = {
   STATS,
   BOT_TOKEN: process.env.BOT_TOKEN,
   RASPNOTE_BOT_TOKEN: process.env.RASPNOTE_BOT_TOKEN,
+  STUDY_AI_KEY: process.env.STUDY_AI_KEY,
   OWNER_ID: process.env.OWNER_ID,
   STATS_SALT: process.env.STATS_SALT,
   WEBHOOK_SECRET: process.env.WEBHOOK_SECRET,
