@@ -3,7 +3,7 @@ const dateOK = d => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)
 const timeOK = t => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
 const text = (s,n=80) => typeof s==="string" ? s.replace(/[\u0000-\u001f]/g," ").trim().slice(0,n) : "";
 const display = e => e.date.split("-").reverse().join(".")+" · "+e.start+"–"+e.end+" · "+e.title+(e.place?" · "+e.place:"");
-const normal = s => text(s).toLowerCase().replace(/ё/g,"е");
+const normal = s => text(s).toLowerCase().replace(/ё/g,"е").replace(/^["«]|["»]$/g,"").replace(/([а-я]{3,})у(?=\s|$)/g,"$1а");
 const id = () => crypto.randomUUID().replaceAll("-","");
 export async function events(db,uid) {
   await db.prepare("CREATE TABLE IF NOT EXISTS bot_events(uid INTEGER PRIMARY KEY, rev INTEGER NOT NULL, items TEXT NOT NULL)").run();

@@ -3755,6 +3755,7 @@ const voiceTimes=new Map();
 export async function handleVoice(env,m){
   const id=m.from.id;
   const reply=text=>callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text:text+"\n\n— Помощник команды :Расписания"});
+  if(!isOwner(env,id) && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key=?").bind("schedule_restriction:"+id).first())return;
   if(m.voice.duration>30 || m.voice.file_size>1500000)return reply("Запиши голосовое до 30 секунд.");
   if(!env.voice || env.voice.status!=="ready")return reply("Распознавание пока недоступно. Напиши текстом.");
   if(listening||pendingStudy.has(id))return reply("Ещё обрабатываю сообщение. Попробуй через несколько секунд.");
@@ -3791,7 +3792,9 @@ export async function handleStudyChat(env,m) {
     m.entities?.some(e=>["url","text_link","email","phone_number"].includes(e.type))) return false;
   if(!explicit && /поддержк|оператор|админ|команде|ошибк|не работает|не открыва|неверн|исправьте|добавьте|подключите|присылаю|отправляю|(?:групп[аы]?|курс)\s*[\d№]/i.test(q)) return false;
   if(!owner && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key = ?").bind("schedule_restriction:"+id).first()) return false;
-  const task=/^(?:покажи мои дела|пожалуйста(?= ))$/.test(q) || /^(?:пожалуйста[,\s]+)?(?:добавь|создай|запиши|запланируй|поставь|перенеси|перенести|сдвинь|поменяй|измени|удали|убери|отмени|переименуй|напомни|мои дела|покажи дела|добавить|удалить)(?:\s|$)/i.test(q);
+  if(!explicit && /^(добавь|подключи|измени|отправь|обнови)\s+(?:мне\s+)?(?:расписание|факультет|группу|вуз|сессию)/i.test(q))return false;
+  const listOnly=/^(?:мои дела|покажи (?:мои )?дела)[.!?]*$/i.test(q);
+  const task=listOnly || /^(?:пожалуйста[,\s]+)?(?:добавь|создай|запиши|запланируй|поставь|перенеси|перенести|сдвинь|поменяй|измени|удали|убери|отмени|переименуй|мои дела|покажи мои дела|покажи дела|добавить|удалить)(?:\s|$)/i.test(q);
   const send=async (answer,key)=>{
     const keyboard=key?[[{text:"Подтвердить",callback_data:"plan:yes:"+key},{text:"Отмена",callback_data:"plan:no:"+key}]]:
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
@@ -3819,13 +3822,13 @@ export async function handleStudyChat(env,m) {
     if(r?.intent==="gaps") return send("Открой день в календаре. Свободные промежутки указаны под занятиями.");
     return send("Не получилось ответить. Переформулируй вопрос или напиши «Поддержка» и опиши ситуацию.");
   };
-  if(/^(?:мои дела|покажи (?:мои )?дела)[.!?]*$/i.test(q)){
+  if(listOnly){
     const list=await planner.propose(env.STATS,id,{action:"list"});
     return send(escape(list.message));
   }
   if(local&&!task) return respond(local);
   // Keep short answers to a recent support message in the inbox.
-  if(!task && !explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
+  if(!task && !m.heard && !explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
     "SELECT 1 FROM owner_dialogs WHERE tg_id=? AND until>?"
   ).bind(id,Date.now()+7*864e5-30*60000).first().catch(()=>null)) return false;
   if(!q || /^(привет|здравствуйте|добрый день|hello|hi)[!., ]*$/i.test(q))
