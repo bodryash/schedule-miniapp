@@ -37,9 +37,22 @@ async function read(path,data){
 const drafts=new Map();
 let busy=false;
 const team="\n\n— Команда :Расписания";
-export async function preview(uid,caption,path,data,send){
+export async function preview(uid,caption,path,data,send,owner){
   const match=/^(?:расписание\s+)?([a-z0-9-]{2,60})\s+([1-6])\s+([\p{L}\d_-]{1,32})$/iu.exec(caption.trim());
-  if(!match||!uid||busy||data.length>5000000)return;
+  if(!uid||busy||data.length>5000000)return;
+  if(!match){
+    if(!/\.(png|jpe?g|pdf)$/i.test(path))return;
+    busy=true;
+    try{
+      const {times,dates}=extractClues(await read(path,data));
+      if(!owner||(!dates.length&&times.length<2))return;
+      const lines=["Предварительный разбор файла. Проверь по оригиналу."];
+      if(dates.length)lines.push("Даты: "+dates.slice(0,10).join(", "));
+      if(times.length)lines.push("Распознанное время: "+times.slice(0,14).join(", "));
+      lines.push("Автоматически не опубликовано. Команда получила оригинал.");
+      return await send(owner,lines.join("\n")+team);
+    }finally{busy=false;}
+  }
   busy=true;
   let csv;
   try { csv=table(await read(path,data)); } catch {csv=null;} finally {busy=false;}
@@ -78,11 +91,25 @@ export async function inspectAttachment(path){
   busy=true;
   try{
     const text=await read(path,null);
-    const times=text.match(/\b(?:[01]?\d|2[0-3])[:.][0-5]\d\b/g)||[];
-    const dates=text.match(/\b[0-3]?\d[./][01]?\d[./]20\d\d\b/g)||[];
-    return {characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
+    const {times,dates,slots}=extractClues(text);
+    return {slots,characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
       times:[...new Set(times)].slice(0,12),dates:[...new Set(dates)].slice(0,12),
       keywords:[...new Set(text.toLowerCase().match(/экзамен|зач[её]т|консультаци[яи]|группа|психологи[яи]|педагогика|практикум|язык|лекция|семинар/g)||[])],
       ready:Boolean(table(text))};
   }catch{return {failed:true};}finally{busy=false;}
+}
+
+export function extractClues(text){
+  const calendar=/\b(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./]20\d\d\b/g;
+  const dates=[...new Set(text.match(calendar)||[])];
+  const clock=/\b(?:[01]?\d|2[0-3])[:.][0-5]\d\b/g;
+  const rows=text.replace(calendar," ").split(/\r?\n/).filter(s=>s.trim());
+  const slots=[],times=[];
+  for(const [i,row] of rows.entries()){
+    if(i===0&&/\d:\d\d/.test(row)&&!/\d:\d\d\s*[-–—]\s*\d/.test(row))continue;
+    const matches=(row.match(clock)||[]).map(t=>t.replace(".",":").padStart(5,"0"));
+    times.push(...matches);
+    if(matches.length===2&&matches[0]<matches[1])slots.push(matches.join("–"));
+  }
+  return {times:[...new Set(times)],dates,slots};
 }

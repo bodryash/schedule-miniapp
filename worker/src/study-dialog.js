@@ -1,0 +1,67 @@
+// Context belongs to one participant in one topic. Never feed personal schedules to the model.
+const threads=new Map();
+const ttl=10*60*1000;
+const key=m=>[m.chat.id,m.message_thread_id||0,m.from.id].join(":");
+export function context(m,now=Date.now()){
+  const id=key(m);
+  const old=threads.get(id);
+  if(old && old.until>now)return old;
+  threads.delete(id);
+  return {};
+}
+export function remember(m,value,now=Date.now()){
+  for(const [id,item] of threads)if(item.until<=now)threads.delete(id);
+  if(threads.size>=1500)threads.delete(threads.keys().next().value);
+  const id=key(m);
+  if(!value)threads.delete(id);
+  else threads.set(id,{...value,until:now+ttl});
+}
+export function followUp(previous,input){
+  const q=input.toLowerCase().replace(/[?!.]+$/,"").trim().replace(/^(?:а|и)\s+/,"");
+  if(previous.dates){
+    const type=previous.dates.match(/экзамен|зач[её]т|сесси|консультаци|дедлайн/i)?.[0];
+    const when=/последн|заканч|конец/.test(previous.dates)?"последний":/перв/.test(previous.dates)?"первый":
+      /сколько(?! д)/.test(previous.dates)?"сколько":/следующ|ближайш|когда/.test(previous.dates)?"ближайший":"";
+    if(/^(?:зач[её]т[ы]?|экзамены?|консультаци[яи]|дедлайны?)$/.test(q))return (when+" "+q).trim();
+    if(/^(?:первый|последний|следующий|ближайший|первое|последняя|первая|последнее|сколько осталось|сколько их)$/.test(q)&&type)return q+" "+type;
+    if(/^(?:где|во сколько|когда|где именно|аудитория|в какой аудитории|какая аудитория|сколько дней осталось|через сколько дней)$/.test(q))
+      return previous.dates;
+    if(/^(?:по .{2,55}|завтра|сегодня|послезавтра)$/.test(q)&&type)return type+" "+q;
+  }
+  if(previous.day&&/^(завтра|послезавтра|сегодня)$/.test(q))return "пары "+q;
+  return input;
+}
+
+function category(q){
+  if(/последн/.test(q)&&/экзам/.test(q))return "Последний экзамен";
+  if(/последн/.test(q)&&/зач[её]т/.test(q))return "Последний зачёт";
+  if(/сколько/.test(q)&&/экзам|зач[её]т/.test(q))return "Количество экзаменов и зачётов";
+  if(/экзам|сесси|зач[её]т|консультац/i.test(q))return "Сессия";
+  if(/дедлайн|срок сдачи/i.test(q))return "Дедлайны";
+  if(/расписани|пары|пара |пар[ау]? |аудитор|окно/i.test(q))return "Пары и аудитории";
+  if(/создай|добавь|перенеси|удали|запиши|запланируй|мои дела/i.test(q))return "Личные дела";
+  if(/подготов|объясни|реши|переведи|помоги/i.test(q))return "Учёба";
+  return "Другие вопросы";
+}
+let nextCleanup=0;
+export async function metric(db,q,channel,answer,follow=false,topic=""){
+  const now=Date.now();
+  const status=/нет записей|не получилось|не удалось|недоступ|уточни|нужен свежий|выбери свою группу|попробуй через|лимит обновится/i.test(answer)?"уточнение":"ответ";
+  await db.prepare("CREATE TABLE IF NOT EXISTS study_metrics(at INTEGER,topic TEXT,channel TEXT,status TEXT,follow INTEGER)").run();
+  await db.prepare("INSERT INTO study_metrics VALUES(?,?,?,?,?)").bind(now,topic||category(q),channel,status,Number(follow)).run();
+  if(now>nextCleanup){await db.prepare("DELETE FROM study_metrics WHERE at<?").bind(now-7*86400000).run();nextCleanup=now+3600000;}
+}
+export async function report(db){
+  const {results}=await db.prepare("SELECT topic,channel,status,COUNT(*) n,SUM(follow) f FROM study_metrics WHERE at>=? GROUP BY topic,channel,status")
+    .bind(Date.now()-86400000).all().catch(()=>({results:[]}));
+  const topics={},channels={};
+  let count=0,follow=0,clarify=0;
+  for(const r of results){
+    count+=r.n;follow+=r.f;if(r.status==="уточнение")clarify+=r.n;
+    topics[r.topic]=(topics[r.topic]||0)+r.n;
+    channels[r.channel]=(channels[r.channel]||0)+r.n;
+  }
+  const lines=obj=>Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+" — "+v);
+  return ["Помощник за 24 часа","Обращений — "+count,"Продолжений диалога — "+follow,
+    "Нужны данные или повтор — "+clarify,"",...lines(topics),"",...lines(channels)].join("\n");
+}

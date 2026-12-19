@@ -27,9 +27,9 @@ async function check(input,pattern,id=123){
   assert.match(replies[0].text,pattern);
 }
 const day=n=>new Date(Date.now()+10800000+n*86400000).toISOString().slice(0,10);
-await check("Когда у меня последний экзамен?",/выбери/);
+await check("Когда у меня последний экзамен?",/10 минут/);
 db.raw.exec("INSERT INTO reminders(tg_id,grp,updated) VALUES(123,'101','now')");
-await check("Когда последний экзамен?",/свежий/);
+await check("Когда последний экзамен?",/10 минут/);
 await saveSession(db,123,"101",[
  {day:day(4),kind:"consult",subject:"Поздняя консультация"},
  {day:day(3),kind:"credit",subject:"История"},
@@ -66,4 +66,11 @@ await check("Какие пары завтра?",/выберите группу/,
 await check("https://example.org/b",/Получили/,124);
 await check({photo:[{file_id:"abc2"}]},/Получили/,125);
 await check({text:"Когда последний экзамен?",reply_to_message:{text:"Утренняя сводка"}},/Право/);
+await check("А зачет?",/История/);
+await check("А экзамен?",/Право/);
+await check("А во сколько?",/12:00/);
+await check("А первый?",/Физика/);
+await check("Забудь диалог",/очищен/);
+await check("/aistats",/Сессия/,99);
+await check({chat:{id:-42,title:"test",type:"supergroup"},text:"/ai@FGPshedulebot а зачёт?"},/личке/,-42);
 db.raw.close();

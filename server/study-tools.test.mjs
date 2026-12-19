@@ -66,3 +66,15 @@ assert.equal(count,0);
 await Promise.all([approve(99),approve(99)]);
 assert.equal(count,1);
 db.raw.close();
+
+import {context,remember,followUp} from "../worker/src/study-dialog.js";
+import {extractClues} from "./study-intake.mjs";
+const remembered={dates:"когда у меня последний экзамен"};
+remember(m,remembered,1000);
+assert.equal(followUp(context(m,1050),"А зачет?"),"последний зачет");
+assert.equal(followUp(context(m,1050),"А где?"),remembered.dates);
+assert.equal(context({...m,from:{id:5}},1100).dates,undefined);
+assert.equal(context({...m,message_thread_id:8},1100).dates,undefined);
+assert.equal(context({...m,chat:{id:123}},1100).dates,undefined);
+assert.equal(context(m,601000).dates,undefined);
+assert.deepEqual(extractClues("9:27 4G\n23.01.2027\n09:00 — 10:30"),{times:["09:00","10:30"],dates:["23.01.2027"],slots:["09:00–10:30"]});

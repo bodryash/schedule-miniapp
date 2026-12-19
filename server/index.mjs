@@ -75,6 +75,12 @@ for (const name of ["BOT_TOKEN", "OWNER_ID"]) {
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const fresh = !existsSync(DB_PATH);
 const STATS = openDatabase(DB_PATH);
+const groupResults=new Map();
+globalThis.SCHEDULE_GROUP_RESULT=(id,ok,answer)=>{
+  if(groupResults.size>=300)groupResults.delete(groupResults.keys().next().value);
+  groupResults.set(String(id),{at:new Date().toISOString(),ok,arithmeticTest:/^\s*42[.!]?\s*$/.test(answer)});
+};
+
 // No Telegram or production data in the startup check.
 let sessionReady=false;
 async function checkSessionDates(){
@@ -399,7 +405,7 @@ async function saveFile(document, from, caption, created = Date.now()) {
   const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
   if(env.OWNER_ID && from?.id && String(from.id)!==String(env.OWNER_ID) && document.directSubmission) {
-    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake).catch(()=>console.warn("Preview unavailable"));
+    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID).catch(()=>console.warn("Preview unavailable"));
   }
   console.log(`Файл сохранён во входящие: ${stamp}_${safe} (${data.length} байт, ${Date.now() - t0} мс)`);
   writeFileSync(
@@ -604,8 +610,17 @@ const server = createServer(async (req, res) => {
       const url = new URL(req.url, "http://x");
       const title=url.searchParams.get("groupTitle");
       if(title){
-        const groups=STATS.raw.prepare("SELECT chat_id,title FROM bot_chats").all()
-          .filter(row=>String(row.title).trim().toLowerCase().includes(title.toLowerCase())).slice(0,5);
+        const found=new Map();
+        for(const sql of ["SELECT chat_id,title FROM bot_chats","SELECT chat_id,title FROM watched_chats","SELECT id AS chat_id,name AS title FROM users WHERE id<0"]){
+          try{
+            for(const row of STATS.raw.prepare(sql).all()){
+              const id=String(row.chat_id);
+              if(id.startsWith("-")&&String(row.title).toLowerCase().includes(title.toLowerCase()))
+                found.set(id,{...row,delivery:groupResults.get(id)});
+            }
+          }catch{}
+        }
+        const groups=[...found.values()].slice(0,8);
         res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
         res.end(JSON.stringify({groups}));
         return;
