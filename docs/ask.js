@@ -67,7 +67,7 @@ function openStudyAssistant() {
   const x = el('button','icon','×');
   x.setAttribute('aria-label',t('Закрыть'));
   x.onclick = close;
-  head.append(el('h2',null,name), x);
+  head.append(el('span','ask-star','✦'),el('h2',null,name), x);
   const chips = el('div','ask-chips');
   const answer = el('div','ask-answer');
   answer.setAttribute('aria-live','polite');
@@ -75,42 +75,57 @@ function openStudyAssistant() {
   const field = el('input');
   field.placeholder = copy('Например, сколько пар завтра?','How many classes tomorrow?','明天有几节课？','내일 수업은?');
   field.setAttribute('aria-label', field.placeholder);
-  field.maxLength = 180;
+  field.maxLength = 480;
   const submit = el('button',null,'↑');
   submit.setAttribute('aria-label',copy('Спросить','Ask','提问','질문'));
   form.append(field,submit);
   form.onsubmit = e => { e.preventDefault(); if(field.value.trim()) ask(field.value); };
+  let bubble;
   function row(time,title,room) {
     const line = el('div','ask-row');
     line.append(el('strong',null,time),el('span',null,[title,room].filter(Boolean).join(' · ')));
-    answer.append(line);
+    bubble.append(line);
   }
   function ask(question, remote = null) {
     haptic('select');
     field.blur();
     field.value='';
     const now = new Date();
-    const result = remote || studyIntent(question,now);
+    const result = remote || (/объясни|помоги|составь|подготовиться|explain|help me|study plan/i.test(question) ? null : studyIntent(question,now));
     const label = el('h3');
-    answer.replaceChildren(label);
-    answer.scrollTop=0;
+    if (!remote) {
+      answer.append(el('div','ask-question',question));
+      bubble = el('div','ask-bubble');
+      answer.append(bubble);
+    }
+    bubble.replaceChildren(label);
+    while (answer.children.length>20) answer.firstChild.remove();
+    const current=bubble;
+    requestAnimationFrame(()=>{answer.scrollTop=Math.max(0,current.offsetTop-58);});
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-      answer.animate([{opacity:.3,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:190});
+      bubble.animate([{opacity:.3,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:190});
     if (!result) {
       label.textContent=copy('Выбери тему ниже или укажи дату в формате 18.12','Choose a topic or enter a date like 18.12','请选择主题或输入日期，如 18.12','주제를 선택하거나 18.12 형식으로 날짜를 입력하세요');
       if (tg?.initData) {
+        label.textContent=copy('Могу передать этот вопрос учебному помощнику.','Ask the study assistant about this.','可以询问学习助手。','학습 도우미에게 물어보세요.');
         const send = el('button','ask-go',copy('Передать вопрос в GigaChat','Send question to GigaChat','发送问题给 GigaChat','GigaChat에 질문 보내기'));
         send.onclick = async () => {
           send.disabled=true;
+          send.textContent=copy('Думаю…','Thinking…','思考中…','생각 중…');
           try {
             const res = await fetch(API_URL+'/study/ask',{method:'POST',body:JSON.stringify({question,initData:tg.initData}),signal:AbortSignal.timeout(9000)});
             const {route} = await res.json();
             if (!send.isConnected) return;
+            if (route?.intent==='help') {
+              current.replaceChildren(el('div','ask-text',route.answer));
+              return;
+            }
+            if (current!==bubble) {send.remove();return;}
             if (route) return ask(question,{intent:route.intent,date:route.day?new Date(route.day+'T12:00:00'):now,dated:!!route.day,s:question.toLowerCase()});
           } catch {}
           send.textContent=copy('Нет ответа. Выбери тему','No response. Pick a topic','暂无回复','응답이 없어요');
         };
-        answer.append(send);
+        bubble.append(send);
       }
       return;
     }
@@ -145,7 +160,7 @@ function openStudyAssistant() {
         for(const l of lessons) row(l.start ? [l.start,l.end].filter(Boolean).join('–') : '?',
           [l.cancelled?t('Отменено'):'',datedAssessment(l.lesson),tr(shownSubject(l.lesson))].filter(Boolean).join(' · '),l.lesson.room);
         for(const e of events) row(e.start||'?',e.title);
-        if(!lessons.length && !events.length) answer.append(el('p','hint',copy('На эту дату в расписании нет записей','No entries for this date','当天没有记录','이 날짜에 등록된 일정이 없어요')));
+        if(!lessons.length && !events.length) bubble.append(el('p','hint',copy('На эту дату в расписании нет записей','No entries for this date','当天没有记录','이 날짜에 등록된 일정이 없어요')));
       }
     }
     const go = el('button','ask-go',t('Открыть день')+' → '+stamp(target));
@@ -155,7 +170,7 @@ function openStudyAssistant() {
       selectedDay=target.getDay()||7;
       openTab('schedule');
     };
-    answer.append(go);
+    bubble.append(go);
   }
   for(const title of [copy('Что сегодня?','Classes today','今天课程','오늘 수업'),copy('Что завтра?','Classes tomorrow','明天课程','내일 수업'),copy('Окна','Free time','空闲','공강'),copy('Сессия','Exams','考试','시험'),copy('Дедлайны','Deadlines','截止日期','마감일')]) {
     const chip = el('button','ask-topic',title);

@@ -3745,7 +3745,7 @@ let nextStudyRequest = 0;
 export async function studyRoute(env, question, now = Date.now()) {
   const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
-  if (!q || q.length > 180) return null;
+  if (!q || q.length > 480) return null;
   if (/^(?:(?:какие пары|расписание|что|сколько пар|пары|что у меня) (?:на )?)?(сегодня|завтра|послезавтра|today|tomorrow)\??$/.test(q))
     return {intent:"day",day:day(q.includes("послезавтра")?2:/завтра|tomorrow/.test(q)?1:0)};
   if (/^(?:во сколько|когда|где|какая).*(?:пар[аыу]|заняти)/.test(q) && !/\d|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|воскресень/.test(q))
@@ -3755,16 +3755,58 @@ export async function studyRoute(env, question, now = Date.now()) {
   const res = await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions", {
     method:"POST", signal:AbortSignal.timeout(6500),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
-    body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:220,
-      messages:[{role:"system",content:"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. Другие темы unknown."},{role:"user",content:question}]})
+    body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:900,
+      messages:[{role:"system",content:"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. Для объяснений учебных тем, подготовки к экзаменам и советов отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Другие темы unknown."},{role:"user",content:question}]})
   });
   if (!res.ok) return null;
   const value = JSON.parse((await res.json()).choices[0].message.content);
+  if (value.intent==="help" && typeof value.answer==="string" && value.answer.trim())
+    return {intent:"help",answer:value.answer.trim().slice(0,1600)};
   if (!["day","gaps","session","due"].includes(value.intent)) return null;
   if (value.day===null && ["session","due"].includes(value.intent)) return {intent:value.intent,day:null};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.day) || value.day<day(-90) || value.day>day(180) ||
       new Date(value.day).toISOString().slice(0,10)!==value.day) return null;
   return {intent:value.intent,day:value.day};
+}
+
+// Only owner-provided structured tables can create a new group. Never overwrite one.
+export async function importStudyGroup(env,faculty,course,group,csv) {
+  if (!env.GITHUB_TOKEN || faculty==="msu-fgp" || !/^[a-z0-9-]+$/.test(faculty) ||
+      !/^[\p{L}\d_-]{1,32}$/u.test(group) || !Number.isInteger(course) || course<1 || course>6) throw Error("format");
+  const rows = csv.trim().split(/\r?\n/);
+  if (rows.shift()!=="день;пара;предмет;тип;преподаватель;аудитория" || !rows.length || rows.length>60) throw Error("format");
+  async function git(path,body,method=body?"POST":"GET") {
+    const res=await fetch("https://api.github.com/repos/"+REPO+"/"+path,{
+      method,signal:AbortSignal.timeout(8000),headers:{authorization:"Bearer "+env.GITHUB_TOKEN,
+        "user-agent":"schedule-beta","content-type":"application/json",accept:path.startsWith("contents/")?"application/vnd.github.raw+json":"application/vnd.github+json"},
+      body:body?JSON.stringify(body):undefined});
+    if (!res.ok) throw Error("github");
+    return res.json();
+  }
+  const base="docs/data/"+faculty+"/";
+  const head=await git("commits/beta");
+  const read=name=>git("contents/"+base+name+".json?ref="+head.sha);
+  const [schedule,groups]=await Promise.all([read("schedule"),read("groups")]);
+  if ([...groups,...schedule.groups].some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase())) ||
+      schedule.lessons.some(l=>l.group===group)) throw Error("duplicate");
+  const taken=new Set();
+  for (const line of rows) {
+    const fields=line.split(";").map(v=>v.trim());
+    const [weekday,n,subject,type,teacher,room]=fields;
+    const day=["пн","вт","ср","чт","пт","сб"].indexOf(weekday)+1;
+    if (fields.length!==6 || fields.some(v=>v.length>150 || /[<>\u0000-\u001f\ufffd]/.test(v)) || !day ||
+        !subject || !/^\d{1,2}$/.test(n) || !schedule.bells.some(b=>b.n===Number(n)) || taken.has(day+":"+Number(n))) throw Error("row");
+    taken.add(day+":"+Number(n));
+    schedule.lessons.push({group,day,slot:Number(n),subject,type,teacher,room,week:"all",subgroup:null,elective:null,note:"",link:"",start:"",end:""});
+  }
+  const g={id:group,title:group,course,level:"бакалавриат",manual:true};
+  schedule.groups.push(g);
+  groups.push(g);
+  const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:[["schedule",schedule],["groups",groups]].map(([name,data])=>({
+    path:base+name+".json",mode:"100644",type:"blob",content:JSON.stringify(data)}))});
+  const commit=await git("git/commits",{message:"Бета: "+faculty+" "+group,tree:tree.sha,parents:[head.sha]});
+  await git("git/refs/heads/beta",{sha:commit.sha,force:false},"PATCH");
+  return rows.length;
 }
 
 async function myPairsText(env, tgId, day) {
@@ -5271,6 +5313,7 @@ export default {
       const question = text.replace(/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])/i,"").trim();
       const route = await studyRoute(env,question).catch(()=>null);
       let answer = "Напиши /ai что завтра? Для личных дел, окон и сессии открой «Спросить» в приложении.";
+      if (route?.intent === "help") answer = escape(route.answer);
       if (route?.intent === "day") answer = await myPairsText(env,message.from.id,route.day).catch(()=>"Расписание сейчас недоступно.");
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,parse_mode:"HTML",
         text:answer+"\n\n— Помощник команды :Расписания"});
@@ -5567,6 +5610,25 @@ ${invite}`,
     const castMedia =
       message && isOwner(env, message.chat.id) && /^\/broadcast(?:\s|$)/.test(message.caption || "") ? mediaOf(message) : null;
 
+    if (message?.document && message.chat.type==="private" && message.from?.id && isOwner(env,message.from.id) && /^\/import(?:\s|$)/i.test(message.caption||"")) {
+      let answer;
+      try {
+        const match = /^\/import ([a-z0-9-]{2,60}) ([1-6]) ([\p{L}\d_-]{1,32})$/u.exec(message.caption.trim());
+        if (!match || !/\.csv$/i.test(message.document.file_name) || !(message.document.file_size<=64000))
+          throw new Error("format");
+        const meta = await (await callTelegram(env.BOT_TOKEN,"getFile",{file_id:message.document.file_id})).json();
+        if (!meta.ok) throw new Error("file");
+        const file = await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+meta.result.file_path,{signal:AbortSignal.timeout(8000)});
+        if (!file.ok) throw new Error("file");
+        const count = await importStudyGroup(env,match[1],Number(match[2]),match[3],await file.text());
+        answer = "В закрытую бету добавлена группа "+match[3]+". Занятий: "+count+".";
+      } catch(e) {
+        answer = e.message==="duplicate" ? "Группа уже есть. Данные сохранены без изменений." :
+          "Подключение не подтверждено. Проверь файл CSV, код факультета, номер пары и подпись /import msu-hist 1 101. Формат строк: день;пара;предмет;тип;преподаватель;аудитория";
+      }
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:answer+"\n\n— Команда :Расписания"});
+      return new Response("ok");
+    }
     const document = castMedia ? null : message?.document;
     if (document) {
       const owner = String(message.chat.id) === String(env.OWNER_ID);

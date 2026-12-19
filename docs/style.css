@@ -18345,3 +18345,17 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 
 .ask-topic {padding:10px 13px;border-radius:24px;background:color-mix(in srgb,currentColor 8%,transparent);color:inherit;font-size:14px;font-weight:600}
 .ask-topic:active {opacity:.65}
+
+.study-ask.sheet {height:min(760px,87dvh);max-width:590px;gap:8px}
+.study-ask .ask-head {justify-content:flex-start}
+.study-ask .ask-head h2 {font-size:21px;letter-spacing:-.5px}
+.ask-head .icon {margin-left:auto}
+.ask-star {display:grid;place-items:center;width:35px;height:35px;border-radius:13px;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);font-size:23px}
+.study-ask .group-name {margin:0 0 4px 43px;font-size:13px}
+.ask-answer {flex:1;position:relative;padding:6px 0 12px;overflow-y:auto}
+.ask-question {margin:10px 0 10px auto;width:fit-content;max-width:86%;border-radius:19px 19px 4px 19px;padding:11px 15px;background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:550;overflow-wrap:anywhere}
+.ask-bubble {padding:4px 0;margin-bottom:12px;overflow-wrap:anywhere}
+.ask-text {white-space:pre-wrap;line-height:1.48;padding:12px 14px;border-radius:4px 18px 18px;background:color-mix(in srgb,currentColor 6%,transparent)}
+.study-ask .ask-chips {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+.ask-topic {white-space:nowrap;flex:none}
+.study-ask .ask-form {flex:none}
