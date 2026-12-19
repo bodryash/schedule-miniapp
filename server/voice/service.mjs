@@ -31,7 +31,22 @@ export function voiceService(root) {
       if(await hash(join(cwd,archive))!==digest)throw Error('checksum');
     }
     status='extract';
-    await run('tar',['-xjf',archive,'--no-same-owner']);
+    // Minimal Ubuntu installations may have tar without the bzip2 program.
+    // Copy only the verified model's required regular files, ignoring links.
+    await run('python3',['-c',`
+import pathlib, shutil, sys, tarfile
+root = pathlib.Path(sys.argv[1])
+required = ['tokens.txt', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'test_wavs/0.wav']
+with tarfile.open(sys.argv[2], 'r:bz2') as source:
+    for name in required:
+        target = root / name
+        member = source.getmember(target.as_posix())
+        if not member.isfile():
+            raise ValueError('expected file')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with source.extractfile(member) as data, target.open('wb') as output:
+            shutil.copyfileobj(data, output)
+`,model,archive]);
     status='test';
     if(!await run(process.execPath,['asr.mjs',dir,'test']))throw Error('no speech');
     status='ready';
