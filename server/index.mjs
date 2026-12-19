@@ -3,6 +3,7 @@
 // SQLite и таймер раз в минуту вместо облачного расписания.
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
+import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync, utimesSync, unlinkSync, writeFileSync } from "node:fs";
@@ -53,7 +54,7 @@ if (TELEGRAM_BASE) {
     return nativeFetch(input, init);
   };
 }
-const { default: worker, verifyInitData, canAccessBeta } = await import("../worker/src/index.js");
+const { default: worker, verifyInitData, canAccessBeta, studyRoute } = await import("../worker/src/index.js");
 const PORT = Number(process.env.PORT || 8787);
 const DB_PATH = process.env.DB_PATH || join(here, "..", "data", "schedule.sqlite");
 // Сколько тела запроса принимаем: самое большое — план напоминаний на две
@@ -114,6 +115,7 @@ const env = {
   STATS,
   BOT_TOKEN: process.env.BOT_TOKEN,
   RASPNOTE_BOT_TOKEN: process.env.RASPNOTE_BOT_TOKEN,
+  STUDY_AI_KEY: process.env.STUDY_AI_KEY,
   OWNER_ID: process.env.OWNER_ID,
   STATS_SALT: process.env.STATS_SALT,
   WEBHOOK_SECRET: process.env.WEBHOOK_SECRET,
@@ -513,7 +515,12 @@ async function checkTelegram() {
   watch.telegramOk = false;
 }
 
+const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
 const server = createServer(async (req, res) => {
+  if (req.url === "/admin/study-key" && req.method === "POST") {
+    try { res.writeHead(await installStudyKey(await readBody(req))); } catch { res.writeHead(403); }
+    res.end(); return;
+  }
   const startedAt = performance.now();
   stats.requests += 1;
   if (req.url === "/_beta/check" || req.url === "/_beta/login") {
