@@ -316,6 +316,23 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 @keyframes lockIt{30%{transform:scale(.8) rotate(-10deg)}60%{transform:scale(1.15) rotate(6deg)}}
 .mock{overflow:hidden}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.reveal,.lesson,.msg,.toast,.words .w{opacity:1!important;transform:none!important;filter:none!important}.statement .sw{opacity:1}.week .c{opacity:1;transform:none}.typed{width:auto;border:0}.sem-bar i{width:58%}.sem-bar em{width:4%}}
+.ai-jump{color:var(--ink);text-decoration-color:var(--accent);text-underline-offset:4px}
+#assistant{scroll-margin-top:95px}
+#assistant h3{margin-bottom:14px}#assistant small{display:block;font-size:13px;color:var(--muted);margin-top:13px}
+.ai-demo{border-radius:32px;padding:clamp(14px,3vw,32px);background:radial-gradient(ellipse at top right,var(--soft),transparent 80%),var(--bg2);border:1px solid var(--line);min-width:0}
+.ai-tabs{display:flex;gap:4px;background:var(--card);padding:5px;border-radius:20px}
+.ai-tabs button{font:inherit;font-size:clamp(12px,2vw,15px);font-weight:600;flex:1;border:0;border-radius:16px;background:none;color:var(--ink);cursor:pointer;padding:12px 0;transition:background .2s,color .2s}
+.ai-tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ai-scene{display:grid;align-content:center;gap:16px;min-height:320px;font-size:16px;line-height:1.5}
+.ai-out,.ai-in{max-width:90%;padding:15px 19px;white-space:pre-line}
+.ai-out{justify-self:end;border-radius:22px 22px 5px 22px;background:var(--ink);color:var(--bg)}
+.ai-wave:not([hidden]){display:flex;gap:12px;align-items:center;font-size:13px;margin-bottom:8px}
+.ai-wave i{height:24px;flex:1;background:repeating-linear-gradient(90deg,#ff914d 0 3px,transparent 3px 6px);clip-path:polygon(0 40%,12% 20%,19% 35%,26% 0,38% 38%,52% 10%,62% 35%,78% 0,96% 38%,100% 40%,100% 60%,78% 100%,60% 70%,52% 90%,37% 60%,26% 100%,12% 80%,0 60%)}
+.ai-in{justify-self:start;background:var(--card);color:var(--ink);border-radius:22px 22px 22px 5px;box-shadow:var(--shadow)}
+.ai-in b{display:block;font-size:14px;margin-bottom:6px}
+.ai-in b::first-letter{color:var(--accent)}
+.ai-note{color:var(--muted);font-size:13px}
+@media(max-width:540px){.ai-scene{font-size:14px;min-height:310px}.ai-in,.ai-out{padding:12px 14px;max-width:96%}}
 </style>
 </head>
 <body>
@@ -325,6 +342,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
   <a class="logo" href="#"><span class="mark">:P</span><b>:Расписание</b></a>
   <nav>
     <a class="hide-sm" href="#features">Возможности</a>
+    <a class="hide-sm" href="#assistant">ИИ-помощник</a>
     <a class="hide-sm" href="#community">Подслушка</a>
     <a class="hide-sm" href="#join">Свой вуз</a>
   </nav>
@@ -334,7 +352,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 <section class="hero"><div class="wrap">
   <div class="reveal">
     <h1>:Расписание твоего вуза — <span class="grad">прямо в&nbsp;Telegram</span></h1>
-    <p class="lead">Пары, замены и напоминания. Открыл — и всё видно.</p>
+    <p class="lead">Пары, замены и напоминания. А ещё — <a class="ai-jump" href="#assistant">ИИ-помощник</a>, которому можно отправить голосовое.</p>
     <div class="cta">
       <a class="btn btn-dark" href="https://t.me/FGPshedulebot"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.9 4.6 18.7 19.7c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.4l-4.8-1.5c-1-.3-1-1 .2-1.5L20.5 3.1c.9-.3 1.6.2 1.4 1.5z"/></svg>Открыть в Telegram</a>
       <a class="btn btn-ghost" href="/?app=1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Открыть в браузере</a>
@@ -361,6 +379,50 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 
 <section class="block" id="features"><div class="wrap">
   <div class="sec-head reveal"><span class="eyebrow">Возможности</span><h2>Всё про учёбу — в одном месте</h2></div>
+
+  <div class="feat" id="assistant">
+    <div class="reveal">
+      <span class="tag">✦ ИИ-помощник в Telegram</span>
+      <h3>Спроси у бота</h3>
+      <p>Без команд. Напиши вопрос или отправь голосовое на русском до 30 секунд. Бот покажет пары, объяснит тему или добавит дело.</p>
+      <p>Дела из бота можно переносить, переименовывать и удалять после подтверждения.</p>
+      <a class="btn btn-dark" id="ai-try" href="https://t.me/FGPshedulebot">Открыть бота ↗</a>
+      <small>До 5 запросов к GigaChat в день. «Какие пары завтра?» — без лимита.</small>
+    </div>
+    <div class="reveal d1 ai-demo">
+      <div class="ai-tabs" role="group" aria-label="Примеры диалога">
+        <button aria-pressed="true">Свои дела</button><button aria-pressed="false">Пары</button><button aria-pressed="false">Учёба</button>
+      </div>
+      <div class="ai-scene" aria-live="polite">
+        <div class="ai-out"><div class="ai-wave" aria-hidden="true">▶ <i></i> 0:04</div><span></span></div>
+        <div class="ai-in"><b>✦ Помощник</b><div></div></div>
+      </div>
+      <div class="ai-note"></div>
+    </div>
+  </div>
+  <script>
+  (function(){
+    const root=document.getElementById("assistant"), find=s=>root.querySelector(s);
+    const examples=[
+      ["Добавь тренировку завтра с шести до семи вечера","Добавить дело?\nЗавтра · 18:00–19:00 · Тренировка","Пример · После подтверждения дело появится в расписании."],
+      ["Какие пары завтра?","Вторник · группа 101\n09:00–10:30   История · 212\n10:45–12:15   Английский · 306","Пример · Сначала выбери свою группу в приложении."],
+      ["Объясни альтернативную стоимость на примере","Ты выбираешь между сменой за 2 000 ₽ и бесплатной лекцией. Если идёшь на лекцию, её альтернативная стоимость — 2 000 ₽ упущенного заработка.","Пример · Важные факты из ответов ИИ стоит перепроверить."]
+    ];
+    const buttons=Array.from(root.querySelectorAll(".ai-tabs button"));
+    function show(n){
+      const [question,reply,note]=examples[n];
+      buttons.forEach((button,i)=>button.setAttribute("aria-pressed",String(i===n)));
+      find(".ai-wave").hidden=n!==0;
+      find(".ai-out span").textContent=question;
+      find(".ai-in div").textContent=reply;
+      find(".ai-note").textContent=note;
+      find("#ai-try").href="https://t.me/FGPshedulebot?text="+encodeURIComponent(question);
+      if(!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        root.querySelectorAll(".ai-out,.ai-in").forEach((e,i)=>e.animate?.([{opacity:0,transform:"translateY(7px)"},{opacity:1,transform:"none"}],{duration:250,delay:i*90,fill:"backwards"}));
+    }
+    buttons.forEach((b,i)=>b.onclick=()=>show(i));show(0);
+  })();
+  </script>
 
   <div class="feat">
     <div class="reveal">
