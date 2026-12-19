@@ -18328,3 +18328,18 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
  .lv-group .lesson-manage::details-content {transition:content-visibility .22s allow-discrete,block-size .22s ease;block-size:0;overflow:hidden;interpolate-size:allow-keywords}
  .lv-group .lesson-manage[open]::details-content {block-size:auto}
 }
+
+.ai-shortcut {
+  display:flex; align-items:center; gap:10px; width:100%; min-height:44px;
+  margin:10px 0; padding:10px 14px; border:0; border-radius:16px;
+  color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,transparent);
+  text-align:left; cursor:pointer; font:inherit; font-size:14px;
+}
+.ai-shortcut svg {width:20px;height:20px;flex:none}
+.ai-shortcut-copy {min-width:0; flex:1; color:var(--text)}
+.ai-shortcut small {display:block; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted)}
+.ai-dest {font-size:12px;white-space:nowrap;color:var(--text)}
+@media(prefers-reduced-motion:no-preference){
+  .ai-shortcut {transition:transform .18s ease, opacity .18s ease}
+  .ai-shortcut:active {transform:scale(.98);opacity:.78}
+}

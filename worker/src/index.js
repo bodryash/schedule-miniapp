@@ -1,4 +1,4 @@
-import {groupQuestion, preference, morningNotes, DAY_LIMIT} from "./study-tools.js";
+import {groupQuestion, preference, morningNotes, DAY_LIMIT, saveSession, datesReply, wantsDates} from "./study-tools.js";
 import * as planner from "./planner.js";
 /**
  * Бот на вебхуке: Telegram сам стучится сюда, поэтому ничего крутить на
@@ -2266,6 +2266,7 @@ async function saveReminders(env, body) {
     .bind(user.id, String(body.group || ""), morning, before, new Date().toISOString(), shift, wake, changes)
     .run();
 
+  await saveSession(env.STATS,user.id,String(body.group||""),body.session).catch(()=>console.warn("Session sync failed"));
   const plan = Array.isArray(body.plan) ? body.plan.slice(0, 240) : [];
   const from = iso(today());
   const writes = [
@@ -3778,7 +3779,7 @@ export async function handleVoice(env,m){
     if(audio.length>1500000)throw Error("size");
     const heard=await env.voice.transcribe(audio);
     if(!heard)throw Error("empty");
-    if(!await handleStudyChat(env,{...m,text:heard,heard:true}))await reply("Расслышал: "+heard.slice(0,480)+"\nДля обращения к команде напиши текстом.");
+    if(!await handleStudyChat(env,{...m,reply_to_message:undefined,text:heard,heard:true}))await reply("Расслышал: "+heard.slice(0,480)+"\nДля обращения к команде напиши текстом.");
   }catch{await reply("Не получилось разобрать запись. Скажи ещё раз по-русски или напиши текстом.");}
   finally{listening=false;}
 }
@@ -3792,7 +3793,7 @@ export async function handleStudyChat(env,m) {
   const prefix=/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i;
   const explicit=prefix.test(raw), q=raw.replace(prefix,"").trim();
   const sign="\n\n— Помощник команды :Расписания";
-  if(!group && m.reply_to_message && (!m.reply_to_message.text?.endsWith(sign) ||
+  if(!group && m.reply_to_message && ((!wantsDates(q) && !m.reply_to_message.text?.endsWith(sign)) ||
       (owner && /· id \d+/.test(m.reply_to_message.text)))) return false;
   if(!explicit && (!q || q.startsWith("/") || /^(?:📅 Мои пары|☀️ Сегодня|🌙 Завтра|я\s+староста[\s.!)]*)$/i.test(q))) return false;
   if(/https?:\/\/|www\.|t\.me\/|@[\w_]+|[\w-]+\.[a-z]{2,}\b|\+?\d[\d ()-]{8,}\d/i.test(q) ||
@@ -3814,7 +3815,7 @@ export async function handleStudyChat(env,m) {
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
     const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(q)+"\n\n":"")+answer+sign,
       reply_markup:{inline_keyboard:keyboard}});
-    if(!task && !m.heard && !owner && sent.ok && env.OWNER_ID) {
+    if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,disable_notification:true,parse_mode:"HTML",
         text:"🤖 "+time+" МСК · id "+id+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
@@ -3828,6 +3829,12 @@ export async function handleStudyChat(env,m) {
     const reply=await preference(env.STATS,id,q);
     if(reply) return send(escape(reply));
   }
+  const answerDates=async()=>send(escape(await datesReply(env.STATS,id,q,moscowNow)
+    .catch(()=>"Не получилось загрузить даты. Попробуй ещё раз через минуту.")));
+  if(!task&&wantsDates(q)) return group?send(privateHint):answerDates();
+  if(!group && /^(?:спасибо|благодарю|спс|thanks)[!., ]*$/i.test(q))return send("Пожалуйста! Если помог, поделись @FGPshedulebot с одногруппниками.");
+  if(!group && /^(?:ты тут|ты здесь|ау|ку|прив|приветик|что умеешь|помощь|что ты умеешь)[!?,. ]*$/i.test(q))
+    return send("Я здесь! Спроси «Какие пары завтра?», «Когда последний экзамен?» или «Добавь тренировку завтра в 18:00». Можно голосом до 30 секунд.");
   const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
   const local=await studyRoute({},normalized);
   const respond=async r=>{
@@ -3839,8 +3846,8 @@ export async function handleStudyChat(env,m) {
     if(task) return send("Уточни название, дату и время. Например, «Добавь тренировку завтра с 18:00 до 19:00». Изменений нет.");
     if(r?.intent==="day") return send(await myPairsText(env,id,r.day).catch(()=>"Не удалось загрузить расписание."));
     if(r?.intent==="help") return send(escape(r.answer));
-    if(r?.intent==="session") return send("Открой «Ещё» → «Сессия». Там видны твои экзамены и зачёты.");
-    if(r?.intent==="due") return send("Проверь раздел «Дедлайны» в приложении.");
+    if(r?.intent==="session" || r?.intent==="due") return answerDates();
+
     if(r?.intent==="gaps") return send("Открой день в календаре. Свободные промежутки указаны под занятиями.");
     return send("Не получилось ответить. Переформулируй вопрос или напиши «Поддержка» и опиши ситуацию.");
   };
@@ -3849,6 +3856,9 @@ export async function handleStudyChat(env,m) {
     return send(escape(list.message));
   }
   if(local&&!task) return respond(local);
+  if(!group && /^(?:что|какие пары|пары|расписание|что у меня) (?:на )?(?:сегодня|завтра|послезавтра)[?!. ]*$/i.test(q)){
+    return respond(await studyRoute({},q.trim().replace(/[?!. ]+$/,"")));
+  }
   // Keep short answers to a recent support message in the inbox.
   if(!task && !m.heard && !explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
     "SELECT 1 FROM owner_dialogs WHERE tg_id=? AND until>?"
@@ -3856,7 +3866,7 @@ export async function handleStudyChat(env,m) {
   if(!q || /^(привет|здравствуйте|добрый день|hello|hi)[!., ]*$/i.test(q))
     return send("Привет! Спроси «Какие пары завтра?» или «Как подготовиться к экзамену?». На общие вопросы отвечает GigaChat. Для подключения пришли расписание, вуз, факультет, курс и группу.");
   if(!task && !m.heard && !owner && !explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
-  if(q.length>480) return explicit ? send("Сократи вопрос до 480 символов.") : false;
+  if(q.length>480) return send("Сократи вопрос до 480 символов или разбей его на части.");
   if(!env.STUDY_AI_KEY) return send("Учебный помощник временно недоступен.");
   if(pendingStudy.has(id)) return send("Ещё готовлю предыдущий ответ.");
   if(reservedUntil-Date.now()>=30000) return send("Сейчас много вопросов. Попробуй через минуту.");
@@ -5740,11 +5750,15 @@ ${invite}`,
       });
     }
 
-    if(message?.voice && message.chat.type==="private" && message.from?.id && !message.forward_origin && !message.reply_to_message && !message.caption){
+    if(message?.voice && message.chat.type==="private" && message.from?.id && !message.forward_origin && !message.caption && !(message.reply_to_message && isOwner(env,message.from.id))){
       void handleVoice(env,message).catch(()=>console.warn("Voice processing failed"));
       return new Response("ok");
     }
-    if (await handleStudyChat(env,message)) return new Response("ok");
+    if (await handleStudyChat(env,message).catch(async()=>{
+      if(message?.chat?.type!=="private"||!message?.text||message.text.startsWith("/"))return false;
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Не удалось обработать сообщение. Попробуй ещё раз через минуту.\n\n— Помощник команды :Расписания"}).catch(()=>{});
+      return true;
+    })) return new Response("ok");
 
     // Присланный PDF обновляет расписание. Только от владельца: иначе кто
     // угодно опубликовал бы поддельное расписание для всего факультета.
@@ -5759,22 +5773,22 @@ ${invite}`,
     ) {
       const photo = message.photo?.at(-1);
       if (photo) {
-        await Promise.resolve(
+        void Promise.resolve(
           globalThis.SCHEDULE_SAVE_FILE?.({ ...photo, file_name: "photo.jpg", directSubmission:true }, message.from, message.caption || "")
         ).catch(() => {});
         const last = PHOTO_ACK.get(message.from.id) || 0;
-        if (Date.now() - last > 10 * 60 * 1000) {
-          PHOTO_ACK.set(message.from.id, Date.now());
+        if (!message.media_group_id || last!==message.media_group_id) {
+          PHOTO_ACK.set(message.from.id, message.media_group_id || "");
           await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: "Получили ✅ Если ещё не указали, напишите вуз, факультет, курс и группу. Сообщим, когда подключим.\n\n— Команда :Расписания" }).catch(() => {});
         }
       }
       const words = message.text && !message.text.startsWith("/") && !["📅 Мои пары", "☀️ Сегодня", "🌙 Завтра"].includes(message.text) ? message.text : message.caption || "";
-      // Прислали расписание ссылкой — сразу «принято» (файлы и фото отвечают сами) (раз в 10 минут,
-      // чтобы серия файлов не дала серию одинаковых ответов). Фото — выше.
+      // Одно подтверждение на альбом, отдельные сообщения подтверждаем сразу.
+
       if (!photo && !message.document && (/https?:\/\/|\b[\w-]+\.(?:ru|рф|su|com|org)\//i.test(words))) {
         const last = PHOTO_ACK.get(message.from.id) || 0;
-        if (Date.now() - last > 10 * 60 * 1000) {
-          PHOTO_ACK.set(message.from.id, Date.now());
+        if (!message.media_group_id || last!==message.media_group_id) {
+          PHOTO_ACK.set(message.from.id, message.media_group_id || "");
           await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: "Получили ✅ Если ещё не указали, напишите вуз, факультет, курс и группу. Сообщим, когда подключим.\n\n— Команда :Расписания" }).catch(() => {});
         }
       }
@@ -5785,6 +5799,16 @@ ${invite}`,
       // Молчание выглядело как поломка: отвечаем кнопкой, которая его открывает.
       const asksSchedule =
         /^\s*(?:расписани[ея]|пары|какие\s+пары|что\s+(?:завтра|сегодня))(?:\s+(?:на\s+)?(?:завтра|сегодня|недел[юя]))?[\s?!.]*$/i;
+      const unsupported=message.audio||message.video_note||message.sticker||message.video||message.animation||message.contact||message.location||message.voice;
+      if(!photo&&!message.document&&!message.media_group_id&&!message.text?.startsWith("/")&&
+          !["📅 Мои пары","☀️ Сегодня","🌙 Завтра"].includes(message.text)&&
+          !/я\s+староста|https?:\/\/|[\w-]+\.(?:ru|рф|su|com|org)\//i.test(words)&&!asksSchedule.test(words)){
+        const hint=unsupported?"Для вопроса пришли текст или отдельное голосовое до 30 секунд. Для расписания подойдут фото, PDF или ссылка.":
+          words&&(/поддержк|ошибк|не работает|не открыва|неверн|групп|курс|подключ|присылаю|исправьте/i.test(words)?
+            "Сообщение получил. Если речь о расписании, укажи вуз, факультет, курс и группу, если ещё не писал.":
+            "Получил сообщение. Если нужен ответ помощника, задай вопрос целиком, например «Когда у меня последний экзамен?»");
+        if(hint)await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:hint+"\n\n— Команда :Расписания"}).catch(()=>{});
+      }
       if (!photo && !message.document && asksSchedule.test(words)) {
         await callTelegram(env.BOT_TOKEN, "sendMessage", {
           chat_id: message.chat.id,
@@ -5792,12 +5816,7 @@ ${invite}`,
           reply_markup: { inline_keyboard: [[{ text: "📅 Открыть расписание", web_app: { url: WEB_APP_URL } }]] },
         }).catch(() => {});
       }
-      if (photo) {
-        await callTelegram(env.BOT_TOKEN, "sendMessage", {
-          chat_id: message.chat.id,
-          text: "Спасибо! Передал расписание — добавим и сообщим. Если не написали, допишите вуз, факультет и группу.",
-        }).catch(() => {});
-      }
+
     }
 
     // Владелец переслал боту чужое фото (расписание-картинку) — во входящие

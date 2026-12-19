@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {openDatabase} from "./d1.mjs";
+globalThis.SCHEDULE_OWN_SERVER=true;
+const {default:worker}=await import("../worker/src/index.js");
+import {saveSession} from "../worker/src/study-tools.js";
+const db=openDatabase(":memory:");
+db.raw.exec(readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8"));
+const env={BOT_TOKEN:"777:test",OWNER_ID:99,STATS:db,WEBHOOK_SECRET:"fake",STATS_SALT:"test"};
+const sent=[];
+globalThis.SCHEDULE_SAVE_NOTE=async()=>{};
+globalThis.SCHEDULE_SAVE_FILE=async()=>{};
+globalThis.fetch=async (url,options)=>{
+  if(String(url).endsWith("sendMessage"))sent.push(JSON.parse(options.body));
+  return Response.json({ok:true,result:{}});
+};
+let i=0;
+async function check(input,pattern,id=123){
+  sent.length=0;
+  const message={message_id:++i,from:{id,first_name:"Тест"},chat:{id,type:"private"},...(typeof input==="string"?{text:input}:input)};
+  const res=await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:i,message})}),env);
+  assert.equal(res.status,200);
+  await new Promise(r=>setTimeout(r,15));
+  const replies=sent.filter(x=>x.chat_id===id);
+  console.log(i,JSON.stringify(input).slice(0,40),replies.map(x=>x.text.slice(0,88)));
+  assert.equal(replies.length,1);
+  assert.match(replies[0].text,pattern);
+}
+const day=n=>new Date(Date.now()+10800000+n*86400000).toISOString().slice(0,10);
+await check("Когда у меня последний экзамен?",/выбери/);
+db.raw.exec("INSERT INTO reminders(tg_id,grp,updated) VALUES(123,'101','now')");
+await check("Когда последний экзамен?",/свежий/);
+await saveSession(db,123,"101",[
+ {day:day(4),kind:"consult",subject:"Поздняя консультация"},
+ {day:day(3),kind:"credit",subject:"История"},
+ {day:day(2),kind:"exam",subject:"Право",start:"12:00",room:"109"},
+ {day:day(1),kind:"exam",subject:"Физика"},
+]);
+await check("Когда у меня последний экзамен?",/12:00\nПраво · ауд. 109/);
+await check("первый экзамен",/неизвестно\nФизика/);
+await check("Когда последний зачет",/История/);
+await check("когда заканчивается сессия?",/Поздняя консультация/);
+await check("экзамены завтра",/Физика/);
+await check("Есть зачёты сегодня?",/нет записей/);
+await check("какие дедлайны?",/нет записанных/);
+await check("ты тут?",/здесь/);
+await check("Спасибо!",/Пожалуйста/);
+await check("что это".repeat(90),/480/);
+await check("мои дела",/дел/i);
+await check("запомни вечером",/Запомнил/);
+await check("поддержка не открывается",/Сообщение получил/);
+await check("109",/Получил сообщение/);
+await check("https://example.org/a",/Получили/,124);
+await check({photo:[{file_id:"abc"}]},/Получили/,125);
+await check({document:{mime_type:"application/pdf",file_name:"test.pdf",file_id:"abc"}},/Файл получил/);
+await check({voice:{duration:45}},/30 секунд/);
+await check({voice:{duration:5}},/недоступно/);
+await check({sticker:{file_id:"abc"}},/Для вопроса/);
+await check({video_note:{file_id:"abc"}},/Для вопроса/);
+await check("Сколько калорий в помидоре?",/недоступен/);
+await check("Сколько экзаменов осталось?",/2/);
+await check("Когда экзамен по праву?",/Право/);
+await check("Когда экзамен по биологии?",/нет записей/);
+await check("Когда экзамен по физике?",/Физика/);
+await check("Какие пары завтра?",/выберите группу/,126);
+await check("https://example.org/b",/Получили/,124);
+await check({photo:[{file_id:"abc2"}]},/Получили/,125);
+await check({text:"Когда последний экзамен?",reply_to_message:{text:"Утренняя сводка"}},/Право/);
+db.raw.close();

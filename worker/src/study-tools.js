@@ -62,3 +62,68 @@ export async function morningNotes(db,uid,grp,day,lessons,escape) {
   if(slot) notes.push("✦ Можно позаниматься "+slot+". Учёл пары и дела из бота. Проверь личный календарь.");
   return notes.length?["",...notes]:[];
 }
+
+// Keep the same filtered assessments as the student's session screen.
+export async function saveSession(db,uid,grp,rows){
+  if(!Array.isArray(rows)||rows.length>300)return;
+  const events=[];
+  for(const e of rows){
+    if(!e||!["exam","credit","consult","other"].includes(e.kind)||typeof e.subject!=="string"||
+       !/^\d{4}-\d\d-\d\d$/.test(e.day)||!Number.isFinite(Date.parse(e.day)))return;
+    const time=t=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)?t:"";
+    events.push({day:e.day,kind:e.kind,start:time(e.start),end:time(e.end),
+      subject:e.subject.slice(0,170),room:String(e.room||"").slice(0,45)});
+  }
+  events.sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
+  await db.prepare("CREATE TABLE IF NOT EXISTS study_session(uid INTEGER PRIMARY KEY,grp TEXT,updated INTEGER,events TEXT)").run();
+  await db.prepare("INSERT OR REPLACE INTO study_session VALUES(?,?,?,?)")
+    .bind(uid,grp,Date.now(),JSON.stringify(events)).run();
+}
+
+export function wantsDates(q){
+  return /экзам|зач[её]т|сесси|консультаци|дедлайн|срок сдачи|(?:last|next|first) exam/i.test(q)
+    && !/подготов|готовиться|выуч|сдать|сдавать ли|объясни|напиши|присла|пришлю|загруз|подключ|добав|перенес|не вижу|не отображ|что такое|ошибк|материал|билет|вопросы к|помоги/i.test(q);
+}
+
+export async function datesReply(db,uid,input,clock){
+  const q=input.toLowerCase();
+  const r=await db.prepare("SELECT grp,shift FROM reminders WHERE tg_id=?").bind(uid).first().catch(()=>null);
+  if(!r?.grp)return "Открой расписание в Telegram и выбери свою группу. Затем повтори вопрос.";
+  const now=clock(r.shift||0);
+  const last=/последн|конец|заканч|закончи|last exam/.test(q);
+  const single=last||/ближайш|следующ|перв|когда|во сколько|next exam|first exam/.test(q);
+  const fmt=d=>d.split("-").reverse().join(".");
+  const date=/послезавтра/.test(q)?2:/завтра/.test(q)?1:/сегодня/.test(q)?0:null;
+  const on=date===null?"":new Date(Date.parse(now.day)+date*86400000).toISOString().slice(0,10);
+  if(!/экзам|зач[её]т|сесси|консультаци| exam/.test(q)&&/дедлайн|срок сдачи/.test(q)){
+    const {results}=await db.prepare("SELECT title,due,every FROM deadlines WHERE grp=? AND (substr(due,1,10)>=? OR every='week')").bind(r.grp,now.day).all();
+    const due=results.map(e=>{
+      let d=e.due.slice(0,10);
+      if(e.every==="week"&&d<now.day)d=new Date(Date.parse(d)+Math.ceil((Date.parse(now.day)-Date.parse(d))/604800000)*604800000).toISOString().slice(0,10);
+      return {day:d,title:e.title};
+    }).filter(e=>!on||e.day===on).sort((a,b)=>a.day.localeCompare(b.day));
+    if(!due.length)return "На этот период у группы нет записанных дедлайнов.";
+    return "Дедлайны группы\n"+(last?due.slice(-1):due.slice(0,8)).map(e=>fmt(e.day)+" · "+String(e.title).slice(0,120)).join("\n");
+  }
+  const row=await db.prepare("SELECT updated,events FROM study_session WHERE uid=? AND grp=?").bind(uid,r.grp).first().catch(()=>null);
+  if(!row||Date.now()-row.updated>7*86400000)return "Нужен свежий личный график. Открой расписание в Telegram один раз, дождись загрузки и повтори вопрос.";
+  const kind=/консультаци/.test(q)?"consult":/экзам| exam/.test(q)&&!/зач[её]т/.test(q)?"exam":/зач[её]т/.test(q)&&!/экзам/.test(q)?"credit":"";
+  const names={exam:"Экзамен",credit:"Зачёт",consult:"Консультация",other:"Событие"};
+  let all=JSON.parse(row.events).filter(e=>(!kind||e.kind===kind)&&(!on||e.day===on));
+  const subject=q.match(/(?:экзамен[ауыеов]*|зач[её]т[ауыеов]*|консультаци[яию])\s+по\s+([^?!.]+)/)?.[1];
+  if(subject){
+    const words=subject.replace(/сегодня|завтра|у меня|будет/g,"").trim().split(/\s+/).filter(w=>w.length>=2);
+    all=all.filter(e=>words.every(w=>e.subject.toLowerCase().replaceAll("ё","е").includes(w.replaceAll("ё","е").slice(0,w.length>6?-2:w.length>=4?-1:w.length))));
+  }
+  if(!all.length)return "В твоём графике на этот период нет записей"+(kind?" типа «"+names[kind]+"»":"")+".";
+  const upcoming=all.filter(e=>e.day>now.day||(e.day===now.day&&(!e.end||e.end>now.hhmm)));
+  const list=last||/прош[её]л|был|прошедш/.test(q)?all:upcoming;
+  if(!list.length)return "Все события по этому запросу уже прошли.";
+  if(/сколько/.test(q)&&!/во сколько|сколько д|сколько времени/.test(q))return "Количество событий по твоему запросу: "+list.length+".";
+  const target=last?list.at(-1):list[0];
+  const same=list.filter(e=>e.day===target.day);
+  const show=single?(same.some(e=>!e.start)?same:[target]):list;
+  const left=Math.round((Date.parse(target.day)-Date.parse(now.day))/86400000);
+  const lead=single?(last?"Последняя дата":"Ближайшая дата")+(left<0?" · уже прошла":left===0?" · сегодня":left===1?" · завтра":" · через "+left+" д."):"Твой график";
+  return lead+"\n"+show.slice(0,10).map(e=>names[e.kind]+" · "+fmt(e.day)+" · "+(e.start||"время пока неизвестно")+"\n"+e.subject+(e.room?" · ауд. "+e.room:"")).join("\n\n")+(show.length>10?"\nПоказаны первые 10 из "+show.length:"");
+}
