@@ -13264,6 +13264,7 @@ function initMenu() {
     pop.hidden = true;
     if (item.dataset.menu === "invite") inviteGroup(item);
     if (item.dataset.menu === "ref") openRefFresh();
+    if (item.dataset.menu === "ask") openStudyAssistant();
     if (item.dataset.menu === "rooms") showFree();
     if (item.dataset.menu === "queues") openTab("queues");
     if (item.dataset.menu === "courses") {

@@ -3740,6 +3740,33 @@ async function watchCommand(env, message, on) {
 }
 
 /** Пары человека на день текстом — для временного ответа в чате курса и запасной для /today. */
+// Only route the question. Timetable facts come from the authenticated user's data.
+let nextStudyRequest = 0;
+export async function studyRoute(env, question, now = Date.now()) {
+  const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
+  const q = question.trim().toLowerCase();
+  if (!q || q.length > 180) return null;
+  if (/^(?:(?:какие пары|расписание|что|сколько пар|пары|что у меня) (?:на )?)?(сегодня|завтра|послезавтра|today|tomorrow)\??$/.test(q))
+    return {intent:"day",day:day(q.includes("послезавтра")?2:/завтра|tomorrow/.test(q)?1:0)};
+  if (/^(?:во сколько|когда|где|какая).*(?:пар[аыу]|заняти)/.test(q) && !/\d|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|воскресень/.test(q))
+    return {intent:"day",day:day(q.includes("послезавтра")?2:q.includes("завтра")?1:0)};
+  if (!env.STUDY_AI_KEY || now < nextStudyRequest) return null;
+  nextStudyRequest = now + 3000;
+  const res = await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions", {
+    method:"POST", signal:AbortSignal.timeout(6500),
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
+    body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:220,
+      messages:[{role:"system",content:"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. Другие темы unknown."},{role:"user",content:question}]})
+  });
+  if (!res.ok) return null;
+  const value = JSON.parse((await res.json()).choices[0].message.content);
+  if (!["day","gaps","session","due"].includes(value.intent)) return null;
+  if (value.day===null && ["session","due"].includes(value.intent)) return {intent:value.intent,day:null};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value.day) || value.day<day(-90) || value.day>day(180) ||
+      new Date(value.day).toISOString().slice(0,10)!==value.day) return null;
+  return {intent:value.intent,day:value.day};
+}
+
 async function myPairsText(env, tgId, day) {
   if (!tgId) return "Не получилось понять, кто нажал.";
   const v = JSON.parse(await dayPayload(env, tgId, day, groupTitle));
@@ -4831,6 +4858,15 @@ export default {
       });
     }
 
+    if (url.pathname === "/study/ask" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const user = await verifyInitData(body.initData || "", env.BOT_TOKEN);
+        if (!user?.id || !isOwner(env,user.id)) return jsonReply({ok:false});
+        const route = await studyRoute(env,body.question);
+        return jsonReply({ok:true,route});
+      } catch { return jsonReply({ok:false}); }
+    }
     if (url.pathname === "/prefs" && request.method === "POST") {
       let result;
       try {
@@ -5230,6 +5266,16 @@ export default {
 
     const message = update.message;
     const text = message?.text ?? "";
+    if (message?.chat.type === "private" && message.from?.id && isOwner(env,message.from.id) &&
+        /^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i.test(text)) {
+      const question = text.replace(/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])/i,"").trim();
+      const route = await studyRoute(env,question).catch(()=>null);
+      let answer = "Напиши /ai что завтра? Для личных дел, окон и сессии открой «Спросить» в приложении.";
+      if (route?.intent === "day") answer = await myPairsText(env,message.from.id,route.day).catch(()=>"Расписание сейчас недоступно.");
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,parse_mode:"HTML",
+        text:answer+"\n\n— Помощник команды :Расписания"});
+      return new Response("ok");
+    }
     const restriction = /^\/(shadowban|unshadowban)(?:@FGPshedulebot)?(?:\s+([1-9]\d{0,15}))?\s*$/i.exec(text);
     if (restriction && message.chat.type === "private" && isOwner(env, message.from?.id)) {
       const id = restriction[2];
