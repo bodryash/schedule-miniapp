@@ -3746,6 +3746,72 @@ async function watchCommand(env, message, on) {
 /** Пары человека на день текстом — для временного ответа в чате курса и запасной для /today. */
 // Only route the question. Timetable facts come from the authenticated user's data.
 let nextStudyRequest = 0;
+const pendingStudy = new Set();
+let reservedUntil = 0;
+
+export async function handleStudyChat(env,m) {
+  if(!m?.text || m.chat.type!=="private" || !m.from?.id || m.from.is_bot || m.forward_origin || m.forward_date || m.via_bot) return false;
+  const id=m.from.id, owner=isOwner(env,id), raw=m.text.trim();
+  const prefix=/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i;
+  const explicit=prefix.test(raw), q=raw.replace(prefix,"").trim();
+  const sign="\n\n— Помощник команды :Расписания";
+  if(m.reply_to_message && (owner || !m.reply_to_message.text?.endsWith(sign))) return false;
+  if(!explicit && (!q || q.startsWith("/") || /^(?:📅 Мои пары|☀️ Сегодня|🌙 Завтра|я\s+староста[\s.!)]*)$/i.test(q))) return false;
+  if(/https?:\/\/|www\.|t\.me\/|@[\w_]+|[\w-]+\.[a-z]{2,}\b|\+?\d[\d ()-]{8,}\d/i.test(q) ||
+    m.entities?.some(e=>["url","text_link","email","phone_number"].includes(e.type))) return false;
+  if(!explicit && /поддержк|оператор|админ|команде|ошибк|не работает|не открыва|неверн|исправьте|добавьте|подключите|присылаю|отправляю|(?:групп[аы]?|курс)\s*[\d№]/i.test(q)) return false;
+  if(!owner && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key = ?").bind("schedule_restriction:"+id).first()) return false;
+  const send=async answer=>{
+    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:answer+sign,
+      reply_markup:{inline_keyboard:[[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]]}});
+    if(!owner && sent.ok && env.OWNER_ID) {
+      const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,disable_notification:true,parse_mode:"HTML",
+        text:"🤖 "+time+" МСК · id "+id+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
+    }
+    return true;
+  };
+  const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
+  const local=await studyRoute({},normalized);
+  const respond=async r=>{
+    if(r?.intent==="day") return send(await myPairsText(env,id,r.day).catch(()=>"Не удалось загрузить расписание."));
+    if(r?.intent==="help") return send(escape(r.answer));
+    if(r?.intent==="session") return send("Открой «Ещё» → «Сессия». Там видны твои экзамены и зачёты.");
+    if(r?.intent==="due") return send("Проверь раздел «Дедлайны» в приложении.");
+    if(r?.intent==="gaps") return send("Открой день в календаре. Свободные промежутки указаны под занятиями.");
+    return send("Не получилось ответить. Переформулируй вопрос или напиши «Поддержка» и опиши ситуацию.");
+  };
+  if(local) return respond(local);
+  // Keep short answers to a recent support message in the inbox.
+  if(!explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
+    "SELECT 1 FROM owner_dialogs WHERE tg_id=? AND until>?"
+  ).bind(id,Date.now()+7*864e5-30*60000).first().catch(()=>null)) return false;
+  if(!q || /^(привет|здравствуйте|добрый день|hello|hi)[!., ]*$/i.test(q))
+    return send("Привет! Спроси «Какие пары завтра?» или «Как подготовиться к экзамену?». Учебные вопросы обрабатывает GigaChat. Для подключения пришли расписание, вуз, факультет, курс и группу.");
+  if(!explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
+  if(q.length>480) return explicit ? send("Сократи вопрос до 480 символов.") : false;
+  if(!env.STUDY_AI_KEY) return send("Учебный помощник временно недоступен.");
+  if(pendingStudy.has(id)) return send("Ещё готовлю предыдущий ответ.");
+  if(reservedUntil-Date.now()>=30000) return send("Сейчас много вопросов. Попробуй через минуту.");
+  pendingStudy.add(id);
+  try {
+    if(!owner) {
+      const day=new Date(Date.now()+10800000).toISOString().slice(0,10);
+      await env.STATS.prepare("CREATE TABLE IF NOT EXISTS study_usage (uid INTEGER PRIMARY KEY,day TEXT NOT NULL,n INTEGER NOT NULL)").run();
+      const quota=await env.STATS.prepare("INSERT INTO study_usage VALUES (?, ?, 1) ON CONFLICT(uid) DO UPDATE SET n=CASE WHEN day=excluded.day THEN n+1 ELSE 1 END,day=excluded.day WHERE day<>excluded.day OR n<5 RETURNING n").bind(id,day).first();
+      if(!quota) {pendingStudy.delete(id);return send("Все 5 вопросов к GigaChat использованы. Лимит обновится в полночь по Москве. Пары можно смотреть без ограничений.");}
+    }
+    const start=Math.max(Date.now(),reservedUntil);
+    reservedUntil=start+3000;
+    function run(){
+      if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
+      studyRoute(env,q).catch(()=>null).then(respond).catch(()=>console.warn("Study reply failed")).finally(()=>pendingStudy.delete(id));
+    }
+    setTimeout(run,Math.max(0,start-Date.now()));
+  } catch(error) {pendingStudy.delete(id);throw error;}
+  return true;
+}
+
 export async function studyRoute(env, question, now = Date.now()) {
   const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
@@ -4904,15 +4970,6 @@ export default {
       });
     }
 
-    if (url.pathname === "/study/ask" && request.method === "POST") {
-      try {
-        const body = await request.json();
-        const user = await verifyInitData(body.initData || "", env.BOT_TOKEN);
-        if (!user?.id || !isOwner(env,user.id)) return jsonReply({ok:false});
-        const route = await studyRoute(env,body.question);
-        return jsonReply({ok:true,route});
-      } catch { return jsonReply({ok:false}); }
-    }
     if (url.pathname === "/prefs" && request.method === "POST") {
       let result;
       try {
@@ -5312,17 +5369,6 @@ export default {
 
     const message = update.message;
     const text = message?.text ?? "";
-    if (message?.chat.type === "private" && message.from?.id && isOwner(env,message.from.id) &&
-        /^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i.test(text)) {
-      const question = text.replace(/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])/i,"").trim();
-      const route = await studyRoute(env,question).catch(()=>null);
-      let answer = "Напиши /ai что завтра? Для личных дел, окон и сессии открой «Спросить» в приложении.";
-      if (route?.intent === "help") answer = escape(route.answer);
-      if (route?.intent === "day") answer = await myPairsText(env,message.from.id,route.day).catch(()=>"Расписание сейчас недоступно.");
-      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,parse_mode:"HTML",
-        text:answer+"\n\n— Помощник команды :Расписания"});
-      return new Response("ok");
-    }
     const restriction = /^\/(shadowban|unshadowban)(?:@FGPshedulebot)?(?:\s+([^\s]+))?\s*$/i.exec(text);
     if (restriction && message.chat.type === "private" && isOwner(env, message.from?.id)) {
       const target = restriction[2] || "";
@@ -5544,6 +5590,8 @@ ${invite}`,
         },
       });
     }
+
+    if (await handleStudyChat(env,message)) return new Response("ok");
 
     // Присланный PDF обновляет расписание. Только от владельца: иначе кто
     // угодно опубликовал бы поддельное расписание для всего факультета.
