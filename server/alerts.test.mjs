@@ -87,7 +87,7 @@ await Promise.all([runAlerts(env), runAlerts(env), runAlerts(env)]);
 const toTen = sent.filter((m) => String(m.chat_id) === "10").map((m) => m.text);
 ok(toTen.length === new Set(toTen).size && toTen.length >= 1, "каждое уведомление об отмене — один раз при трёх параллельных задачах", JSON.stringify(toTen));
 
-stub.close();
+db.raw.close(); stub.close();
 rmSync(dir, { recursive: true, force: true });
 if (fail) process.exit(1);
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

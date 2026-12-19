@@ -30,6 +30,6 @@ await deliverReminders(env, outgoing, now);
 let fail = 0;
 const ok = (c, n, e = "") => { console.log((c ? "✓ " : "✗ ") + n + (c ? "" : "  " + e)); if (!c) fail++; };
 ok(got.length === 20 && new Set(got).size === 20, "каждому ровно одна сводка при трёх параллельных рассылках и повторе", `ушло ${got.length}`);
-stub.close(); rmSync(dir, { recursive: true, force: true });
+db.raw.close(); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) process.exit(1);
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

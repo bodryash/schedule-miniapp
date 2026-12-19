@@ -3,6 +3,7 @@
 // SQLite и таймер раз в минуту вместо облачного расписания.
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
+import {preview,review} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -163,7 +164,7 @@ async function retrieveAttachment(path, task) {
 globalThis.SCHEDULE_SAVE_FILE = async (document, from, caption) => {
   const { file_id, file_unique_id, file_name, file_size } = document;
   if (!file_id || file_size > 20 * 1024 * 1024) throw new Error("Invalid attachment or over 20 MB");
-  const task = { file: { file_id, file_unique_id, file_name, file_size }, caption,
+  const task = { file: { file_id, file_unique_id, file_name, file_size, directSubmission:document.directSubmission }, caption,
     created: Date.now(), from: { id: from?.id, first_name: from?.first_name, last_name: from?.last_name, username: from?.username } };
   mkdirSync(pendingDir, { recursive: true, mode: 0o700 });
   const path = join(pendingDir, randomUUID() + ".json");
@@ -338,6 +339,19 @@ async function downloadParts(url, size) {
   return Buffer.concat(parts);
 }
 
+async function sendIntake(chat_id,text,key) {
+  const reply_markup=key?{inline_keyboard:[[
+    {text:String(chat_id)===String(env.OWNER_ID)?"Создать PR":"Всё верно",callback_data:"intake:yes:"+key},
+    {text:"Отмена",callback_data:"intake:no:"+key}
+  ]]}:undefined;
+  const res=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+    method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({chat_id,text,reply_markup})
+  });
+  if(!res.ok)throw Error("intake message");
+}
+env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
+
 async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
   const t0 = Date.now();
@@ -364,6 +378,9 @@ async function saveFile(document, from, caption, created = Date.now()) {
   const mark = String(document.file_unique_id || Math.random().toString(36).slice(2, 8)).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
   const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
+  if(env.OWNER_ID && from?.id && String(from.id)!==String(env.OWNER_ID) && document.directSubmission) {
+    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake).catch(()=>console.warn("Preview unavailable"));
+  }
   console.log(`Файл сохранён во входящие: ${stamp}_${safe} (${data.length} байт, ${Date.now() - t0} мс)`);
   writeFileSync(
     join(INBOX, `${stamp}_${safe}.json`),
