@@ -3,8 +3,12 @@
 // SQLite и таймер раз в минуту вместо облачного расписания.
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
+import {preview,review} from "./study-intake.mjs";
+import {voiceService} from "./voice/service.mjs";
+import { studyKeyHandler } from "./study-key.mjs";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync, utimesSync, unlinkSync, writeFileSync } from "node:fs";
 import { cpus, freemem, loadavg, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,18 +44,19 @@ globalThis.SCHEDULE_READ_DATA = (path) => {
 // Cloudflare, worker/tg-proxy.js), все запросы к Telegram идут через него.
 const TELEGRAM_API = "https://api.telegram.org";
 const TELEGRAM_BASE = (process.env.TELEGRAM_API_BASE || "").replace(/\/+$/, "");
+const nativeFetch = globalThis.fetch;
+let telegramOrigin = TELEGRAM_BASE || TELEGRAM_API;
 if (TELEGRAM_BASE) {
-  const direct = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     if (typeof input === "string" && input.startsWith(`${TELEGRAM_API}/`)) {
-      input = TELEGRAM_BASE + input.slice(TELEGRAM_API.length);
+      input = telegramOrigin + input.slice(TELEGRAM_API.length);
     } else if (input instanceof URL && input.origin === TELEGRAM_API) {
-      input = TELEGRAM_BASE + input.pathname + input.search;
+      input = telegramOrigin + input.pathname + input.search;
     }
-    return direct(input, init);
+    return nativeFetch(input, init);
   };
 }
-const { default: worker, verifyInitData, canAccessBeta } = await import("../worker/src/index.js");
+const { default: worker, verifyInitData, canAccessBeta, studyRoute } = await import("../worker/src/index.js");
 const PORT = Number(process.env.PORT || 8787);
 const DB_PATH = process.env.DB_PATH || join(here, "..", "data", "schedule.sqlite");
 // Сколько тела запроса принимаем: самое большое — план напоминаний на две
@@ -143,15 +148,54 @@ globalThis.SCHEDULE_FORUM_IMG = {
 // Расписания новых факультетов, которые студенты присылают боту, кладём в
 // папку рядом с базой: файл и рядом — кто и когда прислал.
 const INBOX = join(dirname(DB_PATH), "inbox");
-globalThis.SCHEDULE_SAVE_FILE = async (document, from, caption) => {
-  // Ошибку сохранения не глотаем молча — иначе файлы пропадают незаметно.
+// Save Telegram's file reference before network I/O, outside the admin inbox.
+const pendingDir = join(dirname(DB_PATH), "pending-attachments");
+const inFlight = new Set();
+async function retrieveAttachment(path, task) {
+  if (inFlight.has(path)) return;
+  inFlight.add(path);
   try {
-    return await saveFile(document, from, caption);
-  } catch (error) {
-    console.error("Файл во входящие не сохранился:", document?.file_name || "", error);
-    throw error;
+    await saveFile(task.file, task.from, task.caption, task.created);
+    unlinkSync(path);
+  } finally {
+    inFlight.delete(path);
   }
+}
+globalThis.SCHEDULE_SAVE_FILE = async (document, from, caption) => {
+  const { file_id, file_unique_id, file_name, file_size } = document;
+  if (!file_id || file_size > 20 * 1024 * 1024) throw new Error("Invalid attachment or over 20 MB");
+  const task = { file: { file_id, file_unique_id, file_name, file_size, directSubmission:document.directSubmission }, caption,
+    created: Date.now(), from: { id: from?.id, first_name: from?.first_name, last_name: from?.last_name, username: from?.username } };
+  mkdirSync(pendingDir, { recursive: true, mode: 0o700 });
+  const path = join(pendingDir, randomUUID() + ".json");
+  writeFileSync(path, JSON.stringify(task), { mode: 0o600 });
+  try { await retrieveAttachment(path, task); }
+  catch { console.warn("Attachment queued for retry"); throw new Error("Attachment queued"); }
 };
+
+async function retryAttachments() {
+  if (!existsSync(pendingDir)) return;
+  let available = 2 - inFlight.size;
+  for (const name of readdirSync(pendingDir)) {
+    if (available <= 0) break;
+    const path = join(pendingDir, name);
+    if (!name.endsWith(".json") || inFlight.has(path)) continue;
+    try {
+      const task = JSON.parse(readFileSync(path, "utf8"));
+      const age = Date.now() - task.created;
+      if (age > 86400000) {
+        unlinkSync(path);
+        console.warn("Expired attachment", task.from.id);
+        continue;
+      }
+      if (age < 30000 || Date.now() - statSync(path).mtimeMs < Math.min(1800000, age / 3)) continue;
+      utimesSync(path, new Date(), new Date());
+      available--;
+      void retrieveAttachment(path, task).catch(() => console.warn("Attachment retry failed", task.from.id));
+    } catch { console.warn("Unreadable attachment job"); }
+  }
+}
+setInterval(() => retryAttachments().catch(() => console.warn("Attachment retry unavailable")), 60000).unref();
 
 /**
  * /inbox: файлы из входящих, которые ещё не ушли на разбор, — владельцу в
@@ -226,11 +270,24 @@ globalThis.SCHEDULE_TG_PHOTO = async (key, filePath, size) => {
  * одним запросом.
  */
 async function downloadTelegramFile(url, size) {
-  if (!TELEGRAM_BASE) {
-    const file = await fetch(url, { signal: AbortSignal.timeout(120000) });
-    if (!file.ok) throw new Error(`HTTP ${file.status}`);
-    return Buffer.from(await file.arrayBuffer());
+  // getFile and file downloads must use the same working route.
+  for (const origin of new Set([telegramOrigin, TELEGRAM_API, TELEGRAM_BASE].filter(Boolean))) {
+    try {
+      const res = await nativeFetch(origin + url.slice(TELEGRAM_API.length), {
+        signal: AbortSignal.timeout(30000), redirect: "error",
+      });
+      if (!res.ok) { await res.body?.cancel(); continue; }
+      const body = Buffer.from(await res.arrayBuffer());
+      if (body.length && (!size || body.length === size)) return body;
+    } catch { /* try another route */ }
   }
+  if (!TELEGRAM_BASE) throw new Error("Download failed");
+  const body = await downloadParts(url, size);
+  if (!body.length || (size && size !== body.length)) throw new Error("Incomplete attachment");
+  return body;
+}
+
+async function downloadParts(url, size) {
   const target = new URL(TELEGRAM_BASE + url.slice(TELEGRAM_API.length));
   // https — в работе; http — только у заглушки Telegram в проверках.
   const { request } = await import(target.protocol === "http:" ? "node:http" : "node:https");
@@ -244,6 +301,7 @@ async function downloadTelegramFile(url, size) {
           res.on("data", (chunk) => chunks.push(chunk));
           res.on("end", () => {
             if (res.statusCode !== 206 && res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
+            if (res.statusCode === 200) return resolve({ full: true, body: Buffer.concat(chunks) });
             const total = Number(String(res.headers["content-range"] || "").split("/")[1]) || null;
             resolve({ body: Buffer.concat(chunks), total });
           });
@@ -273,6 +331,7 @@ async function downloadTelegramFile(url, size) {
         if (attempt >= 3) throw error;
       }
     }
+    if (got.full) return got.body;
     parts.push(got.body);
     if (got.total) total = got.total;
     if (!got.body.length) break;
@@ -280,7 +339,20 @@ async function downloadTelegramFile(url, size) {
   return Buffer.concat(parts);
 }
 
-async function saveFile(document, from, caption) {
+async function sendIntake(chat_id,text,key) {
+  const reply_markup=key?{inline_keyboard:[[
+    {text:String(chat_id)===String(env.OWNER_ID)?"Создать PR":"Всё верно",callback_data:"intake:yes:"+key},
+    {text:"Отмена",callback_data:"intake:no:"+key}
+  ]]}:undefined;
+  const res=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+    method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(10000),
+    body:JSON.stringify({chat_id,text,reply_markup})
+  });
+  if(!res.ok)throw Error("intake message");
+}
+env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
+
+async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
   const t0 = Date.now();
   let info;
@@ -304,12 +376,15 @@ async function saveFile(document, from, caption) {
   // зовутся photo.jpg — без метки файла второе затирало первое.
   // Метка — код файла целиком: у разных фото совпадают и начало, и конец кода.
   const mark = String(document.file_unique_id || Math.random().toString(36).slice(2, 8)).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
-  const stamp = `${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
+  const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
+  if(env.OWNER_ID && from?.id && String(from.id)!==String(env.OWNER_ID) && document.directSubmission) {
+    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake).catch(()=>console.warn("Preview unavailable"));
+  }
   console.log(`Файл сохранён во входящие: ${stamp}_${safe} (${data.length} байт, ${Date.now() - t0} мс)`);
   writeFileSync(
     join(INBOX, `${stamp}_${safe}.json`),
-    JSON.stringify({ at: new Date().toISOString(), from: { id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "" }, caption, name: document.file_name, size: document.file_size }, null, 2)
+    JSON.stringify({ at: new Date(created).toISOString(), from: { id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "" }, caption, name: document.file_name, size: document.file_size }, null, 2)
   );
 }
 
@@ -439,15 +514,32 @@ function vitals() {
 async function checkTelegram() {
   if (Date.now() - watch.telegram < 5 * 60000) return;
   watch.telegram = Date.now();
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/getMe`, { signal: AbortSignal.timeout(10000) });
-    watch.telegramOk = res.ok;
-  } catch {
-    watch.telegramOk = false;
+  // Probe with a read-only method. Never replay a message on a second route.
+  const routes = [...new Set([telegramOrigin, TELEGRAM_BASE, TELEGRAM_API].filter(Boolean))];
+  for (const origin of routes) {
+    try {
+      const res = await nativeFetch(`${origin}/bot${env.BOT_TOKEN}/getMe`, {
+        signal: AbortSignal.timeout(10000), redirect: "error",
+      });
+      if (res.ok && (await res.json()).ok === true) {
+        telegramOrigin = origin;
+        watch.telegramOk = true;
+        return;
+      }
+    } catch {
+      // Try the other configured route before reporting an outage.
+    }
   }
+  watch.telegramOk = false;
 }
 
+if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
+const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
 const server = createServer(async (req, res) => {
+  if (req.url === "/admin/study-key" && req.method === "POST") {
+    try { res.writeHead(await installStudyKey(await readBody(req))); } catch { res.writeHead(403); }
+    res.end(); return;
+  }
   const startedAt = performance.now();
   stats.requests += 1;
   if (req.url === "/_beta/check" || req.url === "/_beta/login") {
@@ -466,7 +558,7 @@ const server = createServer(async (req, res) => {
     if (req.url === "/healthz") {
       STATS.raw.prepare("SELECT 1").get();
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
+      res.end(JSON.stringify({ ok: true, speech:env.voice?.status, uptime: Math.round((Date.now() - stats.started) / 1000), ...stats, ...vitals(), polling, avatars: globalThis.SCHEDULE_AVA_STATS || null, widgets: globalThis.SCHEDULE_WIDGET_STATS || null }));
       return;
     }
 
@@ -572,7 +664,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: false }));
         return;
       }
-      const FETCH_HOSTS = ["mgavm.ru", "lunn.ru", "rusoil.net", "sgu.ru", "msal.ru", "rosbiotech.ru", "ranepa.ru", "rgsu.net", "lk.gubkin.ru", "gubkin.ru", "mpgu.su", "mgmsu.ru", "msmsu.ru", "linguanet.ru", "mephi.ru", "dmami.ru", "mospolytech.ru", "kantiana.ru", "mgutm.ru", "cacs.ws", "econ.msu.ru"];
+      const FETCH_HOSTS = ["mgavm.ru", "lunn.ru", "rusoil.net", "sgu.ru", "msal.ru", "rosbiotech.ru", "ranepa.ru", "rgsu.net", "lk.gubkin.ru", "gubkin.ru", "mpgu.su", "mgmsu.ru", "msmsu.ru", "linguanet.ru", "mephi.ru", "dmami.ru", "mospolytech.ru", "kantiana.ru", "mgutm.ru", "cacs.ws", "econ.msu.ru", "ffl.msu.ru"];
       let target;
       try { target = new URL(new URL(req.url, "http://x").searchParams.get("url") || ""); } catch {}
       if (!target || !["http:", "https:"].includes(target.protocol) || !FETCH_HOSTS.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
@@ -907,14 +999,74 @@ function scheduleTick() {
   }, 60000 - (Date.now() % 60000) + 50);
 }
 
+const polling = { active: false, processed: 0, lastPoll: null, lastHandled: null, error: null };
+let stopping = false;
+
+async function telegramPollApi(method, payload) {
+  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(35000),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(`${method} HTTP ${response.status}`);
+  return data.result;
+}
+
+async function pollTelegram() {
+  STATS.raw.exec("CREATE TABLE IF NOT EXISTS telegram_cursor (id INTEGER PRIMARY KEY, next_id INTEGER, saved INTEGER)");
+  const saved = STATS.raw.prepare("SELECT next_id, saved FROM telegram_cursor WHERE id = 1").get();
+  const checkpoint = STATS.raw.prepare("INSERT OR REPLACE INTO telegram_cursor VALUES (1, ?, ?)");
+  let offset = saved && Date.now() - saved.saved < 6 * 86400000 ? saved.next_id : 0;
+  let delay = 1000;
+  while (!stopping) {
+    try {
+      if (!polling.active) {
+        if (!env.WEBHOOK_SECRET) throw new Error("WEBHOOK_SECRET missing");
+        await telegramPollApi("deleteWebhook", { drop_pending_updates: false });
+        polling.active = true;
+      }
+      // Omitting allowed_updates preserves the bot's existing Telegram subscriptions.
+      const updates = await telegramPollApi("getUpdates", { offset, limit: 1, timeout: 18 });
+      polling.lastPoll = new Date().toISOString();
+      for (const update of updates) {
+        const pending = [];
+        const request = new Request("https://api.bodryash.ru/", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": env.WEBHOOK_SECRET },
+          body: JSON.stringify(update),
+        });
+        const response = await worker.fetch(request, env, { ...ctx, waitUntil: task => pending.push(Promise.resolve(task)) });
+        await Promise.all(pending);
+        if (!response.ok) throw new Error(`handler HTTP ${response.status}`);
+        checkpoint.run(update.update_id + 1, Date.now());
+        offset = update.update_id + 1;
+        polling.processed++;
+        polling.lastHandled = new Date().toISOString();
+      }
+      polling.error = null;
+      delay = 1000;
+    } catch (error) {
+      polling.error = String(error.message).replaceAll(env.BOT_TOKEN, "[redacted]").slice(0, 120);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay = Math.min(15000, delay * 2);
+    }
+  }
+}
+
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Бот слушает 127.0.0.1:${PORT}, база ${DB_PATH}`);
-  if (process.env.NO_CRON !== "1") scheduleTick();
+  if (process.env.NO_CRON !== "1") {
+    scheduleTick();
+    pollTelegram().catch(() => { polling.error = "Polling startup failed"; });
+  }
 });
 
 // Перезапуск службы: дообслужить начатое и аккуратно закрыть базу.
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
+    stopping = true;
     server.close(() => {
       STATS.raw.close();
       process.exit(0);

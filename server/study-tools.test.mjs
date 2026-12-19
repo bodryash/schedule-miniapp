@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import {openDatabase} from "./d1.mjs";
+import {table,preview,review} from "./study-intake.mjs";
+import {handleStudyChat} from "../worker/src/index.js";
+import {groupQuestion,preference,morningNotes,windowFor,DAY_LIMIT} from "../worker/src/study-tools.js";
+import {events,writeEvents} from "../worker/src/planner.js";
+const db=openDatabase(":memory:");
+db.raw.exec("CREATE TABLE forum_settings(key TEXT);CREATE TABLE deadlines(grp TEXT,title TEXT,due TEXT)");
+const env={BOT_TOKEN:"777:test",OWNER_ID:99,STATS:db,STUDY_AI_KEY:"fake"};
+const m={chat:{type:"supergroup",id:-100},message_id:4,message_thread_id:7,from:{id:123},text:"Привет"};
+const sent=[];
+globalThis.fetch=async (url,options)=>{
+  const body=JSON.parse(options.body);
+  if(url.includes("cloud.ru")){
+    assert.equal(body.messages.at(-1).content,"Что такое ВВП?");
+    return Response.json({choices:[{message:{content:JSON.stringify({intent:"help",answer:"Валовой внутренний продукт"})}}]});
+  }
+  if(url.endsWith("sendMessage"))sent.push(body);
+  return Response.json({ok:true});
+};
+assert.equal(await handleStudyChat(env,m),false);
+assert.equal(groupQuestion({...m,text:"/pairs@FGPshedulebot"},env.BOT_TOKEN),null);
+assert.equal(groupQuestion({...m,text:"/ai@FGPshedulebot привет"},env.BOT_TOKEN),"привет");
+assert.equal(groupQuestion({...m,reply_to_message:{from:{id:777,is_bot:true}}},env.BOT_TOKEN),"Привет");
+assert.equal(groupQuestion({...m,reply_to_message:{from:{id:779,is_bot:true}}},env.BOT_TOKEN),null);
+for(const q of ["мои дела","добавь дело","какие пары завтра?","запомни утром"]){
+  await handleStudyChat(env,{...m,text:"@FGPshedulebot "+q});
+  assert.match(sent.at(-1).text,/личке/);
+}
+assert.equal(DAY_LIMIT,30);
+db.raw.exec("CREATE TABLE study_usage(uid INTEGER PRIMARY KEY,day TEXT,n INTEGER)");
+db.raw.prepare("INSERT INTO study_usage VALUES(123,?,29)").run(new Date(Date.now()+10800000).toISOString().slice(0,10));
+await handleStudyChat(env,{...m,text:"@FGPshedulebot, Что такое ВВП?"});
+await new Promise(r=>setTimeout(r,80));
+assert.match(sent.at(-1).text,/Валовой/);
+assert.ok(sent.every(x=>x.chat_id===-100&&x.reply_parameters.message_id===4&&x.message_thread_id===7));
+await handleStudyChat(env,{...m,chat:{type:"private",id:123},text:"Что это?"});
+assert.match(sent.at(-1).text,/30 вопросов/);
+await preference(db,123,"Запомни, мне удобнее заниматься вечером");
+assert.match(await preference(db,123,"Мои предпочтения"),/вечером/);
+assert.match(await preference(db,111,"Мои предпочтения"),/Можно сохранить/);
+assert.equal(windowFor("вечером",[{start:"18:00",end:"?"}]),"");
+db.raw.exec("INSERT INTO deadlines VALUES('101','Доклад','2026-12-16'),('102','Другой','2026-12-15')");
+await events(db,123);
+await writeEvents(db,123,0,[{date:"2026-12-15",title:"Зал",start:"18:00",end:"19:00"}]);
+const notes=(await morningNotes(db,123,"101","2026-12-15",[{start:"19:00",end:"19:45"}],x=>x)).join(" ");
+assert.match(notes,/Завтра — Доклад/);
+assert.match(notes,/19:45–20:30/);
+assert.doesNotMatch(notes,/Другой/);
+await preference(db,123,"Забудь предпочтения");
+assert.equal(db.raw.prepare("SELECT count(*) n FROM study_preferences").get().n,0);
+const csv="пн;1;Физика;лекция;Иванов;123";
+assert.equal(table(csv+"\n"+csv),null);
+assert.equal(table("пн;1;Физика"),null);
+assert.equal(table(csv+" чётная неделя"),null);
+let token,count=0;
+const send=async(uid,text,key)=>{token=key};
+const publish=async()=>{count++;return "test"};
+await preview(123,"msu-hist 1 101","schedule.csv",Buffer.from(csv),send);
+assert.ok(token);
+const approve=uid=>review(uid,99,token,true,send,publish);
+await approve(222);
+await approve(123);
+await approve(123);
+assert.equal(count,0);
+await Promise.all([approve(99),approve(99)]);
+assert.equal(count,1);
+db.raw.close();

@@ -66,6 +66,6 @@ const tomorrow = day(1);
 const rows = db.prepare(`SELECT title FROM deadlines d WHERE d.grp = 'g2' AND (substr(d.due, 1, 10) = ?1
   OR (d.every = 'week' AND substr(d.due, 1, 10) < ?1 AND strftime('%w', substr(d.due, 1, 10)) = strftime('%w', ?1)))`).all(tomorrow).map((x) => x.title);
 ok(rows.length === 1 && rows[0] === "Еженедельный", "бот напомнит накануне каждую неделю в тот же день", rows.join());
-stub.close(); rmSync(dir, { recursive: true, force: true });
+db.close(); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) { console.log(log.slice(-1500)); process.exit(1); }
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");
