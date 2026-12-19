@@ -4,7 +4,7 @@
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
-import {preview,review} from "./study-intake.mjs";
+import {preview,review,inspectAttachment} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -602,12 +602,28 @@ const server = createServer(async (req, res) => {
         return;
       }
       const url = new URL(req.url, "http://x");
+      const title=url.searchParams.get("groupTitle");
+      if(title){
+        const groups=STATS.raw.prepare("SELECT chat_id,title FROM bot_chats").all()
+          .filter(row=>String(row.title).trim().toLowerCase().includes(title.toLowerCase())).slice(0,5);
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(JSON.stringify({groups}));
+        return;
+      }
       const name = url.searchParams.get("file");
       if (name) {
         // Только имя из папки входящих — без путей.
         if (!/^[^/\\]+$/.test(name) || name.startsWith(".") || !existsSync(join(INBOX, name))) {
           res.writeHead(404, { "content-type": "application/json" });
           res.end(JSON.stringify({ ok: false }));
+          return;
+        }
+        if(url.searchParams.get("inspect")==="1"){
+          const path=join(INBOX,name);
+          if(!/\.(jpg|jpeg|png|pdf)$/i.test(name)||statSync(path).size>5000000){res.writeHead(400);res.end("{}");return;}
+          const result=await inspectAttachment(path);
+          res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+          res.end(JSON.stringify(result));
           return;
         }
         res.writeHead(200, { "content-type": "application/octet-stream" });

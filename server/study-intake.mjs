@@ -71,3 +71,18 @@ export async function review(uid,owner,key,yes,send,publish){
     return "Создан запрос на проверку в main.";
   }finally{d.busy=false;}
 }
+
+// Owner diagnostics only. Never publish or acknowledge a historical upload.
+export async function inspectAttachment(path){
+  if(busy)return {busy:true};
+  busy=true;
+  try{
+    const text=await read(path,null);
+    const times=text.match(/\b(?:[01]?\d|2[0-3])[:.][0-5]\d\b/g)||[];
+    const dates=text.match(/\b[0-3]?\d[./][01]?\d[./]20\d\d\b/g)||[];
+    return {characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
+      times:[...new Set(times)].slice(0,12),dates:[...new Set(dates)].slice(0,12),
+      keywords:[...new Set(text.toLowerCase().match(/экзамен|зач[её]т|консультаци[яи]|группа|психологи[яи]|педагогика|практикум|язык|лекция|семинар/g)||[])],
+      ready:Boolean(table(text))};
+  }catch{return {failed:true};}finally{busy=false;}
+}
