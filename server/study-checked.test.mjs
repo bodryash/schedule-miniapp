@@ -43,7 +43,25 @@ for(const [key,d] of Object.entries(inputs)){
  assert.equal(pushes,0);
  const result=await review(999,999,token,true,send,publish);
  console.log(key,calls[0][1].length,result);
- assert.match(result,/Сверка подтверждена|Опубликовано/);
+ // These approved drafts are now live. Replaying a historical upload must be harmless.
+ if(d.mode!=="existing"){
+   const live=read("schedule").lessons;
+   if(key==="vmk"){
+     const first=live.filter(r=>r.group.startsWith("1"));
+     assert.ok(first.some(r=>r.dates?.includes("2027-01-05")));
+     assert.equal(first.filter(r=>r.dates?.length>5&&r.dates.every(date=>date<"2026-12-20")).length,524);
+   }else if(key==="iiy"){
+     for(const row of d.events)assert.ok(live.some(r=>r.group===d.group&&r.start===row.start&&r.subject===row.subject&&r.room===row.room&&r.dates.join()===row.dates.join()));
+   }else if(key==="fno"){
+     for(const [date,start,subject,type,teacher,room] of d.events)
+       assert.ok(live.some(r=>r.group===d.group&&r.start===start&&r.subject===subject&&r.type===type&&r.teacher===teacher&&r.room===room&&r.dates?.includes(date)));
+   }
+   assert.match(result,/Проверь группу/);
+   assert.equal(pushes,0);
+   assert.equal(calls.length,1);
+   continue;
+ }
+ assert.match(result,/Сверка подтверждена/);
  assert.equal(pushes,d.mode==="existing"?0:1);
  assert.equal(calls.length,key==="culture"?1:2);
 }
