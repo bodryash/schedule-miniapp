@@ -902,7 +902,7 @@ const server = createServer(async (req, res) => {
         body: JSON.stringify({ chat_id: data.id, text: String(data.text || "").slice(0, 4000) }), signal: AbortSignal.timeout(10000),
       }).then((x) => x.json()).catch((e) => ({ ok: false, description: String(e) }));
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ ok: !!r.ok, error: r.ok ? undefined : r.description }));
+      res.end(JSON.stringify({ ok: !!r.ok, at:r.result?.date, error: r.ok ? undefined : r.description }));
       return;
     }
 
