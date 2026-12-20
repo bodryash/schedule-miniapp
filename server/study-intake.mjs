@@ -1,3 +1,4 @@
+import {lookup,identify,sessionHeader,sessionTable} from "./intake-match.mjs";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {randomUUID} from "node:crypto";
@@ -37,31 +38,61 @@ async function read(path,data){
 const drafts=new Map();
 let busy=false;
 const team="\n\n— Команда :Расписания";
+const waiting=new Map();
+export async function complete(uid,text,send){
+  const item=waiting.get(uid);
+  if(!item||item.until<Date.now()||!text)return false;
+  const target=identify(text,item.hint);
+  if(!target)return false;
+  waiting.delete(uid);
+  if(item.hint){
+    const title=item.hint[2]+" · "+target.group;
+    await send(uid,"Этот файл уже подключён. Спасибо! Поделись расписанием с одногруппниками."+team,null,{...target,title});
+    return true;
+  }
+  await offer(uid,target,item.csv,send);
+  return true;
+}
+
 export async function preview(uid,caption,path,data,send,owner){
-  const match=/^(?:расписание\s+)?([a-z0-9-]{2,60})\s+([1-6])\s+([\p{L}\d_-]{1,32})$/iu.exec(caption.trim());
-  if(!uid||busy||data.length>5000000)return;
-  if(!match){
-    if(!/\.(png|jpe?g|pdf)$/i.test(path))return;
+  if(!uid||data.length>5000000)return;
+  waiting.delete(uid);
+  const hint=lookup(data);
+  const raw=/^([a-z0-9-]{2,60})\s+([1-6])\s+([\p{L}\d_-]{1,32})$/iu.exec(caption.trim());
+  const target=raw&&!hint?{faculty:raw[1],course:Number(raw[2]),group:raw[3]}:identify(caption,hint);
+  let csv;
+  if(!hint){
+    if(busy)return;
     busy=true;
     try{
-      const {times,dates}=extractClues(await read(path,data));
-      if(!owner||(!dates.length&&times.length<2))return;
-      const lines=["Предварительный разбор файла. Проверь по оригиналу."];
-      if(dates.length)lines.push("Даты: "+dates.slice(0,10).join(", "));
-      if(times.length)lines.push("Распознанное время: "+times.slice(0,14).join(", "));
-      lines.push("Автоматически не опубликовано. Команда получила оригинал.");
-      return await send(owner,lines.join("\n")+team);
+      const text=await read(path,data);
+      csv=sessionTable(text)||table(text);
+      if(!csv){
+        const {times,dates}=extractClues(text);
+        if(owner&&(dates.length||times.length>=2)){
+          await send(owner,["Предварительный разбор файла · id "+uid,
+            dates.length?"Даты: "+dates.slice(0,10).join(", "):"",
+            times.length?"Распознанное время: "+times.slice(0,14).join(", "):"",
+            "Проверь оригинал. Автоматически не опубликовано."].filter(Boolean).join("\n")+team);
+        }
+        if(target)await send(uid,"Не удалось уверенно разобрать таблицу. Оригинал у команды для ручной проверки."+team);
+        return;
+      }
     }finally{busy=false;}
   }
-  busy=true;
-  let csv;
-  try { csv=table(await read(path,data)); } catch {csv=null;} finally {busy=false;}
-  if(!csv)return send(uid,"Не удалось уверенно разобрать таблицу. Оригинал остался у команды для ручной проверки."+team);
-  const [,faculty,course,group]=match;
+  if(target&&!hint)return offer(uid,target,csv,send);
+  for(const [id,d] of waiting)if(d.until<Date.now())waiting.delete(id);
+  if(waiting.size>=500)waiting.delete(waiting.keys().next().value);
+  waiting.set(uid,{hint,csv,until:Date.now()+1800000});
+  if(hint&&target)return complete(uid,caption,send);
+  await send(uid,(hint?"Узнал файл — "+hint[2]+". Напиши номер своей группы, пришлю ссылку.":"Таблицу прочитал. Укажи факультет, курс и группу одним сообщением, например «МПГУ ФНО 2 курс 204 группа».")+team);
+}
+
+async function offer(uid,{faculty,course,group},csv,send){
   for(const [key,d] of drafts)if(d.until<Date.now()||d.uid===uid&&!d.review) drafts.delete(key);
   if(drafts.size>=100)return;
   const key=randomUUID();
-  const summary=faculty+" · "+course+" курс · "+group+"\nКаждую неделю, без подгрупп\n\n"+csv;
+  const summary=faculty+" · "+course+" курс · "+group+(csv.startsWith(sessionHeader)?"\nСессия по датам\n\n":"\nКаждую неделю, без подгрупп\n\n")+csv;
   drafts.set(key,{uid,faculty:faculty.toLowerCase(),course:Number(course),group,csv,summary,until:Date.now()+86400000});
   return send(uid,"Сверь все строки с оригиналом. Это только черновик.\n"+summary+team,key);
 }

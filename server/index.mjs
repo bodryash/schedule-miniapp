@@ -4,7 +4,7 @@
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
-import {preview,review,inspectAttachment} from "./study-intake.mjs";
+import {preview,review,inspectAttachment,complete} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -365,7 +365,20 @@ async function downloadParts(url, size) {
   return Buffer.concat(parts);
 }
 
-async function sendIntake(chat_id,text,key) {
+async function sendIntake(chat_id,text,key,target) {
+  if(target){
+    const code=(await import("node:crypto")).randomBytes(4).toString("hex");
+    const group=target.faculty==="msu-fgp"?target.group:target.faculty+"/"+target.group;
+    await STATS.prepare("INSERT INTO shares (code,owner,name,prefs,created) VALUES(?,?,?,?,?)")
+      .bind(code,chat_id,target.title,JSON.stringify({tenant:target.faculty,group}),new Date().toISOString()).run();
+    const url=(globalThis.SCHEDULE_APP_URL||"https://bodryash.ru/")+"?grp="+code;
+    const result=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",
+      headers:{"content-type":"application/json"},signal:AbortSignal.timeout(10000),body:JSON.stringify({chat_id,text:target.title+"\n"+text,
+      reply_markup:{inline_keyboard:[[{text:"📅 Открыть моё расписание",web_app:{url}}],
+      [{text:"↗️ Поделиться с одногруппниками",url:"https://t.me/share/url?url="+encodeURIComponent(url)}]]}})});
+    if(!result.ok)throw Error("group link");
+    return;
+  }
   const reply_markup=key?{inline_keyboard:[[
     {text:String(chat_id)===String(env.OWNER_ID)?"Создать PR":"Всё верно",callback_data:"intake:yes:"+key},
     {text:"Отмена",callback_data:"intake:no:"+key}
@@ -376,6 +389,7 @@ async function sendIntake(chat_id,text,key) {
   });
   if(!res.ok)throw Error("intake message");
 }
+env.finishIntake=(id,text)=>complete(id,text,sendIntake);
 env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
 
 async function saveFile(document, from, caption, created = Date.now()) {

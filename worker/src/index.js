@@ -3992,7 +3992,9 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   if (!env.GITHUB_TOKEN || faculty==="msu-fgp" || !/^[a-z0-9-]+$/.test(faculty) ||
       !/^[\p{L}\d_-]{1,32}$/u.test(group) || !Number.isInteger(course) || course<1 || course>6) throw Error("format");
   const rows = csv.trim().split(/\r?\n/);
-  if (rows.shift()!=="день;пара;предмет;тип;преподаватель;аудитория" || !rows.length || rows.length>60) throw Error("format");
+  const header=rows.shift();
+  const session=review && header==="дата;время;предмет;тип;преподаватель;аудитория";
+  if ((!session&&header!=="день;пара;предмет;тип;преподаватель;аудитория") || !rows.length || rows.length>60) throw Error("format");
   async function git(path,body,method=body?"POST":"GET") {
     const res=await fetch("https://api.github.com/repos/"+REPO+"/"+path,{
       method,signal:AbortSignal.timeout(8000),headers:{authorization:"Bearer "+env.GITHUB_TOKEN,
@@ -4005,22 +4007,34 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   const head=await git(review?"commits/main":"commits/beta");
   const read=name=>git("contents/"+base+name+".json?ref="+head.sha);
   const [schedule,groups]=await Promise.all([read("schedule"),read("groups")]);
-  if ([...groups,...schedule.groups].some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase())) ||
-      schedule.lessons.some(l=>l.group===group)) throw Error("duplicate");
-  const taken=new Set();
-  for (const line of rows) {
-    const fields=line.split(";").map(v=>v.trim());
-    const [weekday,n,subject,type,teacher,room]=fields;
-    const day=["пн","вт","ср","чт","пт","сб"].indexOf(weekday)+1;
-    if (fields.length!==6 || fields.some(v=>v.length>150 || /[<>\u0000-\u001f\ufffd]/.test(v)) || !day ||
-        !subject || !/^\d{1,2}$/.test(n) || !schedule.bells.some(b=>b.n===Number(n)) || taken.has(day+":"+Number(n))) throw Error("row");
-    taken.add(day+":"+Number(n));
-    schedule.lessons.push({group,day,slot:Number(n),subject,type,teacher,room,week:"all",subgroup:null,elective:null,note:"",link:"",start:"",end:""});
+  if(session){
+    if(!schedule.groups.some(g=>g.id===group&&Number(g.course)===course))throw Error("unknown group");
+    for(const line of rows){
+      const [date,time,subject,type,teacher,room]=line.split(";");
+      const start=time==="?"?"":time;
+      if(schedule.lessons.some(l=>l.group===group&&l.dates?.includes(date)&&
+        (l.subject===subject||(start&&l.start===start&&/экзам|зач[её]т|консультац/i.test(l.type)))))throw Error("duplicate");
+      const slot=schedule.bells.find(b=>b.start===start)?.n||null;
+      schedule.lessons.push({group,dates:[date],start,end:"",day:new Date(date).getUTCDay(),slot,subject,type,room,teacher,week:"all",subgroup:null,elective:null,note:"",link:""});
+    }
+  }else{
+    if ([...groups,...schedule.groups].some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase())) ||
+        schedule.lessons.some(l=>l.group===group)) throw Error("duplicate");
+    const taken=new Set();
+    for (const line of rows) {
+      const fields=line.split(";").map(v=>v.trim());
+      const [weekday,n,subject,type,teacher,room]=fields;
+      const day=["пн","вт","ср","чт","пт","сб"].indexOf(weekday)+1;
+      if (fields.length!==6 || fields.some(v=>v.length>150 || /[<>\u0000-\u001f\ufffd]/.test(v)) || !day ||
+          !subject || !/^\d{1,2}$/.test(n) || !schedule.bells.some(b=>b.n===Number(n)) || taken.has(day+":"+Number(n))) throw Error("row");
+      taken.add(day+":"+Number(n));
+      schedule.lessons.push({group,day,slot:Number(n),subject,type,teacher,room,week:"all",subgroup:null,elective:null,note:"",link:"",start:"",end:""});
+    }
+    const g={id:group,title:group,course,level:"бакалавриат",manual:true};
+    schedule.groups.push(g);
+    groups.push(g);
   }
-  const g={id:group,title:group,course,level:"бакалавриат",manual:true};
-  schedule.groups.push(g);
-  groups.push(g);
-  const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:[["schedule",schedule],["groups",groups]].map(([name,data])=>({
+  const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:(session?[["schedule",schedule]]:[["schedule",schedule],["groups",groups]]).map(([name,data])=>({
     path:base+name+".json",mode:"100644",type:"blob",content:JSON.stringify(data)}))});
   const commit=await git("git/commits",{message:(review?"Расписание: ":"Бета: ")+faculty+" "+group,tree:tree.sha,parents:[head.sha]});
   if(review) {
@@ -5792,6 +5806,8 @@ ${invite}`,
     let human=false;
     if(message?.chat?.type==="private" && message.from?.id && !message.from.is_bot){
       human=await humanMode(env.STATS,message.from.id);
+      if(!human && message.text && !message.forward_origin && !text.startsWith("/") && env.finishIntake &&
+         await env.finishIntake(message.from.id,text).catch(()=>false))return new Response("ok");
       if(!message.forward_origin && await switchMode(env.STATS,message,(text,reply_markup)=>
         callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text,reply_markup}))) return new Response("ok");
       if(/^\/start$/.test(text))await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,
@@ -5832,7 +5848,7 @@ ${invite}`,
       if(upload)await metric(env.STATS,"",upload,"получено",false,"Подключение расписания").catch(()=>{});
       if (photo) {
         void Promise.resolve(
-          globalThis.SCHEDULE_SAVE_FILE?.({ ...photo, file_name: "photo.jpg", directSubmission:true }, message.from, message.caption || "")
+          globalThis.SCHEDULE_SAVE_FILE?.({ ...photo, file_name: "photo.jpg", directSubmission:!human }, message.from, message.caption || "")
         ).catch(() => {});
         const last = PHOTO_ACK.get(message.from.id) || 0;
         if (!message.media_group_id || last!==message.media_group_id) {
@@ -5965,14 +5981,14 @@ ${invite}`,
             ? pdf
               ? await startUpdate(env, document)
               : "Это не PDF. Пришлите файл расписания."
-            : "Файл получил. Если ещё не указали, напишите вуз, факультет, курс и группу. Для автоматической проверки таблицы нужна подпись, например «msu-hist 1 101». Сообщим, когда подключим.\n\n— Команда :Расписания",
+            : "Файл получил. Напиши вуз, факультет, курс и группу, если ещё не указал. Можно следующим сообщением. Если таблицу удастся разобрать, пришлю черновик на проверку.\n\n— Команда :Расписания",
         });
         // Расписание чужого факультета от студента — владельцу, вместе с
         // тем, кто прислал: добавляет факультеты он.
         if (!owner && env.OWNER_ID) {
           // На своём сервере файл ещё и сохраняется — чтобы подключить
           // факультет, не пересылая файл вручную.
-          await Promise.resolve(globalThis.SCHEDULE_SAVE_FILE?.({ ...document, directSubmission:true }, message.from, message.caption || "")).catch(() => {});
+          await Promise.resolve(globalThis.SCHEDULE_SAVE_FILE?.({ ...document, directSubmission:!human }, message.from, message.caption || "")).catch(() => {});
           // И сразу на разбор (ветка inbox на GitHub) — пересылать вручную не нужно.
           await sendToInbox(env, document.file_id, document.file_name, `${clickerName(message.from || {})}${message.from?.username ? ` @${message.from.username}` : ""}${message.caption ? ` · ${message.caption}` : ""}`).catch(() => {});
           await callTelegram(env.BOT_TOKEN, "forwardMessage", {
