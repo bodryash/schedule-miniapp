@@ -34,6 +34,7 @@ export async function scanGrid(path){
     const {stdout}=await run("prlimit",["--as=536870912","--cpu=20","--","/usr/bin/python3",gridPath,path],{
       timeout:23000,maxBuffer:64000,env:{PATH:"/usr/bin:/bin",OMP_THREAD_LIMIT:"1",PYTHONUTF8:"1"}});
     return JSON.parse(stdout).map(([subject,teacher,kind,details])=>{
+      details=details.replace(/(\d\d\.\d\d)\.?(20\d\d)(?=\d\d?[.:]\d\d)/g,"$1.$2 ").replace(/ДЗ(?=\s|$)/gu,"Д3");
       const {dates,times}=extractClues(details);
       return {subject,teacher,kind,details,dates,times};
     });
@@ -111,11 +112,14 @@ async function processUpload(uid,caption,path,data,send,owner){
     busy=true;
     try{
       const text=await read(path,data).catch(()=>"");
-      csv=sessionTable(text)||table(text)||gridCSV(await scanGrid(path));
+      const grid=await scanGrid(path);
+      csv=sessionTable(text)||table(text)||gridCSV(grid);
       if(!csv){
         const {times,dates}=extractClues(text);
+        const cells=grid;
         if(owner){
           await send(owner,["Предварительный разбор файла · id "+uid,
+            cells?.length?"По строкам, нужно сверить:\n"+cells.map(r=>[r.subject,r.teacher,r.kind,r.details].join(" · ")).join("\n").slice(0,2850):"",
             dates.length?"Даты: "+dates.slice(0,10).join(", "):"",
             times.length?"Распознанное время: "+times.slice(0,14).join(", "):"",
             "Проверь оригинал. Автоматически не опубликовано."].filter(Boolean).join("\n")+team);
@@ -155,6 +159,31 @@ async function offer(uid,{faculty,course,group},csv,send,owner){
   await send(uid,"Спасибо! Отправил расписание на подтверждение владельцу. Сообщу после публикации."+team);
 }
 
+export async function stageChecked(uid,owner,item,send){
+  const {faculty,course,group,events,mode,title}=item;
+  if(!owner||!uid||drafts.size>=500)throw Error("owner required");
+  const existing=mode==="existing";
+  const dated=mode==="new";
+  const lines=dated?events.map(r=>{
+    const period=r.dates.length===1?r.dates[0]:r.dates[0]+"…"+r.dates.at(-1)+(r.dates.length<10?" через неделю":"");
+    return [period,["","Пн","Вт","Ср","Чт","Пт","Сб"][r.day],r.start+"–"+r.end,r.subject,r.room,r.teacher].join(" · ");
+  }):events.map(([day,time,subject,kind,teacher,room])=>[day,time||"?",kind,subject,room,teacher].filter(Boolean).join(" · "));
+  const csv=dated?"":sessionTable(events.map(row=>row.join(";")).join("\n"));
+  if(!existing&&!dated&&!csv)throw Error("invalid table");
+  const sports=existing&&group==="Менеджмент в спорте";
+  const action=existing?(sports?
+    "Уже в расписании. Подтвердить отправку студентке ссылки на спорт и вопроса о дате английского для II группы. Дублей не будет.":
+    "Уже в расписании. Подтвердить сверку без повторной публикации и без отправки студентке чужой группы."):
+    "Подтвердить добавление в основное расписание и сообщение отправителю.";
+  const note=existing?"\nII группа Мишиной · 10:45 · Е629 — нет даты, не добавлено.":
+    dated?"\nПервая неделя нечётная. 18.12 вместо лекции — практика.":"";
+  const text=[title,action,"Отправитель "+uid+" · строк "+lines.length+" · кнопка действует сутки",...lines,note].join("\n")+team;
+  if(text.length>4000)throw Error("long draft");
+  const key=randomUUID();
+  drafts.set(key,{uid,faculty,course,group,title,csv,existing,sports,dated:dated?events:null,until:Date.now()+86400000});
+  try{return await send(owner,text,key)}
+  catch(e){drafts.delete(key);throw e}
+}
 export async function review(uid,owner,key,yes,send,publish){
   if(!owner||String(uid)!==String(owner)||reviewing.has(key))return "Черновик недоступен.";
   const d=drafts.get(key);
@@ -162,9 +191,16 @@ export async function review(uid,owner,key,yes,send,publish){
   if(!yes){drafts.delete(key);return "Публикация отменена. Оригинал сохранён."}
   reviewing.add(key);
   try{
-    const clean=d.csv.startsWith(sessionHeader)?sessionTable(d.csv):table(d.csv);
-    if(!clean||clean!==d.csv)return "Нужна ручная проверка таблицы.";
-    const sha=await publish(d.faculty,d.course,d.group,d.csv,true);
+    if(d.existing){
+      if(d.sports)await send(d.uid,"Спасибо за уточнение! Вот расписание именно для «Менеджмента в спорте». Подскажи, пожалуйста, дату зачёта у II группы Мишиной в 10:45, ауд. Е629, если знаешь. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
+      drafts.delete(key);
+      return "Сверка подтверждена · "+d.title+(d.sports?". Ссылка отправлена.":". Дубли не добавлены.");
+    }
+    if(!d.dated){
+      const clean=d.csv.startsWith(sessionHeader)?sessionTable(d.csv):table(d.csv);
+      if(!clean||clean!==d.csv)return "Нужна ручная проверка таблицы.";
+    }
+    const sha=await publish(d.faculty,d.course,d.group,d.csv,true,d.dated);
     if(!sha)throw Error("unconfirmed");
     drafts.delete(key);
     let status="Уведомление отправлено.";

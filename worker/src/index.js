@@ -3993,13 +3993,13 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
 }
 
 // Only owner-provided structured tables can create a new group. Never overwrite one.
-export async function importStudyGroup(env,faculty,course,group,csv,review=false,direct=false) {
+export async function importStudyGroup(env,faculty,course,group,csv,review=false,direct=false,dated=null) {
   if (!env.GITHUB_TOKEN || faculty==="msu-fgp" || !/^[a-z0-9-]+$/.test(faculty) ||
-      !/^[\p{L}\d_-]{1,32}$/u.test(group) || !Number.isInteger(course) || course<1 || course>6) throw Error("format");
+      !(dated && direct && review ? /^[\p{L}\d_ /-]{1,64}$/u : /^[\p{L}\d_-]{1,32}$/u).test(group) || !Number.isInteger(course) || course<1 || course>6) throw Error("format");
   const rows = csv.trim().split(/\r?\n/);
   const header=rows.shift();
   const session=review && header==="дата;время;предмет;тип;преподаватель;аудитория";
-  if ((!session&&header!=="день;пара;предмет;тип;преподаватель;аудитория") || !rows.length || rows.length>60) throw Error("format");
+  if (!dated && ((!session&&header!=="день;пара;предмет;тип;преподаватель;аудитория") || !rows.length || rows.length>60)) throw Error("format");
   async function git(path,body,method=body?"POST":"GET") {
     const res=await fetch("https://api.github.com/repos/"+REPO+"/"+path,{
       method,signal:AbortSignal.timeout(8000),headers:{authorization:"Bearer "+env.GITHUB_TOKEN,
@@ -4039,6 +4039,19 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
     if ([...groups,...schedule.groups].some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase())) ||
         schedule.lessons.some(l=>l.group===group)) throw Error("duplicate");
     const taken=new Set();
+    if(dated){
+      if(!direct||!review||!Array.isArray(dated)||!dated.length||dated.length>60)throw Error("format");
+      for(const row of dated){
+        if(!row.subject||!row.dates?.length||row.start>=row.end)throw Error("row");
+        for(const date of row.dates){
+          const key=date+" "+row.start;
+          if(taken.has(key)||new Date(date).getUTCDay()!==row.day)throw Error("collision");
+          taken.add(key);
+        }
+        const {groupTitle,...lesson}=row;
+        schedule.lessons.push({...lesson,group});
+      }
+    }
     for (const line of rows) {
       const fields=line.split(";").map(v=>v.trim());
       const [weekday,n,subject,type,teacher,room]=fields;
@@ -4048,7 +4061,7 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
       taken.add(day+":"+Number(n));
       schedule.lessons.push({group,day,slot:Number(n),subject,type,teacher,room,week:"all",subgroup:null,elective:null,note:"",link:"",start:"",end:""});
     }
-    const g={id:group,title:group,course,level:"бакалавриат",manual:true};
+    const g={id:group,title:dated?(dated[0]?.groupTitle||group):group,course,level:"бакалавриат",manual:true};
     schedule.groups.push(g);
     groups.push(g);
   }
@@ -5369,7 +5382,7 @@ export default {
       if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
       await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
       const result=await env.reviewIntake(uid,intake[2],intake[1]==="yes",
-        (faculty,course,group,csv,direct)=>importStudyGroup(env,faculty,course,group,csv,true,direct)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
+        (faculty,course,group,csv,direct,dated)=>importStudyGroup(env,faculty,course,group,csv,true,direct,dated)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result+"\n\n— Команда :Расписания"});
       return new Response("ok");
     }

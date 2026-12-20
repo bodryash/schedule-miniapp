@@ -4,7 +4,7 @@
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
-import {useDraftStore,preview,review,inspectAttachment,complete} from "./study-intake.mjs";
+import {stageChecked,useDraftStore,preview,review,inspectAttachment,complete} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -389,6 +389,7 @@ async function sendIntake(chat_id,text,key,target) {
     body:JSON.stringify({chat_id,text,reply_markup})
   });
   if(!res.ok)throw Error("intake message");
+  return (await res.json()).result;
 }
 env.finishIntake=(id,text)=>complete(id,text,sendIntake);
 import {sendCard,serveCard} from "./widget-card.mjs";
@@ -864,6 +865,24 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(data.checkedDraft && String(data.id)===String(env.OWNER_ID)){
+        const items=JSON.parse(readFileSync(join(here,"review-dec20.json"),"utf8"));
+        if(!Object.hasOwn(items,data.checkedDraft)){res.writeHead(400);res.end("{}");return}
+        const item=items[data.checkedDraft];
+        let uid;
+        if(data.checkedDraft==="iiy"){
+          uid=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.text?.includes("1-l0qfMQ8pO-kUfTYuUXHrdtHCm1KVt29")&&m.text.includes("112"))?.id;
+        }else{
+          const source={sport:"2026-12-15T19-20-39_",culture:"2026-12-15T19-20-38_",fno:"2026-12-20T10-21-49_"}[data.checkedDraft];
+          const file=readdirSync(INBOX).find(f=>f.startsWith(source)&&/\.(jpg|pdf)$/i.test(f));
+          if(file)uid=JSON.parse(readFileSync(join(INBOX,file+".json"),"utf8")).from.id;
+        }
+        if(!uid){res.writeHead(409);res.end("{}");return}
+        const sent=await stageChecked(uid,env.OWNER_ID,item,sendIntake);
+        res.writeHead(200,{"content-type":"application/json"});
+        res.end(JSON.stringify({ok:true,at:sent.date,mid:sent.message_id,rows:item.events.length}));
+        return;
+      }
       if(data.reviewSubjects && String(data.id)===String(env.OWNER_ID)){
         const labels=data.reviewSubjects;
         if(!Array.isArray(labels)||!labels.length||labels.length>60||labels.some(x=>typeof x!=="string"||x.length>90)){

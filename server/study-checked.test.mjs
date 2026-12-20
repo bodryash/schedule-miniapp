@@ -1,0 +1,37 @@
+import {stageChecked,review} from "./study-intake.mjs";
+import {importStudyGroup} from "../worker/src/index.js";
+import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+const inputs=JSON.parse(readFileSync(new URL("./review-dec20.json",import.meta.url)));
+for(const [key,d] of Object.entries(inputs)){
+ const calls=[];
+ const send=async(...args)=>{calls.push(args)};
+ let pushes=0;
+ const read=name=>JSON.parse(readFileSync(new URL("../docs/data/"+d.faculty+"/"+name+".json",import.meta.url)));
+ if(d.mode==="existing"){
+   const live=read("schedule").lessons.filter(l=>l.group===d.group && l.dates?.length);
+   for(const [date,start,subject,type,teacher,room] of d.events)
+     assert.ok(live.some(r=>r.subject===subject&&r.start===start&&r.dates.includes(date)&&r.type===type&&r.room===room&&r.teacher===teacher));
+ }
+ globalThis.fetch=async(url,opt)=>{
+   if(url.includes("schedule.json"))return Response.json(read("schedule"));
+   if(url.includes("groups.json"))return Response.json(read("groups"));
+   if(url.endsWith("git/refs/heads/main")){
+     assert.equal(JSON.parse(opt.body).force,false);pushes++;
+     return Response.json({object:{sha:"test"}});
+   }
+   return Response.json({sha:"test",commit:{tree:{sha:"test"}}});
+ };
+ const publish=(f,c,g,csv,direct,dated)=>importStudyGroup({GITHUB_TOKEN:"test"},f,c,g,csv,true,direct,dated);
+ await stageChecked(111,999,d,send);
+ const token=calls[0][2];
+ assert.equal(calls[0][0],999);
+ assert.equal(calls.length,1);
+ assert.match(await review(111,999,token,true,send,publish),/недоступен/);
+ assert.equal(pushes,0);
+ const result=await review(999,999,token,true,send,publish);
+ console.log(key,calls[0][1].length,result);
+ assert.match(result,/Сверка подтверждена|Опубликовано/);
+ assert.equal(pushes,d.mode==="existing"?0:1);
+ assert.equal(calls.length,key==="culture"?1:2);
+}
