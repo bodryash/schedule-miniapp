@@ -162,6 +162,15 @@ async function offer(uid,{faculty,course,group},csv,send,owner){
 export async function stageChecked(uid,owner,item,send){
   const {faculty,course,group,events,mode,title}=item;
   if(!owner||!uid||drafts.size>=500)throw Error("owner required");
+  if(mode==="cutoff"){
+    const key=randomUUID();
+    drafts.set(key,{uid,faculty,course,group,title,csv:"",cutoff:"2026-12-20",until:Date.now()+86400000});
+    try{
+      return await send(owner,title+"\nСтудент просит убрать обычные занятия с 20 декабря. Номер группы не указан. По его файлам предлагаю применить к 1-му курсу ВМК (22 группы)."+
+        "\nПосле подтверждения обычные пары останутся по 19.12.2026 включительно. Уйдут 524 записи пар за 21–26 декабря. Зачёты, экзамены и другие курсы останутся без изменений."+
+        "\nПодтверждай, только если срок общий для курса. Кнопка действует сутки."+team,key);
+    }catch(e){drafts.delete(key);throw e}
+  }
   const existing=mode==="existing";
   const dated=mode==="new";
   const lines=dated?events.map(r=>{
@@ -196,16 +205,17 @@ export async function review(uid,owner,key,yes,send,publish){
       drafts.delete(key);
       return "Сверка подтверждена · "+d.title+(d.sports?". Ссылка отправлена.":". Дубли не добавлены.");
     }
-    if(!d.dated){
+    if(!d.dated&&!d.cutoff){
       const clean=d.csv.startsWith(sessionHeader)?sessionTable(d.csv):table(d.csv);
       if(!clean||clean!==d.csv)return "Нужна ручная проверка таблицы.";
     }
-    const sha=await publish(d.faculty,d.course,d.group,d.csv,true,d.dated);
+    const sha=await publish(d.faculty,d.course,d.group,d.csv,true,d.dated,d.cutoff);
     if(!sha)throw Error("unconfirmed");
     drafts.delete(key);
     let status="Уведомление отправлено.";
     try{
-      await send(d.uid,"Спасибо! Расписание опубликовано. Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
+      if(d.cutoff)await send(d.uid,"Спасибо за уточнение! Убрали обычные пары с 20 декабря у первого курса ВМК. Сессия осталась. Поделись, пожалуйста, ботом с одногруппниками."+team);
+      else await send(d.uid,"Спасибо! Расписание опубликовано. Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
     }catch{status="Не удалось уведомить отправителя."}
     return "Опубликовано · "+d.title+"\n"+status+"\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha;
   }catch(e){

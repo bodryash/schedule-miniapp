@@ -16,13 +16,25 @@ for(const [key,d] of Object.entries(inputs)){
  globalThis.fetch=async(url,opt)=>{
    if(url.includes("schedule.json"))return Response.json(read("schedule"));
    if(url.includes("groups.json"))return Response.json(read("groups"));
+   if(key==="vmk"&&url.endsWith("/git/trees")){
+     const [tree]=JSON.parse(opt.body).tree;
+     const after=JSON.parse(tree.content).lessons,before=read("schedule").lessons;
+     assert.equal(after.length,before.length);
+     let changed=0;
+     for(const [i,row] of after.entries()){
+       if(!before[i].dates&&row.dates){
+         assert.ok(row.group.startsWith("1")&&row.dates.every(date=>date<"2026-12-20"&&new Date(date).getUTCDay()===row.day));changed++;
+       }else assert.deepEqual(row,before[i]);
+     }
+     assert.equal(changed,524);
+   }
    if(url.endsWith("git/refs/heads/main")){
      assert.equal(JSON.parse(opt.body).force,false);pushes++;
      return Response.json({object:{sha:"test"}});
    }
    return Response.json({sha:"test",commit:{tree:{sha:"test"}}});
  };
- const publish=(f,c,g,csv,direct,dated)=>importStudyGroup({GITHUB_TOKEN:"test"},f,c,g,csv,true,direct,dated);
+ const publish=(f,c,g,csv,direct,dated,cutoff)=>importStudyGroup({GITHUB_TOKEN:"test"},f,c,g,csv,true,direct,dated,cutoff);
  await stageChecked(111,999,d,send);
  const token=calls[0][2];
  assert.equal(calls[0][0],999);

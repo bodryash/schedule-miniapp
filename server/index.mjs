@@ -873,7 +873,7 @@ const server = createServer(async (req, res) => {
         if(data.checkedDraft==="iiy"){
           uid=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.text?.includes("1-l0qfMQ8pO-kUfTYuUXHrdtHCm1KVt29")&&m.text.includes("112"))?.id;
         }else{
-          const source={sport:"2026-12-15T19-20-39_",culture:"2026-12-15T19-20-38_",fno:"2026-12-20T10-21-49_"}[data.checkedDraft];
+          const source={vmk:"2026-12-20T08-24-47_",sport:"2026-12-15T19-20-39_",culture:"2026-12-15T19-20-38_",fno:"2026-12-20T10-21-49_"}[data.checkedDraft];
           const file=readdirSync(INBOX).find(f=>f.startsWith(source)&&/\.(jpg|pdf)$/i.test(f));
           if(file)uid=JSON.parse(readFileSync(join(INBOX,file+".json"),"utf8")).from.id;
         }

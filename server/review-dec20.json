@@ -818,5 +818,13 @@
         "subgroup": null
       }
     ]
+  },
+  "vmk": {
+    "mode": "cutoff",
+    "events": [],
+    "title": "МГУ · ВМК · окончание занятий",
+    "faculty": "msu-cmc",
+    "course": 1,
+    "group": "course1"
   }
 }
