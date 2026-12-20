@@ -7,10 +7,16 @@ import {saveSession} from "../worker/src/study-tools.js";
 const db=openDatabase(":memory:");
 db.raw.exec(readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8"));
 const env={BOT_TOKEN:"777:test",OWNER_ID:99,STATS:db,WEBHOOK_SECRET:"fake",STATS_SALT:"test"};
-const sent=[];
+const sent=[],widgets=[];
+let reject=0;
 globalThis.SCHEDULE_SAVE_NOTE=async()=>{};
 globalThis.SCHEDULE_SAVE_FILE=async()=>{};
 globalThis.fetch=async (url,options)=>{
+  if(String(url).endsWith("sendWidget")){
+    widgets.push(JSON.parse(options.body));
+    if(reject-->0)return Response.json({ok:false,error_code:400,description:"invalid markup"},{status:400});
+    return Response.json({ok:true,result:{widget:{}}});
+  }
   if(String(url).endsWith("sendMessage"))sent.push(JSON.parse(options.body));
   return Response.json({ok:true,result:{}});
 };
@@ -23,6 +29,16 @@ async function check(input,pattern,id=123){
   await new Promise(r=>setTimeout(r,15));
   const replies=sent.filter(x=>x.chat_id===id);
   console.log(i,JSON.stringify(input).slice(0,40),replies.map(x=>x.text.slice(0,88)));
+  if(typeof pattern==="number"){
+    assert.equal(replies.length,0);
+    const widget=widgets.at(-1);
+    assert.equal(widget.chat_id,id);
+    assert.equal(JSON.parse(widget.chat_data).d,day(pattern));
+    assert.ok(Buffer.byteLength(widget.chat_data)<=1024);
+    assert.ok(widget.html.includes("TelegramWidget"));
+    assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,"widget");
+    return;
+  }
   assert.equal(replies.length,1);
   assert.match(replies[0].text,pattern);
 }
@@ -62,7 +78,19 @@ await check("Сколько экзаменов осталось?",/2/);
 await check("Когда экзамен по праву?",/Право/);
 await check("Когда экзамен по биологии?",/нет записей/);
 await check("Когда экзамен по физике?",/Физика/);
-await check("Какие пары завтра?",/выберите группу/,126);
+await check("Какие пары завтра?",1,126);
+await check("Сегодня",0,126);
+await check("А завтра?",1,126);
+await check("☀️ Сегодня",0,126);
+await check("🌙 Завтра",1,126);
+await check("/today",0,126);
+await check("/tomorrow",1,126);
+reject=1;
+await check("/today",0,126);
+assert.equal(widgets.at(-1).reply_markup,undefined);
+reject=2;
+await check("/tomorrow",/выберите группу/i,126);
+assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,"text");
 await check("https://example.org/b",/Получили/,124);
 await check({photo:[{file_id:"abc2"}]},/Получили/,125);
 await check({text:"Когда последний экзамен?",reply_to_message:{text:"Утренняя сводка"}},/Право/);

@@ -92,7 +92,7 @@ function pack(payload) {
   let text = JSON.stringify(payload);
   for (let guard = 0; bytes(text) > 1000 && guard < 200; guard++) {
     const longest = payload.l.reduce((a, b) => (b[2].length > a[2].length ? b : a), payload.l[0]);
-    if (!longest || longest[2].length <= 12) {
+    if (!longest || longest[2].length <= 13) {
       payload.l.pop();
     } else {
       longest[2] = `${longest[2].slice(0, Math.max(12, longest[2].length - 8)).trimEnd()}…`;
@@ -187,35 +187,31 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g) {
 export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle, appUrl, forceDay = null) {
   // Вечером виджет открывается на завтра — завтра и кладём, чтобы не ждать запроса.
   const msk = new Date(Date.now() + 3 * 3600000);
-  let day = iso(msk);
+  let day = forceDay || iso(msk);
   let chatData = await dayPayload(env, tgId, day, groupTitle);
   const today = JSON.parse(chatData);
   const live = (today.l || []).filter((r) => r[4] !== 1);
   const lastEnd = live.length ? live[live.length - 1][1] : "17:00";
   const nowHm = msk.toISOString().slice(11, 16);
-  if (forceDay) {
-    day = forceDay;
-    // «o» — открыть именно этот день, а не «сегодня».
-    const v = JSON.parse(await dayPayload(env, tgId, day, groupTitle));
-    chatData = JSON.stringify({ ...v, o: 1 });
+  if(forceDay) {
+    chatData=pack({...today,o:1});
   } else if (!today.e && nowHm >= "15:00" && nowHm >= lastEnd) {
     day = iso(new Date(msk.getTime() + 86400000));
     chatData = await dayPayload(env, tgId, day, groupTitle);
   }
-  const res = await callTelegram(env.BOT_TOKEN, "sendWidget", {
-    chat_id: chatId,
-    html: WIDGET_HTML,
-    chat_data: chatData,
-    allow_queries: true,
-    caption: "📅 Мои пары",
-    // Открыть приложение — обычной кнопкой под виджетом: ссылки t.me на
-    // мини-приложение у бота может не быть, а web_app-кнопка работает всегда.
-    // Кнопки «Сегодня / Завтра» над клавиатурой приходят вместе с виджетом —
-    // отдельного текстового сообщения не нужно. Приложение — кнопкой меню.
-    reply_markup: modeKeyboard(await humanMode(env.STATS,tgId)),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (body.ok) return body;
+  const widget={chat_id:chatId,html:WIDGET_HTML,chat_data:chatData,allow_queries:true};
+  const keyboard=modeKeyboard(await humanMode(env.STATS,tgId));
+  const post=async payload=>{
+    const res=await callTelegram(env.BOT_TOKEN,"sendWidget",payload);
+    return res.json().catch(()=>({ok:false,description:"Telegram did not return JSON"}));
+  };
+  let body=await post({...widget,caption:"📅 Мои пары",reply_markup:keyboard});
+  if(body.ok)return body;
+  // A definite validation rejection cannot have produced a duplicate message.
+  if(body.error_code===400 && !/NOT_ALLOWED|FORBIDDEN|CHAT_NOT_FOUND/i.test(body.description||"")){
+    body=await post(widget);
+    if(body.ok)return body;
+  }
   // Telegram сейчас не пускает виджеты (INPUT_MEDIA_WIDGET_NOT_ALLOWED и т. п.) —
   // те же пары обычным сообщением, с теми же кнопками «Сегодня / Завтра».
   const text = dayText(JSON.parse(chatData), appUrl);
@@ -224,7 +220,7 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
-    reply_markup: modeKeyboard(await humanMode(env.STATS,tgId)),
+    reply_markup: keyboard,
   });
   const sent = await fallback.json().catch(() => ({}));
   return sent.ok ? { ...sent, viaText: true, widgetError: body.description || "" } : body;

@@ -57,7 +57,7 @@ if (TELEGRAM_BASE) {
     return nativeFetch(input, init);
   };
 }
-const { default: worker, verifyInitData, canAccessBeta, studyRoute } = await import("../worker/src/index.js");
+const { default: worker, deliverDay, verifyInitData, canAccessBeta, studyRoute } = await import("../worker/src/index.js");
 const PORT = Number(process.env.PORT || 8787);
 const DB_PATH = process.env.DB_PATH || join(here, "..", "data", "schedule.sqlite");
 // Сколько тела запроса принимаем: самое большое — план напоминаний на две
@@ -860,6 +860,15 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(data.widget==="today"||data.widget==="tomorrow"){
+        if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return;}
+        const date=new Date(Date.now()+(data.widget==="today"?3:27)*3600000).toISOString().slice(0,10);
+        const sent=await deliverDay(env,Number(env.OWNER_ID),date);
+        res.writeHead(200,{"content-type":"application/json"});
+        res.end(JSON.stringify({ok:sent.ok,day:date,at:sent.result?.date,widget:Boolean(sent.result?.widget),
+          fallback:Boolean(sent.viaText),error:sent.widgetError||sent.description}));
+        return;
+      }
       const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ chat_id: data.id, text: String(data.text || "").slice(0, 4000) }), signal: AbortSignal.timeout(10000),

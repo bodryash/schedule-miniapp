@@ -3879,7 +3879,10 @@ export async function handleStudyChat(env,m) {
     if(task) return send("Уточни название, дату и время. Например, «Добавь тренировку завтра с 18:00 до 19:00». Изменений нет.");
     if(r?.intent==="day") {
       remember(m,{day:true});
-      return send(await myPairsText(env,id,r.day).catch(()=>"Не удалось загрузить расписание."));
+      if(!owner)await metric(env.STATS,q,channel,"",false,"Пары и аудитории").catch(()=>{});
+      const sent=await deliverDay(env,id,r.day);
+      if(!sent.ok)return send("Не получилось отправить расписание. Попробуй ещё раз через минуту.");
+      return true;
     }
     if(r?.intent==="help"){
       remember(m,{history:[...(previous.history||[]),{role:"user",content:input},{role:"assistant",content:r.answer.slice(0,600)}].slice(-6)});
@@ -4046,6 +4049,17 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   }
   await git("git/refs/heads/beta",{sha:commit.sha,force:false},"PATCH");
   return rows.length;
+}
+
+export async function deliverDay(env,id,day){
+  let sent;
+  try {sent=await sendDayWidget(env,callTelegram,id,id,groupTitle,WEB_APP_URL,day);}
+  catch {sent={ok:false,description:"widget delivery failed"};}
+  const stats=(globalThis.SCHEDULE_WIDGET_STATS ||= {queries:0,last:"",data:""});
+  stats.send={at:new Date().toISOString(),ok:Boolean(sent.ok&&!sent.viaText),
+    format:sent.ok?(sent.viaText?"text":"widget"):"failed",
+    error:String(sent.widgetError||sent.description||"").slice(0,160)};
+  return sent;
 }
 
 async function myPairsText(env, tgId, day) {
@@ -6388,12 +6402,12 @@ ${invite}`,
     const KB_TOMORROW = "🌙 Завтра";
     const wantsTomorrow = message && message.chat.type === "private" && (text === KB_TOMORROW || /^\/tomorrow(?:@\w+)?\s*$/.test(text));
     const wantsWidget = message && (wantsTomorrow || /^\/(?:widget|today)(?:@\w+)?\s*$/.test(text) || (message.chat.type === "private" && (text === KB_TODAY || text === KB_OLD || /^\/start(?:@\w+)?\s+today$/.test(text))));
-    const wantsToday = message && message.chat.type === "private" && (text === KB_TODAY || /^\/start(?:@\w+)?\s+today$/.test(text));
-    if (message && (wantsWidget || /^\/today(?:@\w+)?\s*$/.test(text)) && message.chat.type === "private" && message.from?.id) {
-      const sent = wantsWidget ? await sendDayWidget(env, callTelegram, message.chat.id, message.from.id, groupTitle, WEB_APP_URL, wantsTomorrow ? iso(new Date(Date.now() + 27 * 3600000)) : wantsToday ? iso(new Date(Date.now() + 3 * 3600000)) : null).catch((e) => ({ ok: false, description: `исключение: ${String(e?.message || e).slice(0, 200)}` })) : null;
-      // Последняя попытка — в /healthz: если виджет не ушёл, видно почему.
-      const wsStat = (globalThis.SCHEDULE_WIDGET_STATS ||= { queries: 0, last: "", data: "" });
-      wsStat.send = { at: new Date().toISOString(), ok: Boolean(sent?.ok), error: sent?.ok ? "" : String(sent?.description || "нет ответа").slice(0, 300) };
+    if (wantsWidget && message.chat.type === "private" && message.from?.id) {
+      const auto=/^\/widget(?:@\w+)?\s*$/.test(text)||text===KB_OLD;
+      const day=auto?null:iso(new Date(Date.now()+(wantsTomorrow?27:3)*3600000));
+      const sent=await deliverDay(env,message.from.id,day);
+      if(!sent.ok)await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,
+        text:"Не получилось отправить расписание. Попробуй ещё раз через минуту.\n\n— Команда :Расписания"});
       // В чате — только виджет: нажатие кнопки и прежний виджет убираем,
       // новый закрепляем. Текстом бот ничего не отвечает.
       // Текстовый запасной ответ (Telegram не пустил виджет) не закрепляем.
