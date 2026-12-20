@@ -36,6 +36,7 @@ assert.ok(cb.startsWith("dv:yes:"));
 const key=cb.split(":")[2];
 assert.match(await choices.confirm(456,key,true),/устарело/);
 assert.deepEqual(saved(),data);
+env.electives=electiveService(db);
 await dispatch({callback_query:{id:"a",message:msg,from:msg.from,data:cb}});
 const after=saved();
 assert.deepEqual(JSON.parse(after["schedule.prefs"]),{...p,electives:names});

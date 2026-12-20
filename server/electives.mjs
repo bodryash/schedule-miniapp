@@ -51,7 +51,7 @@ function find(raw,options){
 }
 
 export function electiveService(db){
-  const pending=new Map();
+  db.raw.exec("CREATE TABLE IF NOT EXISTS elective_pending (id INTEGER PRIMARY KEY, token TEXT UNIQUE, until_ms INTEGER, stamp INTEGER, courses TEXT)");
   const get=id=>db.prepare("SELECT data,updated FROM user_prefs WHERE tg_id=?").bind(id).first().catch(()=>null);
   return {
     parse:parseChoice,
@@ -75,17 +75,17 @@ export function electiveService(db){
       if(!chosen.length)return {text:"Укажи название дисциплины. Выбор не изменён."};
       const next=[...new Set(mode==="remove"?selected.filter(x=>!chosen.includes(x)):mode==="add"?selected.concat(chosen):chosen)];
       if(next.length===selected.length&&next.every(x=>selected.includes(x)))return {text:"Уже выбрано\n"+list(selected)};
-      for(const [k,v] of pending)if(v.until<Date.now()||v.id===id)pending.delete(k);
-      if(pending.size>=1000)return {text:"Повтори запрос через несколько минут."};
+      db.raw.prepare("DELETE FROM elective_pending WHERE until_ms<=? OR id=?").run(Date.now(),id);
+      if(db.raw.prepare("SELECT COUNT(*) AS n FROM elective_pending").get().n>=1000)return {text:"Повтори запрос через несколько минут."};
       const key=randomUUID();
-      pending.set(key,{id,until:Date.now()+600000,updated:row.updated,next});
+      db.raw.prepare("INSERT INTO elective_pending VALUES(?,?,?,?,?)").run(id,key,Date.now()+86400000,row.updated,JSON.stringify(next));
       const removed=selected.filter(x=>!next.includes(x));
       return {key,text:"Группа "+p.group+". Сохранить такой выбор?\n"+list(next)+(removed.length?"\n\nБудут убраны\n"+list(removed):"")+"\n\nИзменится только твоё расписание."};
     },
     async confirm(id,key,yes){
-      const item=pending.get(key);
-      if(!item||item.id!==id||item.until<Date.now())return "Подтверждение устарело. Повтори запрос.";
-      pending.delete(key);
+      const item=db.raw.prepare("DELETE FROM elective_pending WHERE id=? AND token=? RETURNING stamp AS updated, courses, until_ms").get(id,key);
+      if(!item||item.until_ms<Date.now())return "Подтверждение устарело. Повтори запрос.";
+      item.next=JSON.parse(item.courses);
       if(!yes)return "Отменено. Выбор не изменён.";
       const row=await get(id);
       const stale="Настройки изменились. Повтори запрос для текущей группы.";

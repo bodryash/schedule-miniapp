@@ -857,7 +857,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (String(req.url).startsWith("/admin/say") && req.method === "POST") {
+    if ((req.url==="/admin/elective-proposal" || String(req.url).startsWith("/admin/say")) && req.method === "POST") {
       let key = "";
       try { key = readFileSync(READ_KEY_FILE, "utf8").trim(); } catch {}
       const given = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
@@ -867,6 +867,22 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(req.url==="/admin/elective-proposal"){
+        const record=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.id===data.id&&m.at===data.at);
+        const choice=record&&env.electives.parse(record.text||"");
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        if(!choice?.names||choice.mode==="show"){res.end(JSON.stringify({ok:false,error:"request missing"}));return}
+        const draft=await env.electives.prepare(record.id,choice);
+        if(!draft.key){res.end(JSON.stringify({ok:false,error:draft.text}));return}
+        const text=draft.text+"\nПодтвердить можно в течение суток.\n\n— Команда :Расписания";
+        const buttons=[["Подтвердить","yes"],["Отмена","no"]].map(([label,action])=>({text:label,callback_data:"dv:"+action+":"+draft.key}));
+        const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+          method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(20000),
+          body:JSON.stringify({chat_id:record.id,text,reply_markup:{inline_keyboard:[buttons]}})
+        }).then(r=>r.json());
+        res.end(JSON.stringify({ok:sent.ok,at:sent.result?.date,id:sent.result?.message_id,text:sent.result?.text,error:sent.description}));
+        return;
+      }
       if(data.checkedDraft && String(data.id)===String(env.OWNER_ID)){
         const items=JSON.parse(readFileSync(join(here,"review-dec20.json"),"utf8"));
         if(!Object.hasOwn(items,data.checkedDraft)){res.writeHead(400);res.end("{}");return}
