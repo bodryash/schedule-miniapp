@@ -1,6 +1,6 @@
 {
  "meta": {
-  "updated": "2026-12-15",
+  "updated": "2026-12-20",
   "semester": "1 семестр 2026/2027",
   "faculty": "Факультет начального образования",
   "period": {
@@ -6704,6 +6704,690 @@
    "elective": null,
    "week": "all",
    "note": "даты проведения занятий:12.09, 10.10 Основы естествознания и обществознания (ЛК) доц. В.А. Самкова дата проведения занятия: 26.09",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 2,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Финансово-экономический практикум",
+   "type": "Зачёт",
+   "teacher": "доц. О.С. Фомина",
+   "room": "423",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 2,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Психология",
+   "type": "Зачёт",
+   "teacher": "доц. Г.А. Стюхина",
+   "room": "416",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 2,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Психология",
+   "type": "Зачёт",
+   "teacher": "доц. Г.А. Стюхина",
+   "room": "416",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 2,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Психология",
+   "type": "Зачёт",
+   "teacher": "доц. Г.А. Стюхина",
+   "room": "416",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 2,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Информационные системы",
+   "type": "Зачёт с оценкой",
+   "teacher": "доц. А.И. Лебо",
+   "room": "426",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "201",
+   "day": 2,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Психология",
+   "type": "Зачёт",
+   "teacher": "доц. Г.А. Стюхина",
+   "room": "416",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 2,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Безопасность жизнедеятельности",
+   "type": "Зачёт",
+   "teacher": "доц. Л.Х. Зарипова",
+   "room": "437",
+   "dates": [
+    "2026-12-15"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 3,
+   "slot": 1,
+   "start": "09:00",
+   "end": "10:30",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Н.Б. Пушина",
+   "room": "417",
+   "dates": [
+    "2026-12-16"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 3,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Н.Б. Пушина",
+   "room": "417",
+   "dates": [
+    "2026-12-16"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "201",
+   "day": 3,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "type": "Зачёт",
+   "teacher": "доц. А.В. Орлова",
+   "room": "425",
+   "dates": [
+    "2026-12-16"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 4,
+   "slot": 1,
+   "start": "09:00",
+   "end": "10:30",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "type": "Зачёт",
+   "teacher": "доц. А.В. Орлова",
+   "room": "413",
+   "dates": [
+    "2026-12-17"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 4,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Педагогика",
+   "type": "Зачёт",
+   "teacher": "доц. Е.В. Борисова",
+   "room": "424",
+   "dates": [
+    "2026-12-17"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "201",
+   "day": 4,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Педагогика",
+   "type": "Зачёт",
+   "teacher": "доц. М.А. Олейникова",
+   "room": "432",
+   "dates": [
+    "2026-12-17"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 4,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Педагогика",
+   "type": "Зачёт",
+   "teacher": "доц. Е.В. Борисова",
+   "room": "424",
+   "dates": [
+    "2026-12-17"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 4,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Педагогика",
+   "type": "Зачёт",
+   "teacher": "доц. М.А. Олейникова",
+   "room": "432",
+   "dates": [
+    "2026-12-17"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 4,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Педагогика",
+   "type": "Зачёт",
+   "teacher": "доц. Е.В. Борисова",
+   "room": "424",
+   "dates": [
+    "2026-12-17"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 5,
+   "slot": 1,
+   "start": "09:00",
+   "end": "10:30",
+   "subject": "Финансово-экономический практикум",
+   "type": "Зачёт",
+   "teacher": "доц. О.С. Фомина",
+   "room": "413",
+   "dates": [
+    "2026-12-18"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "201",
+   "day": 5,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Финансово-экономический практикум",
+   "type": "Зачёт",
+   "teacher": "доц. О.С. Фомина",
+   "room": "413",
+   "dates": [
+    "2026-12-18"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 5,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "История России (XVIII- нач. XXвв.)",
+   "type": "Зачёт с оценкой",
+   "teacher": "ст. преп. Д.В. Сазонов, доц. А.В. Клименко",
+   "room": "438",
+   "dates": [
+    "2026-12-18"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 5,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Финансово-экономический практикум",
+   "type": "Зачёт",
+   "teacher": "доц. О.С. Фомина",
+   "room": "413",
+   "dates": [
+    "2026-12-18"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 5,
+   "slot": 5,
+   "start": "16:00",
+   "end": "17:30",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Ж.А. Першина",
+   "room": "433",
+   "dates": [
+    "2026-12-18"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "type": "Зачёт",
+   "teacher": "доц. А.В. Орлова",
+   "room": "414",
+   "dates": [
+    "2026-12-19"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 6,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Финансово-экономический практикум",
+   "type": "Зачёт",
+   "teacher": "доц. О.С. Фомина",
+   "room": "414",
+   "dates": [
+    "2026-12-19"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 1,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Психология",
+   "type": "Зачёт",
+   "teacher": "доц. Г.А. Стюхина",
+   "room": "428",
+   "dates": [
+    "2026-12-21"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 2,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Безопасность жизнедеятельности",
+   "type": "Зачёт",
+   "teacher": "доц. Л.Х. Зарипова",
+   "room": "404",
+   "dates": [
+    "2026-12-22"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 2,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Безопасность жизнедеятельности асс. Н.В. Титов,",
+   "type": "Зачёт",
+   "teacher": "доц. Л.Х. Зарипова",
+   "room": "427",
+   "dates": [
+    "2026-12-22"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "203",
+   "day": 2,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Безопасность жизнедеятельности",
+   "type": "Зачёт",
+   "teacher": "доц. Л.Х. Зарипова",
+   "room": "404",
+   "dates": [
+    "2026-12-22"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "201",
+   "day": 2,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Безопасность жизнедеятельности асс. Н.В. Титов,",
+   "type": "Зачёт",
+   "teacher": "доц. Л.Х. Зарипова",
+   "room": "427",
+   "dates": [
+    "2026-12-22"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 3,
+   "slot": 2,
+   "start": "10:40",
+   "end": "12:10",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Ж.А. Першина",
+   "room": "433",
+   "dates": [
+    "2026-12-23"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 3,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Ж.А. Першина",
+   "room": "433",
+   "dates": [
+    "2026-12-23"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "205",
+   "day": 3,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Н.Б. Пушина",
+   "room": "417",
+   "dates": [
+    "2026-12-23"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 3,
+   "slot": 5,
+   "start": "16:00",
+   "end": "17:30",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Н.Б. Пушина",
+   "room": "417",
+   "dates": [
+    "2026-12-23"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "204",
+   "day": 4,
+   "slot": 1,
+   "start": "09:00",
+   "end": "10:30",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "type": "Зачёт",
+   "teacher": "доц. А.В. Орлова",
+   "room": "430",
+   "dates": [
+    "2026-12-24"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 4,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Нормативно-правовые основы профессиональной деятельности",
+   "type": "Зачёт",
+   "teacher": "доц. А.В. Орлова",
+   "room": "430",
+   "dates": [
+    "2026-12-24"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "201",
+   "day": 5,
+   "slot": 3,
+   "start": "12:40",
+   "end": "14:10",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Ж.А. Першина",
+   "room": "433",
+   "dates": [
+    "2026-12-25"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
+   "link": ""
+  },
+  {
+   "group": "202",
+   "day": 5,
+   "slot": 4,
+   "start": "14:20",
+   "end": "15:50",
+   "subject": "Методика преподавания изобразительного искусства и труда (технологии) в начальной школе с практикумом",
+   "type": "Зачёт",
+   "teacher": "доц. Ж.А. Першина",
+   "room": "433",
+   "dates": [
+    "2026-12-25"
+   ],
+   "week": "all",
+   "subgroup": null,
+   "elective": null,
+   "note": "",
    "link": ""
   }
  ],

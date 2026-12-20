@@ -18343,3 +18343,18 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
   .ai-shortcut {transition:transform .18s ease, opacity .18s ease}
   .ai-shortcut:active {transform:scale(.98);opacity:.78}
 }
+
+.partner-offer {
+ display:flex; align-items:center; gap:8px; padding:9px 12px; min-height:44px;
+ box-sizing:border-box; margin:8px 0 12px; border-radius:16px;
+ background:color-mix(in srgb,var(--accent) 8%,transparent);
+ color:var(--text); font-size:13px; text-decoration:none;
+}
+.partner-offer svg {width:17px;height:17px;flex:none;color:var(--accent)}
+.partner-offer small {margin-inline-start:auto;opacity:.72;font-size:11px}
+.partner-offer span {opacity:.78}
+@media(max-width:350px){.partner-offer span{display:none}}
+@media(prefers-reduced-motion:no-preference){
+ .partner-offer{transition:transform .18s,opacity .18s}
+ .partner-offer:active{transform:scale(.985);opacity:.8}
+}

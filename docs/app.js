@@ -11884,7 +11884,27 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
   });
 }
 
+function pinPartnerOffer(){
+  if(document.getElementById("pvn-offer")) return;
+  const link=el("a","partner-offer");
+  link.id="pvn-offer";
+  link.href="https://t.me/pvnvpnnbot?start=ref0zuc5Ati";
+  link.target="_blank";
+  link.rel="sponsored noopener noreferrer";
+  link.append(scheduleControlIcon("M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"),
+    el("strong","","PVN · VPN"),el("span","",dashboardCopy("5 устройств","5 devices","5 台设备","기기 5대")),
+    el("small","",dashboardCopy("Реклама","Ad","广告","광고")),scheduleControlIcon("M6 18L18 6 M6 6h12v12"));
+  link.onclick=event=>{
+    if(!tg?.openTelegramLink)return;
+    event.preventDefault();
+    haptic("select");
+    tg.openTelegramLink(link.href);
+  };
+  els.lessons.before(link);
+}
+
 function renderLessons(group, { quiet = false } = {}) {
+  pinPartnerOffer();
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
