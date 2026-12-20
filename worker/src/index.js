@@ -3839,7 +3839,9 @@ export async function handleStudyChat(env,m) {
       if(globalThis.SCHEDULE_GROUP_RESULT)globalThis.SCHEDULE_GROUP_RESULT(m.chat.id,delivery.ok,answer);
       return true;
     }
-    const keyboard=key?[[{text:"Подтвердить",callback_data:"plan:yes:"+key},{text:"Отмена",callback_data:"plan:no:"+key}]]:
+    const action=key?.startsWith("dv:")?"dv":"plan";
+    const token=action==="dv"?key.slice(3):key;
+    const keyboard=key?[[{text:"Подтвердить",callback_data:action+":yes:"+token},{text:"Отмена",callback_data:action+":no:"+token}]]:
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
     const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(input)+"\n\n":"")+answer+sign,
       reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false)});
@@ -3853,6 +3855,13 @@ export async function handleStudyChat(env,m) {
     return true;
   };
   const privateHint="С личным расписанием и делами помогу в личке → @FGPshedulebot";
+  const choice=env.electives?.parse(input);
+  if(choice){
+    if(group)return send(privateHint);
+    const proposal=await env.electives.prepare(id,choice);
+    if(proposal.key&&proposal.text.length>3000)return send("Список слишком длинный. Выбери дисциплины в настройках.");
+    return send(escape(proposal.text.slice(0,3200)),proposal.key?"dv:"+proposal.key:undefined);
+  }
   if(group && !q) return send("Задай вопрос после @FGPshedulebot или ответь на это сообщение. Например, «Как работает инфляция?»");
   if(group && (task || /мои дела|запомни|мои предпочтения|забудь|мо[иеёя]\s+(?:пар|групп|расписан|дедлайн)/i.test(q))) return send(privateHint);
   if(!group && q.length<=120){
@@ -5416,6 +5425,16 @@ export default {
         if(result?.ok || result?.description?.includes("message is not modified"))error="";
       }
       await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id,text:error}).catch(()=>{});
+      return new Response("ok");
+    }
+    const dv=update.callback_query?.data?.match(/^dv:(yes|no):([a-f0-9-]{36})$/);
+    if(dv&&env.electives){
+      const cb=update.callback_query,uid=cb.from.id;
+      if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
+      await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
+      const result=await env.electives.confirm(uid,dv[2],dv[1]==="yes").catch(()=>"Не удалось подтвердить выбор. Проверь настройки и повтори запрос.");
+      await callTelegram(env.BOT_TOKEN,"editMessageText",{chat_id:uid,message_id:cb.message.message_id,
+        text:result+"\n\n— Помощник команды :Расписания"});
       return new Response("ok");
     }
     const planButton=update.callback_query?.data?.match(/^plan:(yes|no):([a-f0-9]{32})$/);

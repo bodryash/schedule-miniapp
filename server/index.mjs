@@ -140,7 +140,9 @@ for (const change of [
 }
 if (fresh) console.log(`Создана новая база: ${DB_PATH}`);
 
+import {electiveService} from "./electives.mjs";
 const env = {
+  electives:electiveService(STATS),
   STATS,
   BOT_TOKEN: process.env.BOT_TOKEN,
   RASPNOTE_BOT_TOKEN: process.env.RASPNOTE_BOT_TOKEN,

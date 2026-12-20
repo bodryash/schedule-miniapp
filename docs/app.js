@@ -10328,6 +10328,17 @@ function fillElectives() {
     ),
   ].sort();
 
+  if (tenantId() === "msu-fgp") {
+    const seen = new Set(subjects.map(sessionCourseKey));
+    for (const event of window.fgpWinterSession || []) {
+      if (!event.groups.includes(els.group.value) || !SESSION_ELECTIVE.test(event.subject)) continue;
+      const key = sessionCourseKey(event.subject);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      subjects.push(event.subject.replace(SESSION_ELECTIVE, "").replace(/\s*\((?:акад\.|проф\.|доц\.|ст\.\s*пр|пр\.|преп\.).*/i, "").trim());
+    }
+    subjects.sort();
+  }
   els.electivesRow.hidden = subjects.length === 0;
   if (!subjects.length) return;
 
