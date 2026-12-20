@@ -390,7 +390,7 @@ async function sendIntake(chat_id,text,key,target) {
   if(!res.ok)throw Error("intake message");
 }
 env.finishIntake=(id,text)=>complete(id,text,sendIntake);
-import {sendCard} from "./widget-card.mjs";
+import {sendCard,serveCard} from "./widget-card.mjs";
 env.dayCard=(id,data,messageId)=>sendCard(env,id,data,messageId);
 env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
 
@@ -578,6 +578,7 @@ async function checkTelegram() {
 if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
 const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
 const server = createServer(async (req, res) => {
+  if(serveCard(req,res))return;
   if (req.url === "/admin/study-key" && req.method === "POST") {
     try { res.writeHead(await installStudyKey(await readBody(req))); } catch { res.writeHead(403); }
     res.end(); return;
