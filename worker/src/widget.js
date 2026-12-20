@@ -114,9 +114,10 @@ async function scheduleOf(grp) {
 }
 
 /** Пары человека на день: личный план из приложения или расписание его группы. */
-export async function dayPayload(env, tgId, day, groupTitle = (g) => g) {
+export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=false) {
   const reminder = await env.STATS.prepare("SELECT grp FROM reminders WHERE tg_id = ?").bind(tgId).first().catch(() => null);
   const grp = reminder?.grp || "";
+  if (!grp && full) return {d:day,e:'group',l:[]};
   if (!grp) return pack({ d: day, e: "group", l: [] });
   const found = await scheduleOf(grp);
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -180,7 +181,8 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g) {
     const off = r.off || cancelledAt(r.start, r.raw || r.subject);
     return [r.start, r.end, r.subject, moved || r.room, off ? 1 : moved || r.once ? 2 : 0];
   });
-  return pack({ d: day, g: groupTitle(grp), l });
+  const data={ d: day, g: groupTitle(grp), l };
+  return full ? data : pack(data);
 }
 
 /** /today — прислать виджет. */
@@ -212,8 +214,12 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     body=await post(widget);
     if(body.ok)return body;
   }
-  // Telegram сейчас не пускает виджеты (INPUT_MEDIA_WIDGET_NOT_ALLOWED и т. п.) —
-  // те же пары обычным сообщением, с теми же кнопками «Сегодня / Завтра».
+  if(env.dayCard && body.error_code===400 && chatId===tgId){
+    const data=await dayPayload(env,tgId,day,groupTitle,true);
+    const card=await env.dayCard(chatId,data).catch(()=>null);
+    if(card?.ok)return {...card,viaCard:true,widgetError:body.description};
+  }
+  // Last resort when both rich formats are unavailable.
   const text = dayText(JSON.parse(chatData), appUrl);
   const fallback = await callTelegram(env.BOT_TOKEN, "sendMessage", {
     chat_id: chatId,

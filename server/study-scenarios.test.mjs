@@ -36,7 +36,7 @@ async function check(input,pattern,id=123){
     assert.equal(JSON.parse(widget.chat_data).d,day(pattern));
     assert.ok(Buffer.byteLength(widget.chat_data)<=1024);
     assert.ok(widget.html.includes("TelegramWidget"));
-    assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,"widget");
+    assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,env.dayCard?"card":"widget");
     return;
   }
   assert.equal(replies.length,1);
@@ -85,6 +85,16 @@ await check("☀️ Сегодня",0,126);
 await check("🌙 Завтра",1,126);
 await check("/today",0,126);
 await check("/tomorrow",1,126);
+let card;
+env.dayCard=async(id,data,messageId)=>{card={id,data,messageId};return {ok:true,result:{photo:[{}]}}};
+reject=2;
+await check("/tomorrow",1,126);
+assert.equal(card.data.d,day(1));
+const cb={id:"test",from:{id:126},message:{chat:{id:126,type:"private"},message_id:42},data:"wc:today"};
+await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:++i,callback_query:cb})}),env);
+assert.equal(card.messageId,42);
+assert.equal(card.data.d,day(0));
+delete env.dayCard;
 reject=1;
 await check("/today",0,126);
 assert.equal(widgets.at(-1).reply_markup,undefined);

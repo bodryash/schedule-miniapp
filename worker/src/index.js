@@ -4057,7 +4057,7 @@ export async function deliverDay(env,id,day){
   catch {sent={ok:false,description:"widget delivery failed"};}
   const stats=(globalThis.SCHEDULE_WIDGET_STATS ||= {queries:0,last:"",data:""});
   stats.send={at:new Date().toISOString(),ok:Boolean(sent.ok&&!sent.viaText),
-    format:sent.ok?(sent.viaText?"text":"widget"):"failed",
+    format:sent.ok?(sent.viaText?"text":sent.viaCard?"card":"widget"):"failed",
     error:String(sent.widgetError||sent.description||"").slice(0,160)};
   return sent;
 }
@@ -5353,6 +5353,21 @@ export default {
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result+"\n\n— Команда :Расписания"});
       return new Response("ok");
     }
+    const wc=update.callback_query?.data?.match(/^wc:(today|\d{4}-\d\d-\d\d)$/);
+    if(wc){
+      const cb=update.callback_query, uid=cb.from?.id, msg=cb.message;
+      const now=Date.now()+10800000;
+      const day=wc[1]==="today"?new Date(now).toISOString().slice(0,10):wc[1];
+      let error="Не удалось обновить день";
+      if(env.dayCard && msg?.chat?.type==="private" && msg.chat.id===uid && msg.message_id &&
+          Math.abs(Date.parse(day)-now)<46*86400000){
+        const data=await dayPayload(env,uid,day,groupTitle,true);
+        const result=await env.dayCard(uid,data,msg.message_id).catch(()=>null);
+        if(result?.ok || result?.description?.includes("message is not modified"))error="";
+      }
+      await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id,text:error}).catch(()=>{});
+      return new Response("ok");
+    }
     const planButton=update.callback_query?.data?.match(/^plan:(yes|no):([a-f0-9]{32})$/);
     if(planButton){
       const cb=update.callback_query, uid=cb.from.id;
@@ -6411,7 +6426,7 @@ ${invite}`,
       // В чате — только виджет: нажатие кнопки и прежний виджет убираем,
       // новый закрепляем. Текстом бот ничего не отвечает.
       // Текстовый запасной ответ (Telegram не пустил виджет) не закрепляем.
-      if (sent?.ok && sent.result?.message_id && env.STATS && !sent.viaText) {
+      if (sent?.ok && sent.result?.message_id && env.STATS && !sent.viaText && !sent.viaCard) {
         await callTelegram(env.BOT_TOKEN, "deleteMessage", { chat_id: message.chat.id, message_id: message.message_id }).catch(() => {});
         const key = `widgetpin:${message.chat.id}`;
         const prev = await env.STATS.prepare("SELECT value FROM forum_settings WHERE key = ?").bind(key).first().catch(() => null);

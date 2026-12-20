@@ -144,6 +144,14 @@ if ! command -v pdftotext >/dev/null || ! tesseract --list-langs 2>/dev/null | g
     (timeout 40 apt-get -qq update && timeout 85 apt-get -qq install --no-install-recommends -y poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng) || echo "PDF/OCR unavailable, keeping manual intake"
   fi
 fi
+if ! /usr/bin/python3 -c 'from PIL import Image,ImageFont,ImageDraw' 2>/dev/null || [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
+  stamp=/var/cache/schedule-card-attempt
+  if [ ! -e "$stamp" ] || [ -n "$(find "$stamp" -mmin +60 -print -quit)" ]; then
+    touch "$stamp"
+    export DEBIAN_FRONTEND=noninteractive
+    (timeout 40 apt-get -qq update && timeout 85 apt-get -qq install --no-install-recommends -y python3-pil fonts-dejavu-core) || echo "Day cards unavailable"
+  fi
+fi
 BEFORE=$(git rev-parse HEAD)
 timeout 90 sudo -u schedule git pull --ff-only -q
 AFTER=$(git rev-parse HEAD)

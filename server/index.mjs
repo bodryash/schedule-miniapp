@@ -95,7 +95,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -390,6 +390,8 @@ async function sendIntake(chat_id,text,key,target) {
   if(!res.ok)throw Error("intake message");
 }
 env.finishIntake=(id,text)=>complete(id,text,sendIntake);
+import {sendCard} from "./widget-card.mjs";
+env.dayCard=(id,data,messageId)=>sendCard(env,id,data,messageId);
 env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
 
 async function saveFile(document, from, caption, created = Date.now()) {
@@ -865,7 +867,7 @@ const server = createServer(async (req, res) => {
         const date=new Date(Date.now()+(data.widget==="today"?3:27)*3600000).toISOString().slice(0,10);
         const sent=await deliverDay(env,Number(env.OWNER_ID),date);
         res.writeHead(200,{"content-type":"application/json"});
-        res.end(JSON.stringify({ok:sent.ok,day:date,at:sent.result?.date,widget:Boolean(sent.result?.widget),
+        res.end(JSON.stringify({ok:sent.ok,day:date,at:sent.result?.date,widget:Boolean(sent.result?.widget),card:Boolean(sent.result?.photo?.length),
           fallback:Boolean(sent.viaText),error:sent.widgetError||sent.description}));
         return;
       }
