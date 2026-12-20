@@ -26,6 +26,31 @@ export function table(text) {
 }
 
 const run=promisify(execFile);
+import {fileURLToPath} from "node:url";
+const gridPath=fileURLToPath(new URL("./grid.py",import.meta.url));
+export async function scanGrid(path){
+  if(!/\.(png|jpe?g)$/i.test(path))return null;
+  try{
+    const {stdout}=await run("prlimit",["--as=536870912","--cpu=20","--","/usr/bin/python3",gridPath,path],{
+      timeout:23000,maxBuffer:64000,env:{PATH:"/usr/bin:/bin",OMP_THREAD_LIMIT:"1",PYTHONUTF8:"1"}});
+    return JSON.parse(stdout).map(([subject,teacher,kind,details])=>{
+      const {dates,times}=extractClues(details);
+      return {subject,teacher,kind,details,dates,times};
+    });
+  }catch{return null}
+}
+function gridCSV(rows){
+  if(!rows?.length)return null;
+  const lines=[];
+  for(const {subject,teacher,kind,details,dates,times} of rows){
+    const room=details.match(/(?:ауд\.?\s*| )([А-ЯA-Z]?\d{1,4}[а-я]?)\s*$/i);
+    if(!subject||!teacher||!room||dates.length!==1||times.length!==1||
+       !/^(?:зач[её]т|экзамен|консультация)$/i.test(kind)||/групп/i.test(details)||
+       !/^\d\d\.\d\d\.\d{4}\s+\d{1,2}[.:]\d\d\s+(?:ауд\.?\s*)?[А-ЯA-Z]?\d{1,4}[а-я]?$/i.test(details))return null;
+    lines.push([dates[0],times[0],subject,kind,teacher,room[1]].join(";"));
+  }
+  return sessionTable(lines.join("\n"));
+}
 async function read(path,data){
   if(/\.(csv|txt|tsv)$/i.test(path))return data.toString("utf8");
   const pdf=/\.pdf$/i.test(path);
@@ -86,7 +111,7 @@ async function processUpload(uid,caption,path,data,send,owner){
     busy=true;
     try{
       const text=await read(path,data).catch(()=>"");
-      csv=sessionTable(text)||table(text);
+      csv=sessionTable(text)||table(text)||gridCSV(await scanGrid(path));
       if(!csv){
         const {times,dates}=extractClues(text);
         if(owner){
@@ -160,10 +185,11 @@ export async function inspectAttachment(path){
   try{
     const text=await read(path,null);
     const {times,dates,slots}=extractClues(text);
-    return {known:lookup(readFileSync(path))?.[2]||null,slots,characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
+    const grid=await scanGrid(path);
+    return {grid,known:lookup(readFileSync(path))?.[2]||null,slots,characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
       times:[...new Set(times)].slice(0,12),dates:[...new Set(dates)].slice(0,12),
       keywords:[...new Set(text.toLowerCase().match(/экзамен|зач[её]т|консультаци[яи]|группа|психологи[яи]|педагогика|практикум|язык|лекция|семинар/g)||[])],
-      ready:Boolean(sessionTable(text)||table(text))};
+      ready:Boolean(sessionTable(text)||table(text)||gridCSV(grid))};
   }catch{return {failed:true};}finally{busy=false;}
 }
 
