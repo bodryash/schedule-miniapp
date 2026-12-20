@@ -106,3 +106,27 @@ globalThis.fetch=async (url,options)=>{
 assert.equal(await importStudyGroup({GITHUB_TOKEN:"fake"},"mpgu-fno",2,"204",session,true),"test-url");
 assert.equal(tree.length,1);
 assert.deepEqual(JSON.parse(tree[0].content).lessons[0].dates,["2026-12-21"]);
+
+// A confirmed table can only go straight to main for an authorized sender.
+const previousFetch=globalThis.fetch;
+let pushes=0;
+globalThis.fetch=async (url,options)=>{
+  if(url.endsWith("/git/refs/heads/main")){
+    assert.equal(options.method,"PATCH");
+    assert.deepEqual(JSON.parse(options.body),{sha:"draft",force:false});
+    pushes++;
+    return Response.json({object:{sha:"draft"}});
+  }
+  return previousFetch(url,options);
+};
+const direct=(...args)=>importStudyGroup({GITHUB_TOKEN:"fake"},...args.slice(0,4),true,args[4]);
+for(const [id,allowed,input] of [[552,false,testRow],[553,true,testRow.replace("12:40","?")],[554,true,testRow]]){
+  await preview(id,"mpgu-fno 2 204","table.csv",Buffer.from(input),ack);
+  const draft=log.at(-1)[2];
+  const result=await review(id,99,draft,true,ack,direct,async()=>allowed);
+  assert.match(result,id===554?/Опубликовано/:/проверку/);
+  assert.equal(pushes,id===554?1:0);
+  assert.match(await review(id,99,draft,true,ack,direct,async()=>allowed),/недоступен/);
+}
+await assert.rejects(direct("mpgu-fno",2,"204",session+"\n2026-12-21;12:40;Другой;Зачёт;Иванов;428",true),/collision|duplicate/);
+assert.equal(pushes,1);

@@ -3991,7 +3991,7 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
 }
 
 // Only owner-provided structured tables can create a new group. Never overwrite one.
-export async function importStudyGroup(env,faculty,course,group,csv,review=false) {
+export async function importStudyGroup(env,faculty,course,group,csv,review=false,direct=false) {
   if (!env.GITHUB_TOKEN || faculty==="msu-fgp" || !/^[a-z0-9-]+$/.test(faculty) ||
       !/^[\p{L}\d_-]{1,32}$/u.test(group) || !Number.isInteger(course) || course<1 || course>6) throw Error("format");
   const rows = csv.trim().split(/\r?\n/);
@@ -4015,10 +4015,23 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
     for(const line of rows){
       const [date,time,subject,type,teacher,room]=line.split(";");
       const start=time==="?"?"":time;
+      if(direct){
+        if(!start||!room||!subject||line.split(";").length!==6||
+           !/^20\d\d-\d\d-\d\d$/.test(date)||new Date(date).toISOString().slice(0,10)!==date||
+           !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+           !/^(экзамен|зач[её]т( с оценкой)?|консультация)$/i.test(type)||
+           /[<>\u0000-\u001f\ufffd]/.test(line))throw Error("unsafe row");
+        const weekday=new Date(date).getUTCDay()||7;
+        if(schedule.lessons.some(l=>l.group===group&&(
+           (l.dates?.includes(date)&&(!l.start||l.start===start||l.subject.trim().toLowerCase()===subject.trim().toLowerCase()||
+             (l.end&&l.start<start&&start<l.end)))||
+           (!l.dates&&l.day===weekday&&schedule.weeks?.some(w=>w.from<=date&&date<=w.to)&&
+            (l.start||schedule.bells.find(b=>b.n===l.slot)?.start)===start))))throw Error("collision");
+      }
       if(schedule.lessons.some(l=>l.group===group&&l.dates?.includes(date)&&
         (l.subject===subject||(start&&l.start===start&&/экзам|зач[её]т|консультац/i.test(l.type)))))throw Error("duplicate");
       const slot=schedule.bells.find(b=>b.start===start)?.n||null;
-      schedule.lessons.push({group,dates:[date],start,end:"",day:new Date(date).getUTCDay(),slot,subject,type,room,teacher,week:"all",subgroup:null,elective:null,note:"",link:""});
+      schedule.lessons.push({group,dates:[date],start,end:"",day:new Date(date).getUTCDay()||7,slot,subject,type,room,teacher,week:"all",subgroup:null,elective:null,note:"",link:""});
     }
   }else{
     if ([...groups,...schedule.groups].some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase())) ||
@@ -4040,6 +4053,11 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:(session?[["schedule",schedule]]:[["schedule",schedule],["groups",groups]]).map(([name,data])=>({
     path:base+name+".json",mode:"100644",type:"blob",content:JSON.stringify(data)}))});
   const commit=await git("git/commits",{message:(review?"Расписание: ":"Бета: ")+faculty+" "+group,tree:tree.sha,parents:[head.sha]});
+  if(review && direct){
+    const ref=await git("git/refs/heads/main",{sha:commit.sha,force:false},"PATCH");
+    if(ref.object?.sha!==commit.sha)throw Error("unconfirmed");
+    return commit.sha;
+  }
   if(review) {
     const branch="intake/"+crypto.randomUUID();
     await git("git/refs",{ref:"refs/heads/"+branch,sha:commit.sha});
@@ -5349,7 +5367,7 @@ export default {
       if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
       await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
       const result=await env.reviewIntake(uid,intake[2],intake[1]==="yes",
-        (...args)=>importStudyGroup(env,...args,true)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
+        (faculty,course,group,csv,direct)=>importStudyGroup(env,faculty,course,group,csv,true,direct)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result+"\n\n— Команда :Расписания"});
       return new Response("ok");
     }

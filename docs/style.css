@@ -5556,7 +5556,7 @@ body::before {
 
 body[data-digits="tall"],
 .digits-chip[data-digits="tall"] {
-  --digits: "Bebas Neue", "Bahnschrift Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --digits: "Oswald", "Bahnschrift Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
 }
 
 body[data-digits="pixel"],
@@ -5570,11 +5570,11 @@ body[data-digits="plain"],
 }
 
 /* У каждого шрифта свой рост: подгоняем, чтобы строка не прыгала. */
-body[data-digits="tall"] .day-num { font-size: 28px; font-weight: 400; letter-spacing: 0.02em; }
+body[data-digits="tall"] .day-num { font-size: 22px; font-weight: 600; letter-spacing: 0; }
 body[data-digits="tall"] .card-start,
-body[data-digits="tall"] .card-end { font-size: 23px; font-weight: 400; letter-spacing: 0.03em; }
+body[data-digits="tall"] .card-end { font-size: 18px; font-weight: 600; letter-spacing: 0; }
 body[data-digits="tall"] .week-time,
-body[data-digits="tall"] .week-slot { font-size: 1.15em; font-weight: 400; letter-spacing: 0.03em; }
+body[data-digits="tall"] .week-slot { font-size: 1em; font-weight: 600; letter-spacing: 0; }
 
 body[data-digits="pixel"] .day-num { font-size: 23px; font-weight: 600; }
 body[data-digits="pixel"] .card-start,

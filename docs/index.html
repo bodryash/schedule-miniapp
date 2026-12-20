@@ -331,12 +331,12 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?session=26&v=" + encodeURIComponent(window.__v);
+      link.href = "style.css?session=27&v=" + encodeURIComponent(window.__v);
       link.onload = function () { resolve(true); };
       link.onerror = function () {
         // При частичном обновлении один раз запрашиваем стили заново.
         link.onerror = function () { resolve(false); };
-        link.href = "style.css?session=26&v=" + Date.now();
+        link.href = "style.css?session=27&v=" + Date.now();
       };
       document.head.appendChild(link);
     });

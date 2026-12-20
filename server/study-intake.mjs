@@ -50,7 +50,7 @@ export async function complete(uid,text,send){
     await send(uid,"Этот файл уже подключён. Спасибо! Поделись расписанием с одногруппниками."+team,null,{...target,title});
     return true;
   }
-  await offer(uid,target,item.csv,send);
+  await offer(uid,target,item.csv,send,item.structured);
   return true;
 }
 
@@ -80,28 +80,51 @@ export async function preview(uid,caption,path,data,send,owner){
       }
     }finally{busy=false;}
   }
-  if(target&&!hint)return offer(uid,target,csv,send);
+  const structured=/\.(csv|txt|tsv|pdf)$/i.test(path);
+  if(target&&!hint)return offer(uid,target,csv,send,structured);
   for(const [id,d] of waiting)if(d.until<Date.now())waiting.delete(id);
   if(waiting.size>=500)waiting.delete(waiting.keys().next().value);
-  waiting.set(uid,{hint,csv,until:Date.now()+1800000});
+  waiting.set(uid,{hint,csv,structured,until:Date.now()+1800000});
   if(hint&&target)return complete(uid,caption,send);
   await send(uid,(hint?"Узнал файл — "+hint[2]+". Напиши номер своей группы, пришлю ссылку.":"Таблицу прочитал. Укажи факультет, курс и группу одним сообщением, например «МПГУ ФНО 2 курс 204 группа».")+team);
 }
 
-async function offer(uid,{faculty,course,group},csv,send){
+async function offer(uid,{faculty,course,group},csv,send,structured){
   for(const [key,d] of drafts)if(d.until<Date.now()||d.uid===uid&&!d.review) drafts.delete(key);
   if(drafts.size>=100)return;
   const key=randomUUID();
   const summary=faculty+" · "+course+" курс · "+group+(csv.startsWith(sessionHeader)?"\nСессия по датам\n\n":"\nКаждую неделю, без подгрупп\n\n")+csv;
-  drafts.set(key,{uid,faculty:faculty.toLowerCase(),course:Number(course),group,csv,summary,until:Date.now()+86400000});
+  drafts.set(key,{uid,structured,faculty:faculty.toLowerCase(),course:Number(course),group,csv,summary,until:Date.now()+86400000});
   return send(uid,"Сверь все строки с оригиналом. Это только черновик.\n"+summary+team,key);
 }
-export async function review(uid,owner,key,yes,send,publish){
+export async function review(uid,owner,key,yes,send,publish,authorized){
   const d=drafts.get(key);
   if(!d||d.until<Date.now()||String(uid)!==String(d.review?owner:d.uid)||d.busy)return "Черновик недоступен.";
   if(!yes){drafts.delete(key);return "Автоимпорт отменён. Оригинал сохранён для проверки.";}
   d.busy=true;
   try{
+    if(!d.review && authorized && d.structured && d.faculty!=="msu-fgp"){
+      const session=d.csv.startsWith(sessionHeader);
+      const clean=session?sessionTable(d.csv):table(d.csv);
+      const completeRows=d.csv.split("\n").slice(1).every(row=>{
+        const [,time,subject,type,,room]=row.split(";");
+        return time!=="?" && subject && room && type && !/[?]|уточн|предварит|подгруп|проект/i.test(row);
+      });
+      if(clean===d.csv && completeRows && await authorized(uid,d,session)){
+        let sha;
+        try{sha=await publish(d.faculty,d.course,d.group,d.csv,true)}catch{}
+        if(sha){
+          drafts.delete(key);
+          const title=d.faculty+" · "+d.course+" курс · "+d.group;
+          if(String(uid)!==String(owner)){
+            await send(owner,"Автопубликация · "+title+"\nСтрок: "+(d.csv.split("\n").length-1)+
+              "\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha+team).catch(()=>{});
+          }
+          await send(uid,"Спасибо! Расписание опубликовано. Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title}).catch(()=>{});
+          return "Опубликовано · "+title;
+        }
+      }
+    }
     if(!d.review){
       const next=randomUUID();
       await send(owner,"Проверь перед созданием PR в main. Отправитель "+d.uid+"\n"+d.summary+team,next);

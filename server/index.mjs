@@ -95,7 +95,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -380,7 +380,7 @@ async function sendIntake(chat_id,text,key,target) {
     return;
   }
   const reply_markup=key?{inline_keyboard:[[
-    {text:String(chat_id)===String(env.OWNER_ID)?"Создать PR":"Всё верно",callback_data:"intake:yes:"+key},
+    {text:text.startsWith("Проверь перед")?"Создать PR":"Подтвердить данные",callback_data:"intake:yes:"+key},
     {text:"Отмена",callback_data:"intake:no:"+key}
   ]]}:undefined;
   const res=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
@@ -392,7 +392,12 @@ async function sendIntake(chat_id,text,key,target) {
 env.finishIntake=(id,text)=>complete(id,text,sendIntake);
 import {sendCard,serveCard} from "./widget-card.mjs";
 env.dayCard=(id,data,messageId)=>sendCard(env,id,data,messageId);
-env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
+env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish,async(sender,d,session)=>{
+  if(String(sender)===String(env.OWNER_ID))return true;
+  if(!session)return false;
+  return Boolean(await STATS.prepare("SELECT 1 FROM starostas WHERE grp = ? AND tg_id = ?")
+    .bind(d.faculty+"/"+d.group,sender).first().catch(()=>null));
+});
 
 async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
