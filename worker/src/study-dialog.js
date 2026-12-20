@@ -68,7 +68,7 @@ export async function report(db){
 
 export function modeKeyboard(human){
   return {keyboard:[[{text:"☀️ Сегодня"},{text:"🌙 Завтра"}],
-    [{text:"📅 Открыть расписание",web_app:{url:globalThis.SCHEDULE_APP_URL||"https://bodryash.ru/"}},{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}]],resize_keyboard:true,is_persistent:true};
+    [{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}]],resize_keyboard:true,is_persistent:true};
 }
 export async function humanMode(db,id){
   await db.prepare("CREATE TABLE IF NOT EXISTS human_mode(uid INTEGER PRIMARY KEY)").run();
