@@ -15,7 +15,9 @@ export async function sendCard(env,id,data,messageId){
   if(active>=3)return null;
   active++;
   let png;
-  try{png=await render(data)}finally{active--}
+  try{png=await render(data)}catch(err){
+    return {ok:false,description:"render "+(err.code||err.name)+" "+String(err.message).split("\n").filter(Boolean).at(-1).slice(0,120)};
+  }finally{active--}
   const move=n=>new Date(Date.parse(data.d)+86400000*n).toISOString().slice(0,10);
   const buttons=[["‹",move(-1)],["Сегодня","today"],["›",move(1)]]
     .map(([text,d])=>({text,callback_data:"wc:"+d}));
@@ -29,6 +31,6 @@ export async function sendCard(env,id,data,messageId){
   }
   const action=messageId?"editMessageMedia":"sendPhoto";
   const res=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+action,
-    {method:"POST",body:form,signal:AbortSignal.timeout(10000)});
-  return res.json();
+    {method:"POST",body:form,signal:AbortSignal.timeout(30000)});
+  return res.json().catch(()=>({ok:false,description:"photo HTTP "+res.status}));
 }
