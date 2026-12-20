@@ -1,4 +1,5 @@
 import {lookup,identify,sessionHeader,sessionTable} from "./intake-match.mjs";
+import {readFileSync} from "node:fs";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {randomUUID} from "node:crypto";
@@ -35,7 +36,21 @@ async function read(path,data){
   })).stdout;
 }
 
-const drafts=new Map();
+let drafts=new Map();
+// Expire owner approvals after a day, including across service restarts.
+export function useDraftStore(db){
+  db.exec("CREATE TABLE IF NOT EXISTS intake_drafts (id TEXT PRIMARY KEY, payload TEXT NOT NULL, expires INTEGER NOT NULL)");
+  const prune=()=>db.prepare("DELETE FROM intake_drafts WHERE expires<=?").run(Date.now());
+  drafts={
+    get size(){prune();return db.prepare("SELECT count(*) AS n FROM intake_drafts").get().n},
+    get(id){const row=db.prepare("SELECT payload FROM intake_drafts WHERE id=?").get(id);return row&&JSON.parse(row.payload)},
+    set(id,d){db.prepare("INSERT INTO intake_drafts VALUES(?,?,?)").run(id,JSON.stringify(d),d.until)},
+    delete(id){db.prepare("DELETE FROM intake_drafts WHERE id=?").run(id)}
+  };
+  prune();
+}
+const reviewing=new Set();
+let queue=Promise.resolve();
 let busy=false;
 const team="\n\n— Команда :Расписания";
 const waiting=new Map();
@@ -50,11 +65,16 @@ export async function complete(uid,text,send){
     await send(uid,"Этот файл уже подключён. Спасибо! Поделись расписанием с одногруппниками."+team,null,{...target,title});
     return true;
   }
-  await offer(uid,target,item.csv,send,item.structured);
+  await offer(uid,target,item.csv,send,item.owner);
   return true;
 }
 
-export async function preview(uid,caption,path,data,send,owner){
+export function preview(...args){
+  const task=queue.then(()=>processUpload(...args));
+  queue=task.catch(()=>{});
+  return task;
+}
+async function processUpload(uid,caption,path,data,send,owner){
   if(!uid||data.length>5000000)return;
   waiting.delete(uid);
   const hint=lookup(data);
@@ -62,81 +82,75 @@ export async function preview(uid,caption,path,data,send,owner){
   const target=raw&&!hint?{faculty:raw[1],course:Number(raw[2]),group:raw[3]}:identify(caption,hint);
   let csv;
   if(!hint){
-    if(busy)return;
+
     busy=true;
     try{
-      const text=await read(path,data);
+      const text=await read(path,data).catch(()=>"");
       csv=sessionTable(text)||table(text);
       if(!csv){
         const {times,dates}=extractClues(text);
-        if(owner&&(dates.length||times.length>=2)){
+        if(owner){
           await send(owner,["Предварительный разбор файла · id "+uid,
             dates.length?"Даты: "+dates.slice(0,10).join(", "):"",
             times.length?"Распознанное время: "+times.slice(0,14).join(", "):"",
             "Проверь оригинал. Автоматически не опубликовано."].filter(Boolean).join("\n")+team);
         }
-        if(target)await send(uid,"Не удалось уверенно разобрать таблицу. Оригинал у команды для ручной проверки."+team);
+        await send(uid,"Не удалось уверенно разобрать таблицу. Оригинал у команды для ручной проверки."+team);
         return;
       }
     }finally{busy=false;}
   }
-  const structured=/\.(csv|txt|tsv|pdf)$/i.test(path);
-  if(target&&!hint)return offer(uid,target,csv,send,structured);
+
+  if(target&&!hint)return offer(uid,target,csv,send,owner);
   for(const [id,d] of waiting)if(d.until<Date.now())waiting.delete(id);
   if(waiting.size>=500)waiting.delete(waiting.keys().next().value);
-  waiting.set(uid,{hint,csv,structured,until:Date.now()+1800000});
+  waiting.set(uid,{hint,csv,owner,until:Date.now()+1800000});
   if(hint&&target)return complete(uid,caption,send);
   await send(uid,(hint?"Узнал файл — "+hint[2]+". Напиши номер своей группы, пришлю ссылку.":"Таблицу прочитал. Укажи факультет, курс и группу одним сообщением, например «МПГУ ФНО 2 курс 204 группа».")+team);
 }
 
-async function offer(uid,{faculty,course,group},csv,send,structured){
-  for(const [key,d] of drafts)if(d.until<Date.now()||d.uid===uid&&!d.review) drafts.delete(key);
-  if(drafts.size>=100)return;
+async function offer(uid,{faculty,course,group},csv,send,owner){
+  if(!owner||drafts.size>=500)return send(uid,"Файл сохранён для ручной проверки."+team);
+  const session=csv.startsWith(sessionHeader);
+  const title=faculty+" · "+course+" курс · "+group;
+  const summary=title+(session?"\nСессия по датам":"\nКаждую неделю, без подгрупп")+"\n\n"+csv;
+  if(faculty.toLowerCase()==="msu-fgp"||csv.split("\n").slice(1).some(row=>{
+    const [,time,subject,type,,room]=row.split(";");
+    return !subject||!type||!room||time==="?"||/[?]|уточн|предварит|подгруп|проект/i.test(row);
+  })){
+    await send(owner,"Требуется ручная проверка · id "+uid+"\n"+summary+team);
+    return send(uid,"Передал расписание команде для проверки."+team);
+  }
   const key=randomUUID();
-  const summary=faculty+" · "+course+" курс · "+group+(csv.startsWith(sessionHeader)?"\nСессия по датам\n\n":"\nКаждую неделю, без подгрупп\n\n")+csv;
-  drafts.set(key,{uid,structured,faculty:faculty.toLowerCase(),course:Number(course),group,csv,summary,until:Date.now()+86400000});
-  return send(uid,"Сверь все строки с оригиналом. Это только черновик.\n"+summary+team,key);
-}
-export async function review(uid,owner,key,yes,send,publish,authorized){
-  const d=drafts.get(key);
-  if(!d||d.until<Date.now()||String(uid)!==String(d.review?owner:d.uid)||d.busy)return "Черновик недоступен.";
-  if(!yes){drafts.delete(key);return "Автоимпорт отменён. Оригинал сохранён для проверки.";}
-  d.busy=true;
+  drafts.set(key,{uid,faculty:faculty.toLowerCase(),course:Number(course),group,csv,title,until:Date.now()+86400000});
   try{
-    if(!d.review && authorized && d.structured && d.faculty!=="msu-fgp"){
-      const session=d.csv.startsWith(sessionHeader);
-      const clean=session?sessionTable(d.csv):table(d.csv);
-      const completeRows=d.csv.split("\n").slice(1).every(row=>{
-        const [,time,subject,type,,room]=row.split(";");
-        return time!=="?" && subject && room && type && !/[?]|уточн|предварит|подгруп|проект/i.test(row);
-      });
-      if(clean===d.csv && completeRows && await authorized(uid,d,session)){
-        let sha;
-        try{sha=await publish(d.faculty,d.course,d.group,d.csv,true)}catch{}
-        if(sha){
-          drafts.delete(key);
-          const title=d.faculty+" · "+d.course+" курс · "+d.group;
-          if(String(uid)!==String(owner)){
-            await send(owner,"Автопубликация · "+title+"\nСтрок: "+(d.csv.split("\n").length-1)+
-              "\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha+team).catch(()=>{});
-          }
-          await send(uid,"Спасибо! Расписание опубликовано. Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title}).catch(()=>{});
-          return "Опубликовано · "+title;
-        }
-      }
-    }
-    if(!d.review){
-      const next=randomUUID();
-      await send(owner,"Проверь перед созданием PR в main. Отправитель "+d.uid+"\n"+d.summary+team,next);
-      drafts.delete(key);
-      drafts.set(next,{...d,review:true,busy:false});
-      return "Передал команде на проверку.";
-    }
-    const url=await publish(d.faculty,d.course,d.group,d.csv);
+    await send(owner,"Добавить в основное расписание? Отправитель "+uid+
+      "\nСтрок: "+(csv.split("\n").length-1)+" · подтверждение действует сутки\n"+summary+team,key);
+  }catch(e){drafts.delete(key);throw e}
+  await send(uid,"Спасибо! Отправил расписание на подтверждение владельцу. Сообщу после публикации."+team);
+}
+
+export async function review(uid,owner,key,yes,send,publish){
+  if(!owner||String(uid)!==String(owner)||reviewing.has(key))return "Черновик недоступен.";
+  const d=drafts.get(key);
+  if(!d||d.until<=Date.now()){drafts.delete(key);return "Черновик недоступен."}
+  if(!yes){drafts.delete(key);return "Публикация отменена. Оригинал сохранён."}
+  reviewing.add(key);
+  try{
+    const clean=d.csv.startsWith(sessionHeader)?sessionTable(d.csv):table(d.csv);
+    if(!clean||clean!==d.csv)return "Нужна ручная проверка таблицы.";
+    const sha=await publish(d.faculty,d.course,d.group,d.csv,true);
+    if(!sha)throw Error("unconfirmed");
     drafts.delete(key);
-    await send(owner,"Изменения готовы к проверке: "+url+team);
-    return "Создан запрос на проверку в main.";
-  }finally{d.busy=false;}
+    let status="Уведомление отправлено.";
+    try{
+      await send(d.uid,"Спасибо! Расписание опубликовано. Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
+    }catch{status="Не удалось уведомить отправителя."}
+    return "Опубликовано · "+d.title+"\n"+status+"\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha;
+  }catch(e){
+    return "Публикация не подтверждена. "+(["collision","duplicate","unknown group","unsafe row","row"].includes(e.message)?
+      "Проверь группу, время и совпадения с расписанием.":"Проверь main перед повтором.");
+  }finally{reviewing.delete(key)}
 }
 
 // Owner diagnostics only. Never publish or acknowledge a historical upload.
@@ -146,21 +160,21 @@ export async function inspectAttachment(path){
   try{
     const text=await read(path,null);
     const {times,dates,slots}=extractClues(text);
-    return {slots,characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
+    return {known:lookup(readFileSync(path))?.[2]||null,slots,characters:text.trim().length,rows:text.split("\n").filter(l=>l.trim()).length,
       times:[...new Set(times)].slice(0,12),dates:[...new Set(dates)].slice(0,12),
       keywords:[...new Set(text.toLowerCase().match(/экзамен|зач[её]т|консультаци[яи]|группа|психологи[яи]|педагогика|практикум|язык|лекция|семинар/g)||[])],
-      ready:Boolean(table(text))};
+      ready:Boolean(sessionTable(text)||table(text))};
   }catch{return {failed:true};}finally{busy=false;}
 }
 
 export function extractClues(text){
-  const calendar=/\b(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./]20\d\d\b/g;
-  const dates=[...new Set(text.match(calendar)||[])];
+  const calendar=/\b(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])[./](?:20)?\d\d\b/g;
+  const dates=[...new Set((text.match(calendar)||[]).map(d=>d.replace(/([./])(\d\d)$/,(_,sep,y)=>sep+"20"+y)))];
   const clock=/\b(?:[01]?\d|2[0-3])[:.][0-5]\d\b/g;
   const rows=text.replace(calendar," ").split(/\r?\n/).filter(s=>s.trim());
   const slots=[],times=[];
   for(const [i,row] of rows.entries()){
-    if(i===0&&/\d:\d\d/.test(row)&&!/\d:\d\d\s*[-–—]\s*\d/.test(row))continue;
+    if(i===0&&!text.split(/\r?\n/,1)[0].match(calendar)&&/\d:\d\d/.test(row)&&!/\d:\d\d\s*[-–—]\s*\d/.test(row))continue;
     const matches=(row.match(clock)||[]).map(t=>t.replace(".",":").padStart(5,"0"));
     times.push(...matches);
     if(matches.length===2&&matches[0]<matches[1])slots.push(matches.join("–"));

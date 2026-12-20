@@ -4,7 +4,7 @@
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
-import {preview,review,inspectAttachment,complete} from "./study-intake.mjs";
+import {useDraftStore,preview,review,inspectAttachment,complete} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -75,6 +75,7 @@ for (const name of ["BOT_TOKEN", "OWNER_ID"]) {
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const fresh = !existsSync(DB_PATH);
 const STATS = openDatabase(DB_PATH);
+useDraftStore(STATS.raw);
 const groupResults=new Map();
 globalThis.SCHEDULE_GROUP_RESULT=(id,ok,answer)=>{
   if(groupResults.size>=300)groupResults.delete(groupResults.keys().next().value);
@@ -380,7 +381,7 @@ async function sendIntake(chat_id,text,key,target) {
     return;
   }
   const reply_markup=key?{inline_keyboard:[[
-    {text:text.startsWith("Проверь перед")?"Создать PR":"Подтвердить данные",callback_data:"intake:yes:"+key},
+    {text:"Подтвердить",callback_data:"intake:yes:"+key},
     {text:"Отмена",callback_data:"intake:no:"+key}
   ]]}:undefined;
   const res=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
@@ -392,12 +393,7 @@ async function sendIntake(chat_id,text,key,target) {
 env.finishIntake=(id,text)=>complete(id,text,sendIntake);
 import {sendCard,serveCard} from "./widget-card.mjs";
 env.dayCard=(id,data,messageId)=>sendCard(env,id,data,messageId);
-env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish,async(sender,d,session)=>{
-  if(String(sender)===String(env.OWNER_ID))return true;
-  if(!session)return false;
-  return Boolean(await STATS.prepare("SELECT 1 FROM starostas WHERE grp = ? AND tg_id = ?")
-    .bind(d.faculty+"/"+d.group,sender).first().catch(()=>null));
-});
+env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
 
 async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
