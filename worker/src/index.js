@@ -1,5 +1,5 @@
 import {groupQuestion, preference, morningNotes, DAY_LIMIT, saveSession, datesReply, wantsDates} from "./study-tools.js";
-import {context,remember,followUp,metric,report} from "./study-dialog.js";
+import {context,remember,followUp,metric,report,humanMode,switchMode,modeKeyboard} from "./study-dialog.js";
 import * as planner from "./planner.js";
 /**
  * Бот на вебхуке: Telegram сам стучится сюда, поэтому ничего крутить на
@@ -3841,8 +3841,8 @@ export async function handleStudyChat(env,m) {
     }
     const keyboard=key?[[{text:"Подтвердить",callback_data:"plan:yes:"+key},{text:"Отмена",callback_data:"plan:no:"+key}]]:
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
-    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(q)+"\n\n":"")+answer+sign,
-      reply_markup:{inline_keyboard:keyboard}});
+    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(input)+"\n\n":"")+answer+sign,
+      reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false)});
     if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,disable_notification:true,parse_mode:"HTML",
@@ -5789,11 +5789,28 @@ ${invite}`,
       });
     }
 
-    if(message?.voice && message.chat.type==="private" && message.from?.id && !message.forward_origin && !message.caption && !(message.reply_to_message && isOwner(env,message.from.id))){
+    let human=false;
+    if(message?.chat?.type==="private" && message.from?.id && !message.from.is_bot){
+      human=await humanMode(env.STATS,message.from.id);
+      if(!message.forward_origin && await switchMode(env.STATS,message,(text,reply_markup)=>
+        callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text,reply_markup}))) return new Response("ok");
+      if(/^\/start$/.test(text))await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,
+        text:human?"💬 Сейчас ты пишешь команде.":"🤖 Режим ИИ включён. Для связи с командой нажми «Написать человеку».",
+        reply_markup:modeKeyboard(human)});
+      if(human && !isOwner(env,message.chat.id) && !message.document && !message.photo &&
+        !text.startsWith("/") && !["📅 Мои пары","☀️ Сегодня","🌙 Завтра"].includes(text)){
+        const note=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,
+          text:"💬 Запрос человеку · id "+message.from.id+"\n"+new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК\n"+String(text||message.caption||"Вложение ниже").slice(0,3750)});
+        if(!text||text.length>3750)await callTelegram(env.BOT_TOKEN,"copyMessage",{chat_id:env.OWNER_ID,from_chat_id:message.chat.id,message_id:message.message_id});
+        await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:(note.ok?"Сообщение передано команде.":"Не удалось передать сообщение. Попробуй ещё раз.")+"\n\n— Команда :Расписания",reply_markup:modeKeyboard(true)});
+        return new Response("ok");
+      }
+    }
+    if(!human && message?.voice && message.chat.type==="private" && message.from?.id && !message.forward_origin && !message.caption && !(message.reply_to_message && isOwner(env,message.from.id))){
       void handleVoice(env,message).catch(()=>console.warn("Voice processing failed"));
       return new Response("ok");
     }
-    if (await handleStudyChat(env,message).catch(async()=>{
+    if (!human && await handleStudyChat(env,message).catch(async()=>{
       if(message?.chat?.type!=="private"||!message?.text||message.text.startsWith("/"))return false;
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Не удалось обработать сообщение. Попробуй ещё раз через минуту.\n\n— Помощник команды :Расписания"}).catch(()=>{});
       return true;

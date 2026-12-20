@@ -608,6 +608,13 @@ const server = createServer(async (req, res) => {
         return;
       }
       const url = new URL(req.url, "http://x");
+      if(url.searchParams.get("promos")==="1"){
+        const promos=STATS.raw.prepare("SELECT id,created,text FROM broadcasts WHERE status!='draft' AND created>datetime('now','-7 days') ORDER BY id DESC LIMIT 50").all()
+          .filter(row=>/vpn|впн|https?:|@/i.test(row.text)).map(row=>({id:row.id,created:row.created,text:row.text.slice(0,1200)}));
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(JSON.stringify({promos}));
+        return;
+      }
       const title=url.searchParams.get("groupTitle");
       if(title){
         const found=new Map();

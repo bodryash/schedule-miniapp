@@ -1,3 +1,4 @@
+import {modeKeyboard,humanMode} from "./study-dialog.js";
 /**
  * Виджет «Мои пары» (Bot API 10.4): живая карточка дня прямо в чате с ботом.
  *
@@ -211,7 +212,7 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     // мини-приложение у бота может не быть, а web_app-кнопка работает всегда.
     // Кнопки «Сегодня / Завтра» над клавиатурой приходят вместе с виджетом —
     // отдельного текстового сообщения не нужно. Приложение — кнопкой меню.
-    reply_markup: { keyboard: [[{ text: "☀️ Сегодня" }, { text: "🌙 Завтра" }]], resize_keyboard: true, is_persistent: true },
+    reply_markup: modeKeyboard(await humanMode(env.STATS,tgId)),
   });
   const body = await res.json().catch(() => ({}));
   if (body.ok) return body;
@@ -223,7 +224,7 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
-    reply_markup: { keyboard: [[{ text: "☀️ Сегодня" }, { text: "🌙 Завтра" }]], resize_keyboard: true, is_persistent: true },
+    reply_markup: modeKeyboard(await humanMode(env.STATS,tgId)),
   });
   const sent = await fallback.json().catch(() => ({}));
   return sent.ok ? { ...sent, viaText: true, widgetError: body.description || "" } : body;

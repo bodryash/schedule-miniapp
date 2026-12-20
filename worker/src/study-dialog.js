@@ -65,3 +65,21 @@ export async function report(db){
   return ["Помощник за 24 часа","Обращений — "+count,"Продолжений диалога — "+follow,
     "Нужны данные или повтор — "+clarify,"",...lines(topics),"",...lines(channels)].join("\n");
 }
+
+export function modeKeyboard(human){
+  return {keyboard:[[{text:"☀️ Сегодня"},{text:"🌙 Завтра"}],
+    [{text:"📅 Открыть расписание",web_app:{url:globalThis.SCHEDULE_APP_URL||"https://bodryash.ru/"}},{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}]],resize_keyboard:true,is_persistent:true};
+}
+export async function humanMode(db,id){
+  await db.prepare("CREATE TABLE IF NOT EXISTS human_mode(uid INTEGER PRIMARY KEY)").run();
+  return Boolean(await db.prepare("SELECT uid FROM human_mode WHERE uid=?").bind(id).first());
+}
+export async function switchMode(db,m,channel){
+  const cmd=m.text?.trim().toLowerCase().replace(/[?!.]+$/,"");
+  const human=/^(?:💬 написать человеку|\/human|выключить ии|отключить ии|отключи ии|хочу (?:написать|поговорить с) (?:человеку|человеком)|позови оператора|оператор|как тебя отключить)$/.test(cmd);
+  if(!human&&!/^(?:🤖 включить ии|\/ai_on|включить ии|включи ии)$/.test(cmd))return false;
+  await db.prepare(human?"INSERT OR IGNORE INTO human_mode VALUES(?)":"DELETE FROM human_mode WHERE uid=?").bind(m.from.id).run();
+  remember(m,null);
+  await channel((human?"💬 ИИ выключен. Теперь твои сообщения пойдут команде. Напиши вопрос здесь, человек ответит, когда будет на связи.":"🤖 Режим ИИ включён. Задавай вопросы текстом или голосом. Чтобы связаться с командой, нажми «Написать человеку».")+"\n\n— Команда :Расписания",modeKeyboard(human));
+  return true;
+}
