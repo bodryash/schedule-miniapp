@@ -3904,37 +3904,6 @@ function renderOwnStrip(date) {
   return box;
 }
 
-function openAiBot(question = "") {
-  const url = BOT_LINK + (question ? "?text=" + encodeURIComponent(question) : "");
-  if (tg?.openTelegramLink) tg.openTelegramLink(url);
-  else window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function aiShortcut(subject = "") {
-  const action = el("button", "ai-shortcut " + (subject ? "ai-study" : "ai-voice"));
-  action.type = "button";
-  const label = subject
-    ? dashboardCopy("План подготовки с ИИ", "AI study plan", "AI 备考计划", "AI 학습 계획")
-    : dashboardCopy("Добавить голосом", "Add by voice", "语音添加", "음성으로 추가");
-  const copy = el("span", "ai-shortcut-copy");
-  copy.append(el("strong", "", label));
-  if (subject) copy.append(el("small", "", subject));
-  action.append(scheduleControlIcon(subject
-    ? "M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3 M19 2v6 M16 5h6"
-    : "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v3 M9 21h6"),
-    copy, el("span", "ai-dest", "Telegram ↗"));
-  action.onclick = () => {
-    haptic("select");
-    openAiBot(subject ? dashboardCopy(
-      "Составь план изучения темы «" + subject + "» на три дня с вопросами для самопроверки.",
-      "Help me study " + subject + " with a three-day plan and practice questions.",
-      "能为《" + subject + "》制定三天的学习计划并附上自测题吗？",
-      subject + " 주제로 3일 학습 계획과 복습 문제를 만들어 줄 수 있나요?"
-    ) : "");
-  };
-  return action;
-}
-
 function renderOwnAdd() {
   const button = el("button", "own-add");
   button.type = "button";
@@ -7366,10 +7335,6 @@ function renderExams() {
     if (!list.length) {
       panel.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
       return;
-    }
-    if (!history) {
-      const subject = String(list[0].subject || "").split(/[(·]/)[0].trim().slice(0, 100);
-      if (subject) panel.append(aiShortcut(subject));
     }
     const exams = list.filter((event) => event.kind === t("Экзамен"));
     const other = list.filter((event) => event.kind !== t("Экзамен"));
@@ -11926,7 +11891,7 @@ function renderLessons(group, { quiet = false } = {}) {
     const prev = els.lessons.querySelector(":scope > .free-day");
     const head = own.length ? renderOwnStrip(dateOfDay(selectedDay)) : prev?.dataset.day === dayKey ? prev : renderFreeDay();
     if (head.classList.contains("free-day")) head.dataset.day = dayKey;
-    els.lessons.replaceChildren(head, ...own, ...(own.length ? [renderOwnAdd(), aiShortcut()] : []), ...[renderStarostaAsk()].filter(Boolean));
+    els.lessons.replaceChildren(head, ...own, ...(own.length ? [renderOwnAdd()] : []), ...[renderStarostaAsk()].filter(Boolean));
     refreshNext();
     return;
   }
@@ -12004,7 +11969,7 @@ function renderLessons(group, { quiet = false } = {}) {
   });
 
   // Кнопка своего дела — сразу после пар, перед «на сегодня всё».
-  nodes.push(renderOwnAdd(), aiShortcut());
+  nodes.push(renderOwnAdd());
   const ask = renderStarostaAsk();
   if (ask) nodes.push(ask);
 
@@ -13296,8 +13261,6 @@ function initMenu() {
       pop.classList.remove("menu-pop--out");
     }, 200);
   };
-  const aiLabel = pop.querySelector('[data-menu="assistant"] span:last-child');
-  if (aiLabel) aiLabel.textContent = dashboardCopy("ИИ-помощник", "AI assistant", "AI 助手", "AI 도우미");
   els.menu.addEventListener("click", (event) => {
     event.stopPropagation();
     haptic("light");
@@ -13364,7 +13327,6 @@ function initMenu() {
     pop.hidden = true;
     if (item.dataset.menu === "invite") inviteGroup(item);
     if (item.dataset.menu === "ref") openRefFresh();
-    if (item.dataset.menu === "assistant") openAiBot();
     if (item.dataset.menu === "rooms") showFree();
     if (item.dataset.menu === "queues") openTab("queues");
     if (item.dataset.menu === "courses") {

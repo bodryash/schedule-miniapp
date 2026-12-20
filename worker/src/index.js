@@ -3845,8 +3845,10 @@ export async function handleStudyChat(env,m) {
       reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false)});
     if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
+      const name=[m.from.first_name,m.from.last_name].filter(Boolean).join(" ").replace(/\s+/g," ").trim();
+      const handle=m.from.username?"@"+m.from.username:"без username";
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,disable_notification:true,parse_mode:"HTML",
-        text:"🤖 "+time+" МСК · id "+id+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
+        text:"🤖 "+time+" МСК\n"+escape(name||"Без имени")+" · "+escape(handle)+" · id "+id+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
     }
     return true;
   };
