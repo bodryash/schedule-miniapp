@@ -2044,6 +2044,7 @@
   }
 
   function plural(n, one, few, many) {
+    if (LANG === "en") return n === 1 ? one : many;
     if (LANG !== "ru") return one;
     const m10 = n % 10;
     const m100 = n % 100;

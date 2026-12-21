@@ -29,7 +29,23 @@ function t(text, vars) {
 let SUBJECTS = {};
 
 function tr(subject) {
-  return (LANG !== "ru" && SUBJECTS[subject]?.[LANG]) || subject;
+  if (LANG === "ru" || !subject) return subject;
+  if (SUBJECTS[subject]?.[LANG]) return SUBJECTS[subject][LANG];
+  const draft = " · " + t("Проект");
+  if (subject.endsWith(draft)) return tr(subject.slice(0, -draft.length)) + draft;
+  const attempt = subject.match(/^(.+?)\s*[-–—]\s*(первая попытка|вторая попытка)$/i);
+  if (attempt) return tr(attempt[1]) + " — " + t(attempt[2].toLowerCase());
+  const taught = subject.match(/^(.+?)\s+\(((?:проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|зав\.|акад\.)[^()]+)\)$/i);
+  if (taught) return tr(taught[1]) + " (" + teacherTitle(taught[2]) + ")";
+  const part = subject.match(/^(.+) \((письменная часть|устная часть)\)$/i);
+  if (part) return tr(part[1]) + " (" + t(part[2].toLowerCase()) + ")";
+  return t(subject);
+}
+
+function teacherTitle(field) {
+  if (LANG === "ru" || !field) return field;
+  return field.replace(/(^|,\s*)(ст\.\s*преп\.|зав\.\s*каф\.|доц\.|проф\.|преп\.|пр\.|акад\.)\s*/gi,
+    (_, sep, rank) => sep + t(rank.toLowerCase().replace(/\s/g, "")) + " ");
 }
 
 const MONTHS_GENITIVE = [
@@ -59,6 +75,7 @@ function trNote(note) {
 
 /** Статичные тексты из index.html: помечены data-i18n, ключ — сам текст. */
 function translatePage() {
+  document.title = t(":Расписание");
   if (LANG === "ru") return;
   for (const node of document.querySelectorAll("[data-i18n]")) {
     node.textContent = t(node.textContent.replace(/\s+/g, " ").trim());
@@ -1952,7 +1969,7 @@ function fillOwnerThemes() {
   const current = ownerTheme();
   const chips = [["auto", "Как выдано"], ...Object.entries(THEME_TITLES)].map(([id, title]) => {
     const on = id === "auto" ? current === null : current === id;
-    const chip = el("button", on ? "chip chip--on" : "chip", title);
+    const chip = el("button", on ? "chip chip--on" : "chip", t(title));
     chip.type = "button";
     chip.addEventListener("click", () => {
       haptic("light");
@@ -2505,10 +2522,10 @@ function showHypeIntro(name, party) {
   box.append(
     el("div", "hype-intro-photo"),
     el("div", "hype-intro-flash"),
-    el("div", "hype-intro-kicker", copy.kicker),
-    el("div", "hype-intro-title", copy.title),
-    el("div", "hype-intro-sub", user.username ? `@${user.username} · ${copy.sub}` : copy.sub),
-    el("div", "hype-intro-tap", "нажмите, чтобы войти")
+    el("div", "hype-intro-kicker", t(copy.kicker)),
+    el("div", "hype-intro-title", t(copy.title)),
+    el("div", "hype-intro-sub", user.username ? `@${user.username} · ${t(copy.sub)}` : t(copy.sub)),
+    el("div", "hype-intro-tap", t("нажмите, чтобы войти"))
   );
   let gone = false;
   const close = () => {
@@ -2648,7 +2665,7 @@ function renderGlamPick() {
   const on = ownGlam();
   const chip = el("button", on ? "q-pick q-pick--on q-pick--glam" : "q-pick q-pick--glam");
   chip.type = "button";
-  chip.append(el("span", "q-pick-name", on ? "💅 Гламур включён" : "💅 Гламур"));
+  chip.append(el("span", "q-pick-name", t(on ? "💅 Гламур включён" : "💅 Гламур")));
   chip.append(el("span", "q-pick-who", on ? t("Нажмите, чтобы вернуть обычный вид") : t("Секретная тема оформления")));
   chip.addEventListener("click", () => {
     setOwnGlam(!ownGlam());
@@ -7217,7 +7234,7 @@ function sessionCard(exam, featured) {
   detail.append(el("span", "session-kind", featured ? `${exam.kind} · ${tillLabel(daysTill(exam.day))}` : exam.kind), el("strong", "session-subject", tr(exam.subject)));
   const timing = [featured && FULL_DAY.format(date), [exam.start, exam.end].filter(Boolean).join("–") || "?"].filter(Boolean).join(" · ");
   if (timing) detail.append(el("span", "session-time", timing));
-  const location = [exam.room, exam.teacher].filter(Boolean).join(" · ");
+  const location = [exam.room, teacherTitle(exam.teacher)].filter(Boolean).join(" · ");
   if (location) detail.append(el("span", "session-location", location));
   card.append(detail);
   const arrow = el("span", "session-arrow", "›");
@@ -8282,7 +8299,7 @@ function renderRibbon() {
     c.append(el("span", "chip-dot"), document.createTextNode(text));
     return c;
   };
-  const pairs = (n) => LANG === "en" ? `${n} ${n === 1 ? "class" : "classes"}` : t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
+  const pairs = classCount;
   const chips = [...examChips].map(([label, kind]) => chip(label, kind));
   const [nextEvent] = sessionExams();
   if (nextEvent) {
@@ -8903,7 +8920,7 @@ function initFlash() {
           : (await file.text()).split(/\r?\n/);
       const cards = parseCards(lines);
       if (!cards.length) throw new Error("empty");
-      const title = images.length ? t("Скрины · {d}", { d: new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) }) : file.name.replace(/\.(docx|xlsx|txt|pdf)$/i, "");
+      const title = images.length ? t("Скрины · {d}", { d: new Date().toLocaleDateString(LOCALE, { day: "numeric", month: "long" }) }) : file.name.replace(/\.(docx|xlsx|txt|pdf)$/i, "");
       const deck = { id: `my-${Date.now()}`, title, cards };
       writeLocal(FLASH_MINE_KEY, [...myDecks(), deck]);
       haptic("success");
@@ -11165,16 +11182,13 @@ function renderPcAside() {
     .slice(0, 4);
   // Неделя одним взглядом: сколько пар, самый тяжёлый день, выходные.
   if (!group.planner) {
-    const names = ["пн", "вт", "ср", "чт", "пт", "сб"];
+    const names = LANG === "ru" ? ["пн", "вт", "ср", "чт", "пт", "сб"] : DAYS.slice(0, 6);
     const counts = names.map((_, i) => new Set(ownLessonsForDay(group, i + 1, selectedWeek).map((l) => l.slot)).size);
     const total = counts.reduce((a, b) => a + b, 0);
     const max = Math.max(1, ...counts);
     const box = el("section", "pc-card pc-week");
     box.append(el("div", "pc-kicker", selectedWeek ? t("Та неделя") : t("Эта неделя")));
-    const n10 = total % 10;
-    const n100 = total % 100;
-    const word = n10 === 1 && n100 !== 11 ? "пара" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "пары" : "пар";
-    box.append(el("h3", "pc-title", `${total} ${word}`));
+    box.append(el("h3", "pc-title", classCount(total)));
     const bars = el("div", "pc-bars");
     counts.forEach((c, i) => {
       const col = el("button", "pc-bar" + (i + 1 === selectedDay ? " pc-bar--on" : ""));
@@ -11194,11 +11208,17 @@ function renderPcAside() {
     const top = Math.max(...counts);
     const full = ["понедельник", "вторник", "среду", "четверг", "пятницу", "субботу"];
     const heavy = counts.indexOf(top);
-    const tw = top % 10 === 1 && top % 100 !== 11 ? "пара" : top % 10 >= 2 && top % 10 <= 4 && (top % 100 < 12 || top % 100 > 14) ? "пары" : "пар";
     const lines = [];
-    if (total) lines.push(`${t("Больше всего пар в")} ${t(full[heavy])} — ${top} ${tw}`);
+    const peakDays = names.filter((_, i) => counts[i] === top);
+    if (total && peakDays.length > 1) {
+      const days = peakDays.join(LANG === "zh" ? "、" : ", ");
+      lines.push(t("Максимум за день — {count} ({days})", { count: classCount(top), days }));
+    } else if (total) {
+      const day = LANG === "ru" ? full[heavy] : FULL_DAY.format(dateOfDay(heavy + 1, selectedWeek));
+      lines.push(t("Больше всего пар в") + (LANG === "ru" ? " " : LANG === "zh" ? "：" : ": ") + day + " — " + classCount(top));
+    }
     else lines.push(t("На этой неделе пар нет"));
-    if (total && free.length) lines.push(`${t("Свободны")}: ${free.join(", ")}`);
+    if (total && free.length) lines.push(`${t("Свободны")}${LANG === "zh" ? "：" : ": "}${free.join(LANG === "zh" ? "、" : ", ")}`);
     box.append(el("p", "pc-note", lines.join(" · ")));
     blocks.push(box);
   }
@@ -11647,7 +11667,7 @@ function renderDays() {
       const events = exams.get(isoDate(date));
       if (events) {
         btn.classList.add("day--assessment");
-        btn.title = events.map((event) => [event.start, event.kind, event.subject].filter(Boolean).join(" · ")).join("\n");
+        btn.title = events.map((event) => [event.start, event.kind, tr(event.subject)].filter(Boolean).join(" · ")).join("\n");
         btn.setAttribute("aria-label", FULL_DATE.format(date) + ". " + btn.title);
       }
       if (!count && !events) btn.classList.add("day--off");
@@ -12283,7 +12303,16 @@ function teachersOf(field) {
 const searchKey = (text) => String(text).toLowerCase().replace(/ё/g, "е");
 
 /** «12 пар», «3 пары» — по-русски склоняем, у переводов своё. */
+function classCount(n) {
+  if (LANG === "en") return n + (n === 1 ? " class" : " classes");
+  if (LANG === "zh") return n + " 节课";
+  if (LANG === "ko") return "수업 " + n + "개";
+  const last = n % 10, teen = n % 100;
+  return n + " " + (teen >= 11 && teen <= 14 ? "пар" : last === 1 ? "пара" : last >= 2 && last <= 4 ? "пары" : "пар");
+}
+
 function lessonsCount(n) {
+  if (LANG === "en" && n === 1) return "1 class in the schedule";
   if (LANG !== "ru") return t("{n} пар в расписании", { n });
   const tens = n % 100;
   const ones = n % 10;
@@ -12383,8 +12412,8 @@ function renderCreatorCard() {
   const card = el("article", "teacher-card");
   card.append(el("div", "teacher-avatar", "Б"));
   const body = el("div", "teacher-body");
-  body.append(el("div", "teacher-name", "Бодрин Фёдор Михайлович"));
-  body.append(el("div", "teacher-meta", "создатель расписания · 0 пар, зато все остальные ✨"));
+  body.append(el("div", "teacher-name", t("Бодрин Фёдор Михайлович")));
+  body.append(el("div", "teacher-meta", t("создатель расписания · 0 пар, зато все остальные ✨")));
   const link = el("a", "teacher-email", "✉️ hello@bodryash.ru");
   link.href = "mailto:hello@bodryash.ru";
   body.append(link);
@@ -13012,13 +13041,10 @@ function pcDaySummary(group) {
     const list = ownLessonsForDay(group, day, 0);
     const slots = new Set(list.map((l) => l.slot)).size;
     const bells = new Map((data.bells || []).map((b) => [b.n, b]));
-    const n10 = slots % 10;
-    const n100 = slots % 100;
-    const word = n10 === 1 && n100 !== 11 ? "пара" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "пары" : "пар";
     if (!slots) text = t("Сегодня пар нет — отдыхай");
     else {
       const first = timesOf(list.reduce((x, y) => (x.slot <= y.slot ? x : y)), bells);
-      text = `${t("Сегодня")} ${slots} ${word}${first?.start ? ` · ${t("с")} ${first.start}` : ""}`;
+      text = `${t("Сегодня")} ${classCount(slots)}${first?.start ? ` · ${t("с")} ${first.start}` : ""}`;
     }
   }
   let line = box.querySelector(".splash-today");
@@ -13033,7 +13059,7 @@ function initWebLogin() {
   if (els.tabs && !els.tabs.querySelector(".web-brand")) {
     const brand = el("a", "web-brand");
     brand.href = "/?app=1";
-    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", ":Расписание"));
+    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", t(":Расписание")));
     els.tabs.prepend(brand);
 
   }
@@ -13165,7 +13191,7 @@ async function openForum(opts) {
     css.onload = done;
     css.onerror = reject;
     const js = document.createElement("script");
-    js.src = `forum.js?v=${v}`;
+    js.src = `forum.js?lang=2&v=${v}`;
     js.onload = done;
     js.onerror = reject;
     document.head.append(css, js);
@@ -14048,7 +14074,7 @@ function roomLabel(room) {
 }
 
 function describe(lesson) {
-  return [t(lesson.type), lesson.teacher, roomLabel(lesson.room)]
+  return [t(lesson.type), teacherTitle(lesson.teacher), roomLabel(lesson.room)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -14074,7 +14100,7 @@ function fullTeacherLine(field) {
 
 function metaLine(lesson, prefix = "", withRoom = true) {
   const line = el("div", "meta");
-  const before = [prefix, t(lesson.type), lesson.teacher].filter(Boolean).join(" · ");
+  const before = [prefix, t(lesson.type), teacherTitle(lesson.teacher)].filter(Boolean).join(" · ");
   if (before) line.append(document.createTextNode(before));
 
   const room = withRoom ? roomLabel(lesson.room) : "";
@@ -15681,15 +15707,15 @@ function openDonor() {
   };
   const when = el("div", "donor-when");
   when.append(
-    el("div", "donor-chip", "📅 9–13 ноября"),
-    el("div", "donor-chip", "📅 16–17 ноября"),
-    el("div", "donor-chip donor-chip--wide", "📍 Ломоносовский проспект, 27к10")
+    el("div", "donor-chip", t("📅 9–13 ноября")),
+    el("div", "donor-chip", t("📅 16–17 ноября")),
+    el("div", "donor-chip donor-chip--wide", t("📍 Ломоносовский проспект, 27к10"))
   );
   const bonus = el("div", "donor-bonus");
   for (const [big, small] of [
     ["1736 ₽", t("компенсация питания на месте")],
     ["1500 ₽", t("премия от ректора студентам и аспирантам МГУ")],
-    ["2 выходных", t("в день сдачи и в любой другой день года")],
+    [t("2 выходных"), t("в день сдачи и в любой другой день года")],
   ]) {
     const card = el("div", "donor-bonus-card");
     card.append(el("b", "", big), el("span", "", small));
