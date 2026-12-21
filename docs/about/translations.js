@@ -50,7 +50,7 @@ const landingText = {
   "수업, 변경 사항, 알림까지."
  ],
  ", которому можно отправить голосовое.": [
-  "that understands voice messages.",
+  " that understands voice messages.",
   "，支持语音消息。",
   "에게 음성으로 물어보세요."
  ],

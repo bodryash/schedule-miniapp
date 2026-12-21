@@ -13035,12 +13035,14 @@ function initWebLogin() {
     brand.href = "/?app=1";
     brand.append(el("span", "web-brand-mark", ":P"), el("b", "", ":Расписание"));
     els.tabs.prepend(brand);
-    if (!tg?.initData || window.__webLogin) brand.after(window.languagePicker());
+
   }
   const inTelegram = Boolean(tg?.initData) && !window.__webLogin;
   if (inTelegram || !els.tabs) return;
+  const actions=document.querySelector("#schedule .bar-actions");
+  if(actions && !actions.querySelector(".lang-trigger")) actions.prepend(window.languagePicker(true));
   const settingsBar = document.querySelector("#picker header.bar");
-  if (settingsBar && !settingsBar.querySelector(".site-language")) settingsBar.querySelector("h1").after(window.languagePicker());
+  if (settingsBar && !settingsBar.querySelector(".lang-trigger")) settingsBar.querySelector("h1").after(window.languagePicker(true));
   const box = el("div", "web-login");
   const login = window.__webLogin;
   if (login) {
