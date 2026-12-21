@@ -152,6 +152,19 @@ if ! /usr/bin/python3 -c 'from PIL import Image,ImageFont,ImageDraw' 2>/dev/null
     (timeout 40 apt-get -qq update && timeout 85 apt-get -qq install --no-install-recommends -y python3-pil fonts-dejavu-core) || echo "Day cards unavailable"
   fi
 fi
+# Owner-approved desktop key. No shell, forwarding, PTY or sudo.
+# Run once as the account itself so it cannot change another user's keys.
+if id bodryash >/dev/null 2>&1; then
+  sudo -Hu bodryash /bin/sh -eu <<'KEY_SETUP' || echo "Desktop status key setup failed"
+umask 077
+cd "$HOME"
+mkdir -p .ssh
+key='restrict,command="/usr/bin/systemctl is-active schedule-bot.service schedule-update.timer && /usr/bin/systemctl show schedule-bot.service -p ActiveEnterTimestamp" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKBa0+FDdO3pPx1+Pv9e5i982P8yCsTsLkCIUfSgNgJd schedule-beta-codex'
+if ! grep -qF "AAAAC3NzaC1lZDI1NTE5AAAAIKBa0+FDdO3pPx1+Pv9e5i982P8yCsTsLkCIUfSgNgJd" .ssh/authorized_keys 2>/dev/null; then
+  printf '\n%s\n' "$key" >> .ssh/authorized_keys
+fi
+KEY_SETUP
+fi
 BEFORE=$(git rev-parse HEAD)
 timeout 90 sudo -u schedule git pull --ff-only -q
 AFTER=$(git rev-parse HEAD)
