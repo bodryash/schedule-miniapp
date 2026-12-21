@@ -3794,6 +3794,49 @@ export async function handleVoice(env,m){
   finally{listening=false;}
 }
 
+// Only draft. The existing send/drop callback still requires the owner's click.
+async function ownerAnnouncement(env, id, input) {
+  const reply = text => callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text});
+  const help = "Укажи факультет, один курс и текст. Например «Разошли ФГП 3 курсу, что завтра зачёт в 9 утра». Ничего не отправлено.";
+  if (/не\s+(?:делай|рассылай|отправляй)|отмени|кроме|исключая|за исключением/i.test(input))
+    return reply("Новый черновик не создан. Для отмены прежнего нажми «Отмена» под ним.");
+  const parts = input.split(/\s+(?:о том[,\s]+что|что)\s+|\s*:\s+(?=\D)/i);
+  const scope = parts[0];
+  const courses = new Set([...scope.matchAll(/(?<!\d)([1-6])(?:[- ]?(?:й|му|го|ому|ий))?\s*курс|курс[ауе]?\s*№?\s*([1-6])(?!\d)/gi)].map(m=>m[1]||m[2]));
+  if(courses.size!==1 || /групп|магистр|[1-6]\s*(?:и|,|[-–])\s*[1-6]/i.test(scope)) return reply(help);
+  const [course] = courses;
+  const tokens = scope.toLowerCase().split(/[^\p{L}\d-]+/u);
+  const tenants = await loadTenants();
+  const matches = tenants.filter(t=>t.short && tokens.includes(t.short.toLowerCase()));
+  const universities = tenants.filter(t=>tokens.includes(t.university.toLowerCase()));
+  if(matches.length!==1 || universities.some(t=>t.university!==matches[0].university)) return reply(help);
+  const faculty=matches[0];
+  const groups=(await tenantGroups(faculty)).filter(g=>String(g.course)===course && g.level!=="магистратура");
+  if(!groups.length) return reply(help);
+  let body=parts.length===2 ? parts[1].split(/\s+[-—–]\s+(?:этой информации|в приложении)/i)[0].trim() : "";
+  if(!body && env.STUDY_AI_KEY){
+    try {
+      const result=await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions",{
+        method:"POST",signal:AbortSignal.timeout(8000),
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
+        body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",temperature:0,max_tokens:600,messages:[
+          {role:"system",content:"Из поручения разослать объявление выдели дословный непрерывный фрагмент для студентов без служебных пояснений. Верни JSON {\"text\":\"...\"}. Если нет поручения, верни {}."},
+          {role:"user",content:input}
+        ]})
+      });
+      if(result.ok){
+        const quote=JSON.parse((await result.json()).choices[0].message.content).text;
+        if(typeof quote==="string" && quote.trim() && input.includes(quote)) body=quote.trim();
+      }
+    } catch { /* The explicit message after «что» remains usable offline. */ }
+  }
+  if(!body || body.length>3200) return reply(help);
+  const label="Только "+faculty.university+" · "+faculty.short+", "+course+" курс без магистратуры ("+groups.length+" групп). Отправка сразу после подтверждения, без таймера";
+  await draftBroadcast(env,id,body[0].toUpperCase()+body.slice(1)+"\n\n— Команда :Расписания",{
+    audience:{id:"g:"+groups.map(g=>groupKey(faculty,g.id)).join("|"),label}
+  });
+}
+
 export async function handleStudyChat(env,m) {
   if(!m?.text || !m.from?.id || m.from.is_bot || m.forward_origin || m.forward_date || m.via_bot) return false;
   const group=m.chat.type!=="private";
@@ -3802,6 +3845,13 @@ export async function handleStudyChat(env,m) {
   const id=m.from.id, owner=isOwner(env,id), raw=group ? "/ai "+addressed : m.text.trim();
   const prefix=/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i;
   const explicit=prefix.test(raw), input=raw.replace(prefix,"").trim();
+  if(!group && owner && id===m.chat.id && !m.forward_from && !m.is_automatic_forward &&
+      !input.startsWith("/") && /рассылк|разошли|рассылай|оповести|уведом[ьи]|отправь.{0,70}курс|напиши.{0,70}курс/i.test(input)){
+    await ownerAnnouncement(env,id,input).catch(()=>callTelegram(env.BOT_TOKEN,"sendMessage",{
+      chat_id:id,text:"Не удалось подготовить рассылку. Проверь факультет и курс. Ничего не отправлено."
+    }));
+    return true;
+  }
   const previous=context(m);
   const q=followUp(previous,input);
   const channel=group?"Группы":m.heard?"Голосовые":"Личка";
