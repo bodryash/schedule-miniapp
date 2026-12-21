@@ -4,7 +4,8 @@
 //
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
-import {stageChecked,useDraftStore,preview,review,inspectAttachment,complete} from "./study-intake.mjs";
+import {publishReview} from "./mag-review.mjs";
+import {stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,complete} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -396,7 +397,7 @@ async function sendIntake(chat_id,text,key,target) {
 env.finishIntake=(id,text)=>complete(id,text,sendIntake);
 import {sendCard,serveCard} from "./widget-card.mjs";
 env.dayCard=(id,data,messageId)=>sendCard(env,id,data,messageId);
-env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish);
+env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish,name=>publishReview(name,env.GITHUB_TOKEN));
 
 async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
@@ -910,6 +911,12 @@ const server = createServer(async (req, res) => {
         const sent=await stageChecked(uid,env.OWNER_ID,item,sendIntake);
         res.writeHead(200,{"content-type":"application/json"});
         res.end(JSON.stringify({ok:true,at:sent.date,mid:sent.message_id,rows:item.events.length}));
+        return;
+      }
+      if(data.confirmReview && String(data.id)===String(env.OWNER_ID)){
+        const sent=await stageReview(env.OWNER_ID,data.confirmReview,sendIntake);
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(JSON.stringify({ok:true,at:sent.date,mid:sent.message_id,text:sent.text}));
         return;
       }
       if(data.checkScheduleLines && String(data.id)===String(env.OWNER_ID)){

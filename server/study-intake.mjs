@@ -1,3 +1,4 @@
+import {proposals} from "./mag-review.mjs";
 import {organize} from "./intake-ai.mjs";
 import {lookup,identify,sessionHeader,sessionTable} from "./intake-match.mjs";
 import {readFileSync} from "node:fs";
@@ -205,13 +206,25 @@ export async function stageChecked(uid,owner,item,send){
   try{return await send(owner,text,key)}
   catch(e){drafts.delete(key);throw e}
 }
-export async function review(uid,owner,key,yes,send,publish){
+export async function stageReview(owner,name,send){
+  if(!owner||!Object.hasOwn(proposals,name)||drafts.size>=500)throw Error("unsupported proposal");
+  const key=randomUUID();
+  drafts.set(key,{reviewName:name,until:Date.now()+86400000});
+  try{return await send(owner,proposals[name]+"\n\nПодтверждение действует сутки."+team,key)}
+  catch(e){drafts.delete(key);throw e}
+}
+export async function review(uid,owner,key,yes,send,publish,approve){
   if(!owner||String(uid)!==String(owner)||reviewing.has(key))return "Черновик недоступен.";
   const d=drafts.get(key);
   if(!d||d.until<=Date.now()){drafts.delete(key);return "Черновик недоступен."}
   if(!yes){drafts.delete(key);return "Публикация отменена. Оригинал сохранён."}
   reviewing.add(key);
   try{
+    if(d.reviewName){
+      const status=await approve(d.reviewName);
+      drafts.delete(key);
+      return status;
+    }
     if(d.existing){
       if(d.sports)await send(d.uid,"Спасибо за уточнение! Вот расписание именно для «Менеджмента в спорте». Подскажи, пожалуйста, дату зачёта у II группы Мишиной в 10:45, ауд. Е629, если знаешь. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
       drafts.delete(key);
