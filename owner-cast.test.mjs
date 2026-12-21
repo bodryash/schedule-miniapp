@@ -21,7 +21,10 @@ env.STUDY_AI_KEY="";
 await ask("Разошли ФГП 3 курсу, что завтра зачёт в 9 утра");
 assert.equal(rows.length,2);
 env.STUDY_AI_KEY="mock";
-await ask("Разошли ФГП 3 курсу завтра зачёт в 9 утра");
+await ask("Разошли ФГП 3 курсу срочно");
 assert.equal(rows.length,2);
 assert.equal(await handleStudyChat(env,{from:{id:11},chat:{id:11,type:"private"},forward_origin:{},text:"Разошли ФГП 3 курсу что зачёт"}),false);
 assert.equal(rows.length,2);
+
+await ask("Разошли ФГП 3 курсу завтра зачёт в 9 утра");
+assert.equal(rows.length,3);

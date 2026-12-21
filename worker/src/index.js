@@ -3825,10 +3825,15 @@ async function ownerAnnouncement(env, id, input, preview) {
         ]})
       });
       if(result.ok){
-        const quote=JSON.parse((await result.json()).choices[0].message.content).text;
-        if(typeof quote==="string" && quote.trim() && input.includes(quote)) body=quote.trim();
+        const raw=(await result.json()).choices[0].message.content.trim();
+        const quote=JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1)).text?.trim().replace(/[.!]$/,"");
+        if(typeof quote==="string" && quote.trim() && input.toLowerCase().includes(quote.toLowerCase())) body=quote;
       }
     } catch { /* The explicit message after «что» remains usable offline. */ }
+  }
+  if(!body && parts.length===1){
+    const tail=input.match(/курс(?:у|а)?[,:]?\s+((?:завтра|сегодня|послезавтра)\s+.+)$/i);
+    if(tail && !/рассыл|кроме|только|групп|курс/i.test(tail[1])) body=tail[1];
   }
   if(!body || body.length>3200) return reply(help);
   const label="Только "+faculty.university+" · "+faculty.short+", "+course+" курс без магистратуры ("+groups.length+" групп). Отправка сразу после подтверждения, без таймера";

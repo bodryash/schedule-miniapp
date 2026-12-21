@@ -880,6 +880,10 @@ const server = createServer(async (req, res) => {
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
       if(req.url==="/admin/say/preview-course"){
+        if(data.status){
+          res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+          res.end(JSON.stringify({status:existsSync("/run/schedule-desktop-status.txt")?readFileSync("/run/schedule-desktop-status.txt","utf8"):"waiting"}));return;
+        }
         const id=Number(env.OWNER_ID);
         const text=data.model ? "Разошли ФГП 3 курсу Завтра зачёт в 9 утра" :
           "На завтра сделай для МГУ ФГП 3 курс (только 3 курс) рассылку о том что зачет по Английскому завтра будет в 9 утра - этой информации в приложении нет";
