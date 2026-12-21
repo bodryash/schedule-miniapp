@@ -7032,7 +7032,7 @@ function projectSessionLessons(group, day) {
         group: group.id, subgroup: event.subgroup, subject: details ? details[1] : full, type: event.kind,
         elective: SESSION_ELECTIVE.test(event.subject) ? ELECTIVE : null,
         dates: [event.day], start: event.start || "", end: event.end || "", slot: event.start ? bell?.n || 1 : null,
-        room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true,
+        room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true, sessionFinal: !!event.confirmed,
       };
       return event.timeForListedTeacherOnly ? sessionWithTeacherTime(lesson) : studentLanguageLesson(lesson);
     }).filter(Boolean);
@@ -7081,7 +7081,7 @@ function sessionExams(includePast = false) {
       const key = [day, time?.start, time?.end, lesson.subject, kind, lesson.room, lesson.teacher].join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ day, past, target: sessionTargetKey(lesson), start: time?.start || "", end: time?.end || "", subject: (effective.languageTitle || lesson.subject) + (lesson.sessionProject ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
+      out.push({ day, past, target: sessionTargetKey(lesson), start: time?.start || "", end: time?.end || "", subject: (effective.languageTitle || lesson.subject) + (lesson.sessionProject && !lesson.sessionFinal ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
     }
   }
   return out.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
@@ -13035,9 +13035,12 @@ function initWebLogin() {
     brand.href = "/?app=1";
     brand.append(el("span", "web-brand-mark", ":P"), el("b", "", ":Расписание"));
     els.tabs.prepend(brand);
+    if (!tg?.initData || window.__webLogin) brand.after(window.languagePicker());
   }
   const inTelegram = Boolean(tg?.initData) && !window.__webLogin;
   if (inTelegram || !els.tabs) return;
+  const settingsBar = document.querySelector("#picker header.bar");
+  if (settingsBar && !settingsBar.querySelector(".site-language")) settingsBar.querySelector("h1").after(window.languagePicker());
   const box = el("div", "web-login");
   const login = window.__webLogin;
   if (login) {
@@ -14279,7 +14282,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   if (single) {
     // В карточке — полное имя преподавателя, если оно известно: «доц.
     // Арсанова Татьяна Евгеньевна» говорит больше, чем инициалы.
-    body.append(metaLine({ ...first, type: first.sessionProject ? "Проект" : assessment ? "" : first.type, teacher: fullTeacherLine(first.teacher) }, "", false));
+    body.append(metaLine({ ...first, type: first.sessionProject && !first.sessionFinal ? "Проект" : assessment ? "" : first.type, teacher: fullTeacherLine(first.teacher) }, "", false));
   } else {
     const details = el("details", "subgroups");
     details.append(el("summary", null, subgroupsLabel(entries.length)));

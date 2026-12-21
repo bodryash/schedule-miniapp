@@ -23,7 +23,7 @@ const stub = createServer((req, res) => {
 await new Promise((r) => stub.listen(0, "127.0.0.1", r));
 const stubPort = stub.address().port;
 const PORT = 18800 + Math.floor(Math.random() * 100);
-const srv = spawn("node", [fileURLToPath(new URL("./index.mjs", import.meta.url))], {
+const srv = spawn("node", ["--import", new URL("./fixtures/open-tournament.mjs", import.meta.url).href, fileURLToPath(new URL("./index.mjs", import.meta.url))], {
   env: { ...process.env, BOT_TOKEN: TOKEN, OWNER_ID: String(OWNER), STATS_SALT: "s", WEBHOOK_SECRET: "w", DB_PATH: join(dir, "t.sqlite"), PORT: String(PORT), NO_CRON: "1", TELEGRAM_API_BASE: `http://127.0.0.1:${stubPort}` },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -114,7 +114,7 @@ ok(r.me.best === game.score && r.me.games === 2, "худшая партия ре
 const bad = await fetch(`http://127.0.0.1:${PORT}/game/start`, { method: "POST", body: "{}" });
 ok(bad.status === 401, "без подписи Telegram — 401");
 
-srv.kill();
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); });
 stub.close();
 rmSync(dir, { recursive: true, force: true });
 if (fail) {

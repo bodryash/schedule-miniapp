@@ -110,7 +110,7 @@ await settle();
 r = await api("post", { text: "фото выключены?", photo }, 203, "Женя");
 ok(!r.ok && r.error === "photo", "при /forum photo off фото не принимаются", JSON.stringify(r));
 
-srv.kill();
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); });
 stub.close();
 rmSync(dir, { recursive: true, force: true });
 if (fail) {

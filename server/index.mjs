@@ -424,8 +424,8 @@ async function saveFile(document, from, caption, created = Date.now()) {
   const mark = String(document.file_unique_id || Math.random().toString(36).slice(2, 8)).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
   const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
-  if(env.OWNER_ID && from?.id && String(from.id)!==String(env.OWNER_ID) && document.directSubmission) {
-    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID).catch(()=>console.warn("Preview unavailable"));
+  if(env.OWNER_ID && from?.id && document.directSubmission) {
+    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY).catch(()=>console.warn("Preview unavailable"));
   }
   console.log(`Файл сохранён во входящие: ${stamp}_${safe} (${data.length} байт, ${Date.now() - t0} мс)`);
   writeFileSync(

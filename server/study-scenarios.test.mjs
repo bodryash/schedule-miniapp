@@ -30,13 +30,10 @@ async function check(input,pattern,id=123){
   const replies=sent.filter(x=>x.chat_id===id);
   console.log(i,JSON.stringify(input).slice(0,40),replies.map(x=>x.text.slice(0,88)));
   if(typeof pattern==="number"){
-    assert.equal(replies.length,0);
-    const widget=widgets.at(-1);
-    assert.equal(widget.chat_id,id);
-    assert.equal(JSON.parse(widget.chat_data).d,day(pattern));
-    assert.ok(Buffer.byteLength(widget.chat_data)<=1024);
-    assert.ok(widget.html.includes("TelegramWidget"));
-    assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,env.dayCard?"card":"widget");
+    assert.equal(replies.length,1);
+    assert.equal(widgets.length,0);
+    assert.match(replies[0].text,/выберите группу/i);
+    assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,"text");
     return;
   }
   assert.equal(replies.length,1);
@@ -92,7 +89,7 @@ let card;
 env.dayCard=async(id,data,messageId)=>{card={id,data,messageId};return {ok:true,result:{photo:[{}]}}};
 reject=2;
 await check("/tomorrow",1,126);
-assert.equal(card.data.d,day(1));
+assert.equal(card,undefined);
 const cb={id:"test",from:{id:126},message:{chat:{id:126,type:"private"},message_id:42},data:"wc:today"};
 await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:++i,callback_query:cb})}),env);
 assert.equal(card.messageId,42);
@@ -100,7 +97,7 @@ assert.equal(card.data.d,day(0));
 delete env.dayCard;
 reject=1;
 await check("/today",0,126);
-assert.equal(widgets.at(-1).reply_markup,undefined);
+assert.equal(widgets.length,0);
 reject=2;
 await check("/tomorrow",/выберите группу/i,126);
 assert.equal(globalThis.SCHEDULE_WIDGET_STATS.send.format,"text");

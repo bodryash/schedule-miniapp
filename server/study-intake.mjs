@@ -1,3 +1,4 @@
+import {organize} from "./intake-ai.mjs";
 import {lookup,identify,sessionHeader,sessionTable} from "./intake-match.mjs";
 import {readFileSync} from "node:fs";
 import {execFile} from "node:child_process";
@@ -53,7 +54,13 @@ function gridCSV(rows){
   return sessionTable(lines.join("\n"));
 }
 async function read(path,data){
-  if(/\.(csv|txt|tsv)$/i.test(path))return data.toString("utf8");
+  if(/\.(csv|txt|tsv)$/i.test(path))return (data??readFileSync(path)).toString("utf8");
+  if(/\.(docx|xlsx)$/i.test(path)){
+    const script=fileURLToPath(new URL("./office_text.py",import.meta.url));
+    return (await run("prlimit",["--as=268435456","--cpu=6","--","/usr/bin/python3","-I",script,path],{
+      timeout:9000,maxBuffer:512000,env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8"}
+    })).stdout;
+  }
   const pdf=/\.pdf$/i.test(path);
   if(!pdf&&!/\.(png|jpe?g)$/i.test(path))return "";
   const args=pdf?["pdftotext","-layout",path,"-"]:["tesseract",path,"stdout","-l","rus+eng","--psm","6","-c","preserve_interword_spaces=1"];
@@ -100,8 +107,9 @@ export function preview(...args){
   queue=task.catch(()=>{});
   return task;
 }
-async function processUpload(uid,caption,path,data,send,owner){
-  if(!uid||data.length>5000000)return;
+async function processUpload(uid,caption,path,data,send,owner,aiKey){
+  if(!uid)return;
+  if(data.length>5000000)return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
   waiting.delete(uid);
   const hint=lookup(data);
   const raw=/^([a-z0-9-]{2,60})\s+([1-6])\s+([\p{L}\d_-]{1,32})$/iu.exec(caption.trim());
@@ -114,6 +122,10 @@ async function processUpload(uid,caption,path,data,send,owner){
       const text=await read(path,data).catch(()=>"");
       const grid=await scanGrid(path);
       csv=sessionTable(text)||table(text)||gridCSV(grid);
+      if(!csv&&owner){
+        const organized=await organize(text,uid,aiKey).catch(()=>null);
+        if(organized)csv=sessionTable(organized)||table(organized);
+      }
       if(!csv){
         const {times,dates}=extractClues(text);
         const cells=grid;

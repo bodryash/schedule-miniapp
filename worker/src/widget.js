@@ -188,16 +188,29 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
 /** /today — прислать виджет. */
 export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle, appUrl, forceDay = null) {
   // Вечером виджет открывается на завтра — завтра и кладём, чтобы не ждать запроса.
+  if (forceDay) {
+    const data = await dayPayload(env, tgId, forceDay, groupTitle, true);
+    const keyboard = modeKeyboard(await humanMode(env.STATS, tgId));
+    let chunk = "", sent;
+    for (const line of dayText(data).split("\n")) {
+      if (chunk.length + line.length > 4000) {
+        sent = await (await callTelegram(env.BOT_TOKEN, "sendMessage", {chat_id:chatId,text:chunk,parse_mode:"HTML",reply_markup:keyboard})).json();
+        if (!sent.ok) return sent;
+        chunk = "";
+      }
+      chunk += line + "\n";
+    }
+    sent = await (await callTelegram(env.BOT_TOKEN, "sendMessage", {chat_id:chatId,text:chunk.trim(),parse_mode:"HTML",reply_markup:keyboard})).json();
+    return {...sent,viaText:true};
+  }
   const msk = new Date(Date.now() + 3 * 3600000);
-  let day = forceDay || iso(msk);
+  let day = iso(msk);
   let chatData = await dayPayload(env, tgId, day, groupTitle);
   const today = JSON.parse(chatData);
   const live = (today.l || []).filter((r) => r[4] !== 1);
   const lastEnd = live.length ? live[live.length - 1][1] : "17:00";
   const nowHm = msk.toISOString().slice(11, 16);
-  if(forceDay) {
-    chatData=pack({...today,o:1});
-  } else if (!today.e && nowHm >= "15:00" && nowHm >= lastEnd) {
+  if (!today.e && nowHm >= "15:00" && nowHm >= lastEnd) {
     day = iso(new Date(msk.getTime() + 86400000));
     chatData = await dayPayload(env, tgId, day, groupTitle);
   }
@@ -214,12 +227,6 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     body=await post(widget);
     if(body.ok)return body;
   }
-  if(env.dayCard && body.error_code===400 && chatId===tgId){
-    const data=await dayPayload(env,tgId,day,groupTitle,true);
-    const card=await env.dayCard(chatId,data).catch(()=>null);
-    if(card?.ok)return {...card,viaCard:true,widgetError:body.description};
-  }
-  // Last resort when both rich formats are unavailable.
   const text = dayText(JSON.parse(chatData), appUrl);
   const fallback = await callTelegram(env.BOT_TOKEN, "sendMessage", {
     chat_id: chatId,
@@ -241,9 +248,9 @@ function dayText(p) {
   if (p.e === "group") return "Сначала выберите группу в приложении — кнопка «Расписание» внизу слева.";
   const d = new Date(`${p.d}T12:00:00Z`);
   const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
-  const head = `${p.d === today ? "☀️ Сегодня" : "📅"} · <b>${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}</b>${p.g ? ` · ${esc(p.g)}` : ""}`;
+  const head = `${p.d === today ? "☀️ Сегодня" : p.d === iso(new Date(Date.now()+27*3600000)) ? "🌙 Завтра" : "📅"} · <b>${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}</b>${p.g ? ` · ${esc(p.g)}` : ""}`;
   const rows = (p.l || []).map(([start, end, subject, room, flag]) => {
-    const line = `<b>${start}–${end}</b>  ${esc(subject)}${room ? ` · <i>${esc(room)}</i>` : ""}`;
+    const line = `<b>${esc(start || "?")}${end ? "–"+esc(end) : ""}</b>  ${esc(subject)}${room ? ` · <i>${esc(room)}</i>` : ""}`;
     return flag === 1 ? `<s>${line}</s>  ❌ отменена` : flag === 2 ? `${line}  ✏️` : line;
   });
   return rows.length ? `${head}\n\n${rows.join("\n")}` : `${head}\n\nПар нет 🎉`;

@@ -79,6 +79,6 @@ ok(sent.some((m) => /Аня Петрова — 1/.test(m.text || "") && /Все�
 sent.length = 0; await tg("/ref", 300); await sleep(200);
 ok(sent.some((m) => /недоступна/.test(m.text || "")), "/ref чужим недоступна");
 
-srv.kill(); stub.close(); rmSync(dir, { recursive: true, force: true });
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); }); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) { console.log(log.slice(-3000)); console.log(`\nПРОВАЛЕНО: ${fail}`); process.exit(1); }
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

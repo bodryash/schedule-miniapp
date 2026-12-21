@@ -4115,7 +4115,7 @@ export async function deliverDay(env,id,day){
   try {sent=await sendDayWidget(env,callTelegram,id,id,groupTitle,WEB_APP_URL,day);}
   catch {sent={ok:false,description:"widget delivery failed"};}
   const stats=(globalThis.SCHEDULE_WIDGET_STATS ||= {queries:0,last:"",data:""});
-  stats.send={at:new Date().toISOString(),ok:Boolean(sent.ok&&!sent.viaText),
+  stats.send={at:new Date().toISOString(),ok:Boolean(sent.ok),
     format:sent.ok?(sent.viaText?"text":sent.viaCard?"card":"widget"):"failed",
     error:String(sent.widgetError||sent.description||"").slice(0,160)};
   return sent;
@@ -6019,6 +6019,19 @@ ${invite}`,
     // это рассылка с вложением, а не расписание на обновление.
     const castMedia =
       message && isOwner(env, message.chat.id) && /^\/broadcast(?:\s|$)/.test(message.caption || "") ? mediaOf(message) : null;
+
+    if (!castMedia && message?.chat?.type==="private" && message.from?.id && isOwner(env,message.from.id)
+        && !message.forward_origin && !message.forward_from && !message.forward_date && !message.caption?.startsWith("/")
+        && globalThis.SCHEDULE_SAVE_FILE && (message.photo?.length || /\.(?:docx|xlsx|txt|csv|tsv|png|jpe?g)$/i.test(message.document?.file_name||""))) {
+      const file=message.document||{...message.photo.at(-1),file_name:"photo.jpg"};
+      try {
+        await globalThis.SCHEDULE_SAVE_FILE({...file,directSubmission:true},message.from,message.caption||"");
+        await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Файл принят на разбор. Публикация только после подтверждения.\n\n— Команда :Расписания"}).catch(()=>{});
+      } catch {
+        await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Не удалось сохранить файл. Проверь размер и пришли ещё раз.\n\n— Команда :Расписания"}).catch(()=>{});
+      }
+      return new Response("OK");
+    }
 
     if (message?.document && message.chat.type==="private" && message.from?.id && isOwner(env,message.from.id) && /^\/import(?:\s|$)/i.test(message.caption||"")) {
       let answer;

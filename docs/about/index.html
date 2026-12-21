@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <head>
+<script src="/language.js?v=1"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>:Расписание — пары, замены и аудитории твоего вуза в Telegram</title>
@@ -239,6 +240,8 @@ footer .logo{justify-content:center;margin-bottom:10px;color:var(--ink)}
 .statement .sw{color:var(--ink);opacity:.14;transition:opacity .15s}
 .statement .sw.lit{opacity:1}
 .statement .wd{display:inline-block;white-space:nowrap}
+:lang(zh) .statement .wd,:lang(zh) .words .w{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.hero .wrap>*{min-width:0}
 .hero .stage{will-change:transform}
 .reveal.on{opacity:1;transform:none}
 .reveal.d1{transition-delay:.1s}.reveal.d2{transition-delay:.2s}
@@ -338,6 +341,11 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 <body>
 <div class="mesh" aria-hidden="true"><i></i><i></i><i></i></div>
 
+<style>
+.top .wrap{grid-template-columns:auto 1fr auto auto;max-width:970px}
+.top .site-language{max-width:108px;justify-self:end}
+.top .site-language option{background:Canvas;color:CanvasText}
+@media(max-width:1000px){.top .wrap{grid-template-columns:1fr auto auto;gap:6px}.top .site-language{margin-left:auto;max-width:96px}.top nav{display:none!important}}@media(max-width:480px){.top .wrap{grid-template-columns:1fr auto}.top .open-wrap{display:none}}</style>
 <header class="top" id="top"><div class="wrap">
   <a class="logo" href="#"><span class="mark">:P</span><b>:Расписание</b></a>
   <nav>
@@ -346,7 +354,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
     <a class="hide-sm" href="#community">Подслушка</a>
     <a class="hide-sm" href="#join">Свой вуз</a>
   </nav>
-  <span class="open-wrap"><a class="open" href="/?app=1">Открыть</a></span>
+  <script>document.currentScript.before(languagePicker())</script><span class="open-wrap"><a class="open" href="/?app=1">Открыть</a></span>
 </div></header>
 
 <section class="hero"><div class="wrap">
@@ -400,10 +408,15 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
       <div class="ai-note"></div>
     </div>
   </div>
+  <script src="/about/translations.js?v=1"></script>
   <script>
   (function(){
     const root=document.getElementById("assistant"), find=s=>root.querySelector(s);
-    const examples=[
+    const examples=({
+ en:[["Add a workout tomorrow at 6 pm","Workout · Tomorrow 18:00–19:00","Confirm to add it."],["What classes do I have tomorrow?","09:00 History · 212 · 10:45 English · 306","Select your group first."],["Explain opportunity cost","If you choose a lecture over a paid shift, you give up the wages.","Example"]],
+ zh:[["明晚六点添加健身","明天 18:00–19:00 健身","确认后添加"],["明天有什么课？","09:00 历史 · 212 · 10:45 英语 · 306","请先选择班级"],["解释机会成本","选择听讲座而放弃的工资就是机会成本。","示例"]],
+ ko:[["내일 오후 6시 운동 추가","내일 18:00–19:00 운동","확인 후 추가됩니다."],["내일 수업은?","09:00 역사 · 212 · 10:45 영어 · 306","먼저 반을 선택하세요."],["기회비용이란?","강의를 듣느라 포기한 아르바이트 급여가 기회비용입니다.","예시"]]
+ })[window.__lang]||[
       ["Добавь тренировку завтра с шести до семи вечера","Добавить дело?\nЗавтра · 18:00–19:00 · Тренировка","Пример · После подтверждения дело появится в расписании."],
       ["Какие пары завтра?","Вторник · группа 101\n09:00–10:30   История · 212\n10:45–12:15   Английский · 306","Пример · Сначала выбери свою группу в приложении."],
       ["Объясни альтернативную стоимость на примере","Ты выбираешь между сменой за 2 000 ₽ и бесплатной лекцией. Если идёшь на лекцию, её альтернативная стоимость — 2 000 ₽ упущенного заработка.","Пример · Важные факты из ответов ИИ стоит перепроверить."]
@@ -558,6 +571,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
   <p>@FGPshedulebot · от студента для студентов</p>
 </div></footer>
 
+<script>localizeLanding(document)</script>
 <script>
 (function () {
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -572,7 +586,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 
   // Сетка недели: цветные пары по дням.
   var week = document.getElementById("week");
-  var days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+  var days = ({en:["Mo","Tu","We","Th","Fr","Sa"],zh:[..."一二三四五六"],ko:[..."월화수목금토"]})[window.__lang]||["Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
   var times = ["9:00", "10:45", "12:50", "14:45"];
   var colors = ["#3b7cff", "#16a571", "#ff6a1f", "#e5484d", "#7a5cff", "#f5a524", "#14b8c4", "#e64fa0"];
   var plan = [[1,1,0,1,1,0],[1,1,1,1,0,1],[1,0,1,1,1,1],[0,1,1,0,1,0]];
@@ -707,17 +721,17 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 
   // Переход в приложение: круг заливает экран от места клика, потом — заставка приложения.
   function openApp(x, y) {
-    if (reduce) { location.href = "/?app=1"; return; }
+    if (reduce) { location.href = "/?app=1&lang="+window.__lang; return; }
     var c = document.createElement("div"); c.className = "portal";
     c.style.left = x + "px"; c.style.top = y + "px";
     c.style.setProperty("--s", Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) / 20) + 1);
     var m = document.createElement("div"); m.className = "portal-mark"; m.textContent = ":P";
     document.body.append(c, m);
     requestAnimationFrame(function () { requestAnimationFrame(function () { c.classList.add("go"); m.classList.add("go"); }); });
-    setTimeout(function () { location.href = "/?app=1"; }, 820);
+    setTimeout(function () { location.href = "/?app=1&lang="+window.__lang; }, 820);
   }
   addEventListener("pageshow", function (e) { if (e.persisted) document.querySelectorAll(".portal, .portal-mark").forEach(function (n) { n.remove(); }); });
-  document.querySelectorAll('a[href="/?app=1"]').forEach(function (a) {
+  document.querySelectorAll('a[href^="/?app=1"]').forEach(function (a) {
     a.addEventListener("click", function (e) { e.preventDefault(); openApp(e.clientX, e.clientY); });
   });
   // Карточки — интерактивные: по нажатию меняется их содержимое.
@@ -725,6 +739,9 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
   function swap(node, html) {
     node.classList.remove("swap"); void node.offsetWidth; node.innerHTML = html; node.classList.add("swap");
   }
+  const lang=window.__lang;
+  const local=(ru,en,zh,ko)=>({ru,en,zh,ko})[lang];
+  const tr=s=>landingText[s]?.[["en","zh","ko"].indexOf(lang)]||s;
   var pick = function (arr, i) { return arr[i % arr.length]; };
 
   // Телефон в начале: тап по дню — другой день.
@@ -739,9 +756,14 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
   };
   function showDay(d) {
     var x = plan[d]; if (!x) return;
+    if(lang!=="ru"){
+      const subjects=local("","Safety|English|Philosophy|Economics|Sociology|World economy","安全教育|英语|哲学|经济学|社会学|世界经济","안전 교육|영어|철학|경제학|사회학|세계 경제").split("|");
+      const extra=local("","History|Economics|Media|Rhetoric|French history|Sports|Etiquette|French literature|English|Economics|Intercultural studies","历史|经济学|传媒|修辞学|法国历史|体育|礼仪|法国文学|英语|经济学|跨文化研究","역사|경제학|미디어|수사학|프랑스사|체육|예절|프랑스 문학|영어|경제학|문화 간 연구").split("|");
+      x=[new Date(2026,10,+d).toLocaleDateString(lang,{weekday:"long",month:"long",day:"numeric"}),subjects[d-9],x[2],x[3].map(([time,,,room],j)=>[time,extra[(d-9)*2+j],tr("Пары"),room==="спортзал"?local(room,"Gym","体育馆","체육관"):room.replace("П","P")])];
+    }
     panel.querySelectorAll(".days span").forEach(function (sp) { sp.classList.toggle("on", sp.lastChild.textContent.trim() === d); });
     swap(panel.querySelector(".app-date"), x[0]);
-    swap(panel.querySelector(".now"), '<small>ПЕРВАЯ ПАРА · АУД. ' + x[2] + '</small><b>' + x[1] + '</b><span style="font-size:13px;opacity:.9">09:00 — 10:30</span><div class="bar"><i></i></div>');
+    swap(panel.querySelector(".now"), '<small>'+local('ПЕРВАЯ ПАРА · АУД. ','FIRST CLASS · ROOM ','第一节 · 教室 ','첫 수업 · 강의실 ') + x[2] + '</small><b>' + x[1] + '</b><span style="font-size:13px;opacity:.9">09:00 — 10:30</span><div class="bar"><i></i></div>');
     panel.querySelectorAll(".lesson").forEach(function (l, i) {
       var r = x[3][i];
       l.style.visibility = r ? "" : "hidden";
@@ -780,6 +802,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
     ["📌 Дедлайн завтра", "Реферат по философии — до 23:59", "18:00"],
     ["🌙 Завтра 2 пары", "Первая в 10:45 · можно поспать", "21:00"]
   ];
+  if(lang!=="ru")msgs=[[tr("🗓 Расписание изменилось"),tr("Экономика перенесена в ауд. 512, корпус Б"),"08:12"],[tr("⏰ Через 15 минут"),tr("Экономика · ауд. 512"),"08:45"],[tr("☀️ Сегодня 3 пары"),tr("09:00 Экономика · 208"),"07:30"]];
   var mi = 0, msgMock = document.querySelector(".msg") && document.querySelector(".msg").closest(".mock");
   if (msgMock) msgMock.addEventListener("click", function () {
     var list = msgMock.querySelector(".msg").parentNode, m = pick(msgs, mi++);
@@ -802,9 +825,9 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
       missed = missed >= 5 ? 0 : missed + 1;
       var grade = missed <= 2 ? 5 : missed <= 4 ? 4 : 3, left = missed <= 2 ? 2 - missed : missed <= 4 ? 4 - missed : 0;
       swap(absMock.querySelector(".n"), String(missed));
-      absMock.querySelector(".s").textContent = "пропущено " + missed + " · прошло 38 из 62";
+      absMock.querySelector(".s").textContent = tr("пропущено 1 · прошло 38 из 62").replace("1",missed);
       var chip = absMock.querySelector(".chip-now");
-      swap(chip, grade === 3 ? "сейчас: «оценка 3» · лимит исчерпан" : "сейчас: «оценка " + grade + "» · можно ещё " + left);
+      swap(chip, lang!=="ru" ? local("", "Grade ","成绩 ","점수 ")+grade+" · "+local("", "Left ","剩余 ","남은 횟수 ")+Math.max(0,left) : grade === 3 ? "сейчас: «оценка 3» · лимит исчерпан" : "сейчас: «оценка " + grade + "» · можно ещё " + left);
       chip.classList.toggle("bad", grade === 3);
     });
   }
@@ -826,6 +849,10 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
     ["Ким Д.А.", "К", "6 пар в расписании", "Сейчас: окно до 14:45", ["309", "312", "440", "505", "612"]],
     ["Бунтман Н.В.", "Б", "10 пар в расписании", "Сейчас: ауд. 438, до 16:20", ["201", "208", "438"]]
   ];
+  if(lang!=="ru")people.forEach((p,i)=>{
+    p[0]=["Movchan D.","Orlova E.","Kim D.","Buntman N."][i];p[1]=p[0][0];
+    p[2]=parseInt(p[2])+" "+tr("Пары");p[3]=p[3].replace("Сейчас: ауд. ","").replace(", до "," · ").replace("Сейчас: окно до ","— ");
+  });
   var pi = 0, searchMock = document.querySelector(".search") && document.querySelector(".search").closest(".mock");
   if (searchMock) searchMock.addEventListener("click", function () {
     var x = pick(people, ++pi), typed = searchMock.querySelector(".typed");
@@ -833,7 +860,7 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
     var name = x[0].split(" ")[0], k = 0;
     (function type() { typed.textContent = name.slice(0, ++k); if (k < name.length) setTimeout(type, 55); })();
     var res = searchMock.querySelector(".res");
-    swap(res, '<span class="av">' + x[1] + '</span><div><b>' + x[0] + '</b><span style="font-size:13px;color:var(--muted)">преподаватель · ' + x[2] + '</span><br><span class="live"><i></i>' + x[3] + "</span></div>");
+    swap(res, '<span class="av">' + x[1] + '</span><div><b>' + x[0] + '</b><span style="font-size:13px;color:var(--muted)">' + local("преподаватель","Instructor","教师","교수")+" · " + x[2] + '</span><br><span class="live"><i></i>' + x[3] + "</span></div>");
     swap(searchMock.querySelector(".free"), x[4].map(function (r) { return "<span>" + r + "</span>"; }).join(""));
   });
 
@@ -857,7 +884,10 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
   };
   document.querySelectorAll(".tile").forEach(function (t) {
     var h = t.querySelector("h4"), back = document.createElement("p");
-    back.className = "tile-back"; back.textContent = tips[h.textContent] || "";
+    back.className = "tile-back"; back.textContent = local(Object.values(tips),
+    ["Get reminders before assignments are due","Share homework with the group","Vote or join a queue","Choose a color scheme","Sign in with Telegram to see the week","Share one link with your class"],
+    ["作业到期前提醒","全班共享作业","投票或排队","选择配色","用 Telegram 登录查看本周课表","分享链接给同学"],
+    ["과제 마감 전 알림","반 전체에 과제 공유","투표와 순번 대기","화면 색상 선택","텔레그램 로그인으로 주간 일정 확인","링크로 시간표 공유"])[Object.keys(tips).findIndex(k=>tr(k)===h.textContent.trim())]||"";
     t.appendChild(back);
     t.addEventListener("click", function () { t.classList.toggle("flipped"); });
   });
@@ -875,9 +905,9 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
         if (b === miss) { miss.classList.toggle("act"); if (!miss.classList.contains("act")) work.classList.remove("act"); planB.classList.remove("act"); }
         else if (b === work) { if (!miss.classList.contains("act")) miss.classList.add("act"); work.classList.toggle("act"); }
         else { planB.classList.toggle("act"); miss.classList.remove("act"); work.classList.remove("act"); }
-        miss.textContent = miss.classList.contains("act") ? "пропуск ✕" : "пропустил?";
-        work.textContent = work.classList.contains("act") ? "отработан ✓" : "отработал?";
-        planB.textContent = planB.classList.contains("act") ? "пропущу ✓" : "пропущу?";
+        miss.textContent = miss.classList.contains("act") ? tr("пропуск ✕") : local("пропустил?","missed?","缺课？","결석?");
+        work.textContent = work.classList.contains("act") ? local("отработан ✓","done ✓","已完成 ✓","완료 ✓") : tr("отработал?");
+        planB.textContent = planB.classList.contains("act") ? local("пропущу ✓","skipping ✓","缺课 ✓","결석 ✓") : tr("пропущу?");
         spring(b);
       });
     });
