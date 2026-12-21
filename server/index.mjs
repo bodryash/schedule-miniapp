@@ -913,6 +913,19 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ok:true,at:sent.date,mid:sent.message_id,rows:item.events.length}));
         return;
       }
+      if(data.fgpCorrection130===true && String(data.id)===String(env.OWNER_ID)){
+        const text="Спасибо, что заметили и прислали график! Исправили расписание 1-го курса интегрированной магистратуры ФГП. Зачёт по методологии научных исследований у групп 501, 502 и 503 — 21 декабря в 11:30, ауд. 622. На 22 декабря в 10:45 остаётся зачёт по современным международным отношениям, ауд. 636. Если видите старые даты, переоткройте расписание. Извините за путаницу!\n\n— Команда :Расписания";
+        const db=STATS.raw;
+        db.exec("BEGIN IMMEDIATE");
+        try{
+          const add=db.prepare("INSERT INTO forum_replies (post,tg_id,name,anon,text,created,hidden,held_for,parent) SELECT 130,?,'Команда :Расписания',0,?,?,0,'',0 FROM forum_posts WHERE id=130 AND hidden=0 AND text LIKE '%зачет сегодня%' AND NOT EXISTS(SELECT 1 FROM forum_replies WHERE post=130 AND text=?)").run(Number(env.OWNER_ID),text,new Date().toISOString(),text);
+          if(add.changes)db.prepare("UPDATE forum_posts SET replies=replies+1 WHERE id=130").run();
+          db.exec("COMMIT");
+        }catch(e){db.exec("ROLLBACK");throw e}
+        const row=db.prepare("SELECT id,created,text FROM forum_replies WHERE post=130 AND text=? AND hidden=0").get(text);
+        res.writeHead(row?200:409,{"content-type":"application/json"});
+        res.end(JSON.stringify(row||{}));return;
+      }
       if(data.confirmReview && String(data.id)===String(env.OWNER_ID)){
         const sent=await stageReview(env.OWNER_ID,data.confirmReview,sendIntake);
         res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
