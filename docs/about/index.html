@@ -342,7 +342,13 @@ body.land section,body.land footer{opacity:0;transform:translateY(32px);transiti
 <div class="mesh" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <style>
-.top .wrap{grid-template-columns:auto 1fr auto auto;max-width:970px}
+.top .wrap{display:flex;max-width:1060px;gap:12px}
+.top .logo,.top .open-wrap,.top .site-language{flex-shrink:0;white-space:nowrap}
+.top nav{flex:1;justify-content:center;min-width:0}
+.top nav a{white-space:nowrap;padding-inline:10px}
+.top .site-language{margin-left:auto}
+@media(min-width:1001px){.top .wrap{width:min(1060px,calc(100% - 32px))}}
+@media(max-width:420px){.top .logo{font-size:14px;gap:6px}.top .wrap{gap:6px;padding-left:8px}.top .site-language{min-width:108px!important;padding-right:4px!important}}
 .top .site-language{max-width:108px;justify-self:end}
 .top .site-language option{background:Canvas;color:CanvasText}
 @media(max-width:1000px){.top .wrap{grid-template-columns:1fr auto auto;gap:6px}.top .site-language{margin-left:auto;max-width:96px}.top nav{display:none!important}}@media(max-width:480px){.top .wrap{grid-template-columns:1fr auto}.top .open-wrap{display:none}}</style>
