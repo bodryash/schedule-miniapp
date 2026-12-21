@@ -342,7 +342,7 @@
     });
 
   </script>
-  <script src="language.js?v=1"></script>
+  <script src="language.js?v=2"></script>
   <script>
     if (window.__lang !== "ru") {
       document.write('<scr' + 'ipt src="i18n.js?en=3&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
@@ -392,7 +392,7 @@
   </style>
 </head>
 <body data-shell="2">
-<style>@media(max-width:1023px){#tabs .site-language{display:none!important}}</style>
+<style>#picker .bar .site-language{flex-shrink:0!important}#picker .bar h1{min-width:0;overflow-wrap:anywhere}@media(max-width:1023px){#tabs .site-language{display:none!important}}</style>
   <!-- Какой шрифт выбран для шапки, заставке надо знать до первого кадра. -->
   <script>
     try {
@@ -479,7 +479,7 @@
       Язык · Language · 语言 · 언어
       <select id="lang">
         <option value="ru" data-i18n>🇷🇺 Русский</option>
-        <option value="en">🇬🇧 English</option>
+        <option value="en">🇺🇸 English</option>
         <option value="zh">🇨🇳 中文</option>
         <option value="ko">🇰🇷 한국어</option>
       </select>

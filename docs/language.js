@@ -17,7 +17,11 @@
     select.setAttribute("aria-label",({en:"Language",ru:"Язык",zh:"语言",ko:"언어"})[window.__lang]);
     select.className="site-language";
     select.style.cssText="font:600 14px system-ui;color:inherit;background:rgba(127,127,127,.1);border:0;border-radius:14px;padding:8px;cursor:pointer;width:auto;flex:none";
-    for(const [code,title] of Object.entries(names)) select.add(new Option(title,code));
+    const flags={ru:"🇷🇺",en:"🇺🇸",zh:"🇨🇳",ko:"🇰🇷"};
+    for(const [code,title] of Object.entries(names)) select.add(new Option(flags[code]+" "+title,code));
+    select.style.minWidth="115px";
+    select.style.maxWidth="100%";
+    select.title=select.getAttribute("aria-label")+" · "+names[window.__lang];
     select.value=window.__lang;
     select.onchange=()=>{
       try{localStorage.setItem("schedule.lang",select.value)}catch{}
