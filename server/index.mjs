@@ -58,7 +58,7 @@ if (TELEGRAM_BASE) {
     return nativeFetch(input, init);
   };
 }
-const { default: worker, deliverDay, verifyInitData, canAccessBeta, studyRoute } = await import("../worker/src/index.js");
+const { default: worker, deliverDay, verifyInitData, canAccessBeta, studyRoute, handleStudyChat } = await import("../worker/src/index.js");
 const PORT = Number(process.env.PORT || 8787);
 const DB_PATH = process.env.DB_PATH || join(here, "..", "data", "schedule.sqlite");
 // Сколько тела запроса принимаем: самое большое — план напоминаний на две
@@ -879,6 +879,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(req.url==="/admin/say/preview-course"){
+        const id=Number(env.OWNER_ID);
+        const text=data.model ? "Разошли ФГП 3 курсу Завтра зачёт в 9 утра" :
+          "На завтра сделай для МГУ ФГП 3 курс (только 3 курс) рассылку о том что зачет по Английскому завтра будет в 9 утра - этой информации в приложении нет";
+        const result=await handleStudyChat(env,{from:{id},chat:{id,type:"private"},text},value=>value);
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(JSON.stringify(result));return;
+      }
       if(req.url==="/admin/elective-proposal"){
         const record=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.id===data.id&&m.at===data.at);
         const choice=record&&env.electives.parse(record.text||"");

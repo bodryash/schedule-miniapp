@@ -3795,8 +3795,8 @@ export async function handleVoice(env,m){
 }
 
 // Only draft. The existing send/drop callback still requires the owner's click.
-async function ownerAnnouncement(env, id, input) {
-  const reply = text => callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text});
+async function ownerAnnouncement(env, id, input, preview) {
+  const reply = text => preview ? preview({ok:false,text}) : callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text});
   const help = "Укажи факультет, один курс и текст. Например «Разошли ФГП 3 курсу, что завтра зачёт в 9 утра». Ничего не отправлено.";
   if (/не\s+(?:делай|рассылай|отправляй)|отмени|кроме|исключая|за исключением/i.test(input))
     return reply("Новый черновик не создан. Для отмены прежнего нажми «Отмена» под ним.");
@@ -3832,12 +3832,17 @@ async function ownerAnnouncement(env, id, input) {
   }
   if(!body || body.length>3200) return reply(help);
   const label="Только "+faculty.university+" · "+faculty.short+", "+course+" курс без магистратуры ("+groups.length+" групп). Отправка сразу после подтверждения, без таймера";
-  await draftBroadcast(env,id,body[0].toUpperCase()+body.slice(1)+"\n\n— Команда :Расписания",{
-    audience:{id:"g:"+groups.map(g=>groupKey(faculty,g.id)).join("|"),label}
-  });
+  const audience={id:"g:"+groups.map(g=>groupKey(faculty,g.id)).join("|"),label};
+  const text=body[0].toUpperCase()+body.slice(1)+"\n\n— Команда :Расписания";
+  if(preview){
+    const [sql,...args]=audienceQuery(audience.id);
+    const {count}=await env.STATS.prepare("SELECT COUNT(*) AS count FROM ("+sql+")").bind(...args).first();
+    return preview({ok:true,text,label,count,groups:args});
+  }
+  await draftBroadcast(env,id,text,{audience});
 }
 
-export async function handleStudyChat(env,m) {
+export async function handleStudyChat(env,m,preview) {
   if(!m?.text || !m.from?.id || m.from.is_bot || m.forward_origin || m.forward_date || m.via_bot) return false;
   const group=m.chat.type!=="private";
   const addressed=group ? groupQuestion(m,env.BOT_TOKEN) : null;
@@ -3847,11 +3852,13 @@ export async function handleStudyChat(env,m) {
   const explicit=prefix.test(raw), input=raw.replace(prefix,"").trim();
   if(!group && owner && id===m.chat.id && !m.forward_from && !m.is_automatic_forward &&
       !input.startsWith("/") && /рассылк|разошли|рассылай|оповести|уведом[ьи]|отправь.{0,70}курс|напиши.{0,70}курс/i.test(input)){
+    if(preview) return ownerAnnouncement(env,id,input,preview);
     await ownerAnnouncement(env,id,input).catch(()=>callTelegram(env.BOT_TOKEN,"sendMessage",{
       chat_id:id,text:"Не удалось подготовить рассылку. Проверь факультет и курс. Ничего не отправлено."
     }));
     return true;
   }
+  if(preview) return {ok:false};
   const previous=context(m);
   const q=followUp(previous,input);
   const channel=group?"Группы":m.heard?"Голосовые":"Личка";
