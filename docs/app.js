@@ -11807,6 +11807,8 @@ const PLANNER_FREE = [
 ];
 
 function freeDayPhrase(date) {
+  const holiday = window.WinterRecap?.phrase(date);
+  if (holiday) return holiday;
   const list = prefs.planner ? PLANNER_FREE : date.getDay() === 0 ? SUNDAYS : FREE_DAYS;
   const [emoji, title, caption] = list[(date.getDate() * 7 + date.getMonth()) % list.length];
   return [emoji, t(title), t(caption)];
@@ -11866,6 +11868,7 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
 }
 
 function renderLessons(group, { quiet = false } = {}) {
+  window.WinterRecap?.mount(group);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
