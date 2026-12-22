@@ -3,7 +3,7 @@
 #winter-recap button:active,.wr-dialog button:active{transform:scale(.95)}
 #winter-recap .wr-mark,.web-brand-mark.wr-cap{position:relative;overflow:visible}
 #winter-recap .wr-mark{font:800 22px/1 system-ui;width:56px;height:56px;flex:none;margin-left:3px;padding:5px 0 0}
-.wr-cap:after{content:"";position:absolute;width:28px;height:23px;left:50%;top:-9px;transform:rotate(14deg);pointer-events:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M4 26Q7 -9 31 7L36 17L25 13L30 26Z' fill='%23ed453c'/%3E%3Cpath d='M17 21Q17 6 27 8L24 14L30 26' fill='%23b3202c'/%3E%3Crect x='1' y='21' width='31' height='10' rx='5' fill='ivory'/%3E%3Ccircle cx='35' cy='18' r='5' fill='ivory'/%3E%3C/svg%3E")}
+.wr-cap:after,.wr-season .forum-fab-p:after{content:"";position:absolute;width:28px;height:23px;left:50%;top:-9px;transform:rotate(14deg);pointer-events:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M4 26Q7 -9 31 7L36 17L25 13L30 26Z' fill='%23ed453c'/%3E%3Cpath d='M17 21Q17 6 27 8L24 14L30 26' fill='%23b3202c'/%3E%3Crect x='1' y='21' width='31' height='10' rx='5' fill='ivory'/%3E%3Ccircle cx='35' cy='18' r='5' fill='ivory'/%3E%3C/svg%3E")}
 #winter-recap .wr-cap:after{top:3px;left:40%}
 #winter-recap .wr-launch{flex:1;padding:13px 10px 13px 2px;display:flex;gap:5px;align-items:center;text-align:left;justify-content:space-between}
 .wr-launch strong{display:block;font:700 clamp(17px,4.8vw,22px)/1.15 Georgia,serif;letter-spacing:-.03em}
@@ -11,7 +11,7 @@
 .wr-launch svg{width:32px;flex:none}
 #winter-recap:before{content:"✦  ·  ✧  ˚  ✦";position:absolute;right:14%;top:-7px;font-size:22px;opacity:.48;color:#ffe4a0;transform:rotate(-14deg);z-index:-1}
 .wr-dialog[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;position:fixed;inset:0;border:0;padding:12px;padding-top:max(12px,var(--tg-content-safe-area-inset-top,0px),env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;background:#140c13;color:#fff;margin:0;overscroll-behavior:contain;animation:wr-in .32s ease-out}
-.wr-dialog::backdrop{background:#100912ef}
+.wr-dialog::backdrop{background:transparent}
 body:has(.wr-dialog[open]){overflow:hidden}
 .wr-frame{position:relative;overflow:hidden;border-radius:26px;width:min(100%, (100dvh - 116px) * .5625, 510px);aspect-ratio:9/16;max-height:calc(100% - 68px);touch-action:none;isolation:isolate;box-shadow:0 12px 48px #0005;background:#441222}
 .wr-frame canvas{width:100%;height:100%;display:block;object-fit:contain}
@@ -36,3 +36,35 @@ body:has(.wr-dialog[open]){overflow:hidden}
 .wr-preview{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#140c13;gap:12px;text-align:center;padding:15px;font:14px system-ui}
 .wr-preview img{max-width:100%;max-height:82%;min-height:0;object-fit:contain;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto;pointer-events:auto}
 .wr-preview button{width:44px;height:44px;flex:none;padding:10px}
+
+.wr-season:not(.fm-open) #forum-fab{overflow:visible!important}
+.wr-season .forum-fab-p{position:relative;overflow:visible}
+.wr-season .forum-fab-p:after{top:-16px;left:30%;width:29px;height:24px}
+.wr-dialog[open]{padding:0;touch-action:none;animation:wr-in .39s cubic-bezier(.2,.7,.3,1)}
+.wr-dialog .wr-frame{width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:0;background:radial-gradient(ellipse,var(--wr-bg),#130915);transition:background-color .5s}
+.wr-frame canvas{position:absolute;inset:0;object-fit:contain;width:min(100vw,49vh);height:auto;aspect-ratio:9/16;margin:auto;mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}
+@supports(height:100dvh){.wr-frame canvas{width:min(100vw,49dvh)}}
+@media(min-aspect-ratio:1/2){.wr-frame canvas{mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent),linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-composite:intersect}}
+.wr-dialog .wr-tools{top:calc(22px + var(--tg-content-safe-area-inset-top,0px));right:max(12px,50% - 260px)}
+.wr-progress{top:calc(13px + var(--tg-content-safe-area-inset-top,0px));max-width:540px;margin:auto;gap:3px}
+.wr-actions{position:absolute;bottom:max(14px,env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px));width:min(420px,92%);margin:0}
+.wr-dialog .wr-round,.wr-dialog .wr-tools button{background:#1408104d}
+.wr-dialog .wr-tools button{border-radius:50%;margin-left:5px}
+.wr-toast{bottom:16%;left:50%;width:max-content;transform:translateX(-50%)}
+.wr-sparks{position:absolute;inset:0;pointer-events:none;max-width:580px;margin:auto}
+.wr-sparks i{position:absolute;animation:wr-drift 6s infinite alternate ease-in-out;color:#ffe8b1;font-style:normal}
+.wr-paused .wr-sparks i{animation-play-state:paused}
+@keyframes wr-drift{0%{opacity:0;transform:translateY(-28px) rotate(0deg)}50%{opacity:1}100%{opacity:.15;transform:translateY(47px) rotate(90deg)}}
+.wr-loading svg{animation:wr-spin .8s linear infinite;border:2px solid;border-right-color:transparent;border-radius:50%;height:21px}
+.wr-loading svg path{display:none}
+@keyframes wr-spin{to{transform:rotate(360deg)}}
+@media(max-aspect-ratio:9/17){.wr-frame canvas{mask-image:linear-gradient(transparent,#000 6%,#000 94%,transparent)}}
+
+@media(prefers-reduced-motion:reduce){.wr-dialog[open],.wr-sparks i{animation:none}}
+
+.wr-dialog .wr-orbit{position:absolute;pointer-events:none;inset:0;margin:auto;width:min(99vw,48.5vh);aspect-ratio:1;border-radius:50%;translate:0 -9.5%;animation:wr-rotate 28s linear infinite}
+.wr-orbit:before,.wr-orbit:after{content:"";position:absolute;left:50%;top:2%;width:7px;height:7px;border-radius:50%;background:#fff9d8;box-shadow:0 0 9px 4px #ffd674,0 0 24px 8px #ffa75699}
+.wr-orbit:after{top:auto;bottom:2%}
+.wr-paused .wr-orbit{animation-play-state:paused}
+@keyframes wr-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.wr-orbit{display:none}}
