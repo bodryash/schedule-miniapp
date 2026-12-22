@@ -76,7 +76,7 @@ window.WinterRecap=(()=>{
     const hours=L("Часов занятий","Hours of class","课时","총 수업 시간");
     const labels=[[pairs,s.count],[days,s.days]];
     if(s.hours!=null)labels.push([hours,s.hours]);
-    const list=[{label:title(),value:String(s.count),caption:pairs,sub:L("Сколько всего случилось с сентября","Look how far you’ve come since September","九月以来的点点滴滴","9월부터 함께한 시간")}];
+    const list=[{label:title(),value:String(s.count),caption:pairs,sub:L("И это всего за один семестр","Look how far you’ve come since September","九月以来的点点滴滴","9월부터 함께한 시간")}];
     const weekday=new Intl.DateTimeFormat(LOCALE,{weekday:"long"}).format(new Date(2026,11,6+s.weekday[0]));
     list.push({label:L("Самый плотный день","Busiest weekday","最忙的一天","가장 바쁜 요일"),value:weekday[0].toUpperCase()+weekday.slice(1),caption:pairs+"  ·  "+s.weekday[1],sub:L("Теперь понятно, когда нужен кофе","Now you know when to get coffee","这一天最需要咖啡","커피가 필요한 날")});
     if(s.room)list.push({label:L("Второй дом","Home away from home","第二个家","제2의 집"),value:s.room[0],caption:L("Пар в этой аудитории","Classes in this room","在这里上课的次数","이 강의실에서 열린 수업")+"  ·  "+s.room[1],sub:L("Сюда уже можно без навигатора","You could find it with your eyes closed","闭着眼睛也能找到","눈 감고도 찾을 수 있어요")});
@@ -98,114 +98,112 @@ window.WinterRecap=(()=>{
   }
 
   // The same 9:16 artwork is used for playback and local PNG export.
-  const gold="#ffda8c",ivory="#fff3d8";
-  function paint(canvas,slide,index){
+  const gold="#aceaff",ivory="#f6fbff";
+  function context(canvas){
     const c=canvas.getContext("2d");
     c.setTransform(canvas.width/1080,0,0,canvas.height/1920,0,0);
-    const [base,light,shade]=[
-      ["#81152b","#e74938","#420821"],["#053d38","#16957c","#031926"],
-      ["#17304f","#4078c2","#090f27"],["#502049","#bd4670","#240c30"]
-    ][slide.summary?0:index%4];
-    const gradient=c.createRadialGradient(410,790,0,510,800,1220);
-    gradient.addColorStop(0,light);gradient.addColorStop(.55,base);gradient.addColorStop(1,shade);
-    c.fillStyle=gradient;c.fillRect(0,0,1080,1920);
-    let seed=1547;
+    c.clearRect(0,0,1080,1920);
+    return c;
+  }
+  function sky(canvas){
+    const c=context(canvas);
+    let seed=2026;
     const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-    function line(x,y,X,Y,color,width=2){
-      c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.strokeStyle=color;c.lineWidth=width;c.stroke();
+    const bg=c.createLinearGradient(0,0,0,1920);
+    ["#050e23","#142f58","#143866","#4c94c1","#aecfe5","#07162d"].forEach((v,i)=>bg.addColorStop([0,.34,.56,.73,.81,1][i],v));
+    c.fillStyle=bg;c.fillRect(0,0,1080,1920);
+    for(let i=0;i<1080;i+=2){
+      const y=240+Math.sin(i/195)*137+Math.sin(i/99)*41;
+      const beam=c.createLinearGradient(i,y-345-rand()*75,i,y+128);
+      beam.addColorStop(0,"#59e6ee00");beam.addColorStop(.74,"rgba(78,235,218,"+(.13+rand()*.10)+")");beam.addColorStop(1,"#6ca9ff00");
+      c.fillStyle=beam;c.fillRect(i,0,2,620);
     }
-    function dot(x,y,r,color){
-      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();
+    for(let i=0;i<450;i++){
+      const x=rand()*1080,y=rand()*1480,r=rand()*2.7;
+      c.fillStyle="rgba(255,255,255,"+(y>420&&y<1280?.17:.65)+")";
+      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
     }
-    function star(x,y,r){
-      c.save();c.translate(x,y);c.scale(.75,1);c.beginPath();c.moveTo(0,-r);
-      for(let k=0;k<4;k++){c.quadraticCurveTo(0,0,r,0);c.rotate(Math.PI/2)}
-      c.fillStyle=gold;c.fill();c.restore();
+    for(const [x,y,r] of [[147,354,20],[918,284,39],[875,337,11],[825,168,12],[97,1143,12],[984,955,17]]){
+      c.save();c.translate(x,y);c.scale(.62,1);c.fillStyle=ivory;c.beginPath();c.moveTo(0,-r);
+      for(let j=0;j<4;j++){c.quadraticCurveTo(0,0,r,0);c.rotate(Math.PI/2)}
+      c.fill();c.restore();
     }
-    for(let i=0;i<480;i++)dot(rand()*1080,rand()*1920,rand()*3,ivory+"65");
-    for(let i=0;i<26;i++){
-      const x=rand()*1080,y=rand()*1920;
-      if(y<300||y>1620||((x<125||x>955)&&y<1390))star(x,y,10+rand()*26);
+    function poly(color,points){
+      c.fillStyle=color;c.beginPath();for(const [x,y] of points)c.lineTo(x,y);c.closePath();c.fill();
     }
-    function pine(x,y,a){
-      c.save();c.translate(x,y);c.rotate(a);
-      line(0,0,440,0,gold+"a0",4);
-      for(let i=0;i<95;i++){
-        const t=i*4.5,h=(.6+rand()*.6)*(1-t/530);
-        for(const sign of [-1,1])line(t,0,t+110*h,sign*(60+rand()*65)*h,gold+(i%3?"77":"ca"),2);
-      }
-      c.restore();
-    }
-    pine(-30,1880,-1.28);pine(-30,1890,-.82);pine(1110,1890,-1.9);pine(1110,1890,-2.4);
-    function text(str,y,size,style="600",color=ivory,width=930,x=540){
-      c.fillStyle=color;c.textAlign="center";c.textBaseline="middle";
-      const serif=style.includes("italic")||style==="400";
-      c.font=style+" "+size+"px "+(serif?'Georgia, "Times New Roman", serif':'Arial, sans-serif');
-      c.fillText(String(str),x,y,width);
-    }
-    function wrap(str,y,size,maxLines,width=850,style="italic",color=ivory){
-      let lines;
-      do{
-        c.font=style+" "+size+"px Georgia,serif";lines=[""];
-        for(const word of String(str).split(/(\s+|(?=[\u3000-\u9fff]))/u)){
-          if(c.measureText(lines.at(-1)+word).width>width&&lines.at(-1).trim())lines.push(word);
-          else lines[lines.length-1]+=word;
-        }
-        if(lines.length<=maxLines&&lines.every(v=>c.measureText(v).width<=width))break;
-        size-=4;
-      }while(size>40);
-      lines.forEach((v,i)=>text(v.trim(),y+(i-(lines.length-1)/2)*size*1.07,size,style,color,width));
-    }
-    text(":P   /   2026",155,42,"bold",ivory,410,265);
-    line(540,0,540,256,gold,3);star(540,224,38);
-    c.strokeStyle=gold;c.lineWidth=4;c.beginPath();c.arc(540,291,23,Math.PI,2*Math.PI);c.stroke();
-    c.fillStyle=gold;c.fillRect(484,290,112,44);
-    for(let i=0;i<9;i++)line(492+i*12,291,492+i*12,333,shade+"66",4);
-    c.save();c.translate(540,857);
-    const ball=c.createRadialGradient(-190,-300,5,0,0,530);
-    ball.addColorStop(0,light);ball.addColorStop(.7,base);ball.addColorStop(.91,shade);ball.addColorStop(1,base);
-    dot(0,0,530,ball);
-    for(const r of [530,519,490]){
-      c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.strokeStyle=r===519?gold+"70":gold;c.lineWidth=r===530?5:2;c.stroke();
-    }
-    for(let i=0;i<144;i++){
-      c.rotate(Math.PI/72);dot(0,-505,i%6===0?5:2,gold);
-      if(i%18===0)star(0,-505,23);
-    }
-    c.restore();
-    if(slide.value?.includes(":")){
-      for(let i=0;i<60;i++){
-        const a=i*Math.PI/30,r=i%5?465:435;
-        line(540+Math.sin(a)*478,857+Math.cos(a)*478,540+Math.sin(a)*r,857+Math.cos(a)*r,gold,i%5?2:6);
+    for(let k=0;k<3;k++){
+      const profile=Array.from({length:91},(_,i)=>[i*12,1400+k*96+Math.sin(i*.114+k*3)*64+Math.cos(i*.23)*28-rand()*16]);
+      poly(["#749bbb","#3c6b93","#183e65"][k],[...profile,[1080,1920],[0,1920]]);
+      for(const [x,y] of profile){
+        const h=rand()*(k+1)*23;
+        poly(["#749bbb","#3c6b93","#183e65"][k],[[x-11,y+20],[x,y-h],[x+11,y+20]]);
       }
     }
-    star(540,460,42);
-    text(slide.label,565,50,"600",gold,685);
+    poly("#091e39",[[0,1530],[480,1690],[1080,1560],[1080,1920],[0,1920]]);
+    for(let i=0;i<90;i++){
+      const x=rand()*1080,edge=Math.abs(x-540)/540;
+      const y=1720-edge*122,h=(60+rand()*350)*edge**3+52;
+      for(let j=0;j<8;j++){
+        const w=h*(.042+j*.019),b=y-h+j*h*.115;
+        poly("#091e39",[[x,b],[x-w,b+h*.32],[x+w,b+h*.32]]);
+        if(h>170)poly("#a9d7f5",[[x,b],[x-w,b+h*.32],[x-w*.27,b+h*.15]]);
+      }
+    }
+    const fade=c.createLinearGradient(0,1640,0,1920);fade.addColorStop(0,"#050e2300");fade.addColorStop(1,"#050e23");
+    c.fillStyle=fade;c.fillRect(0,1640,1080,280);
+    label(c,":P   /   2026",540,220,46,500,ivory,700,true);
+    label(c,"bodryash.ru   ·   @FGPshedulebot",540,1760,39,904,"#d1e6ff",650);
+  }
+  function label(c,value,x,y,size,width,color=ivory,weight=700,display=false){
+    const font=display?"Unbounded":"Manrope";
+    c.textAlign="center";c.textBaseline="middle";c.fillStyle=color;
+    c.font=weight+" "+size+"px "+font+", system-ui, sans-serif";
+    const fit=Math.min(1,width/Math.max(1,c.measureText(value).width));
+    if(fit<1)c.font=weight+" "+Math.floor(size*fit)+"px "+font+", system-ui, sans-serif";
+    c.fillText(value,x,y);
+  }
+  function multiline(c,value,y,size,max,display=false){
+    let lines;
+    do{
+      lines=[""];c.font="700 "+size+"px "+(display?"Unbounded":"Manrope")+", system-ui, sans-serif";
+      for(const word of value.split(/(\s+|(?=[\u3000-\u9fff]))/u)){
+        if(lines.at(-1).trim()&&c.measureText(lines.at(-1)+word).width>922)lines.push(word);
+        else lines[lines.length-1]+=word;
+      }
+      if(lines.length<=max&&lines.every(v=>c.measureText(v.trim()).width<=928))break;
+      size-=3;
+    }while(size>32);
+    lines.forEach((v,i)=>label(c,v.trim(),540,y+(i-(lines.length-1)/2)*size*1.17,size,925,ivory,700,display));
+  }
+  function paint(canvas,slide,caption=false){
+    const c=context(canvas);
+    if(caption){
+      multiline(c,slide.sub,1180,56,2);
+      return;
+    }
+    label(c,slide.label,540,459,62,910,gold);
     if(slide.summary){
-      const rows=slide.summary;
-      rows.forEach(([label,value],i)=>{
-        const y=858+(i-(rows.length-1)/2)*165;
-        text(label,y,46,"600",ivory,405,390);
-        text(value,y,107,"italic",gold,254,786);
-        if(i<rows.length-1)line(213,y+79,867,y+79,gold+"77");
+      slide.summary.forEach(([name,value],i,arr)=>{
+        const y=790+(i-(arr.length-1)/2)*163;
+        label(c,name,310,y,53,468,ivory,600);
+        label(c,value,797,y,98,352,gold,700,true);
+        if(i<arr.length-1){c.fillStyle="#ffffff4a";c.fillRect(95,y+79,890,2)}
       });
     }else{
       if(slide.bars){
+        label(c,slide.value,540,601,108,920,ivory,700,true);
         const peak=Math.max(...slide.bars);
         slide.bars.forEach((v,j)=>{
-          const h=Math.max(5,v/peak*186),x=270+j*90;
-          c.fillStyle=v===peak?gold:ivory+"99";
-          c.fillRect(x-24,999-h,48,h);
-          text(new Intl.DateTimeFormat(LOCALE,{weekday:"short"}).format(new Date(2026,11,7+j)),1040,29,"600",ivory,79,x);
+          const height=Math.max(9,v/peak*175),x=159+127*j;
+          c.fillStyle=v===peak?"#83ffe0":"#ffffff55";
+          if(c.roundRect){c.beginPath();c.roundRect(x-40,882-height,80,height,16);c.fill()}else c.fillRect(x-40,882-height,80,height);
+          label(c,new Intl.DateTimeFormat(LOCALE,{weekday:"short"}).format(new Date(2026,11,7+j)),x,923,37,103);
         });
-        text(slide.value,695,117,"400",ivory,760);
-      }else wrap(slide.value,852,/^\d+$/.test(slide.value)?410:slide.value.includes(":")?250:130,3,875,"400");
-      text(slide.caption,1155,47,"600",ivory,682);
+      }else if(/^[0-9:]+$/.test(slide.value)){
+        label(c,slide.value,540,758,slide.value.includes(":")?278:403,940,ivory,700,true);
+      }else multiline(c,slide.value,745,130,3,true);
+      label(c,slide.caption,540,1010,56,905,"#a6f8eb",700);
     }
-    star(540,1252,35);star(479,1252,14);star(601,1252,14);
-    wrap(slide.sub,1510,66,2,835,"italic",ivory);
-    text("bodryash.ru",1720,48,"bold",gold);
-    text("@FGPshedulebot",1780,36,"500",ivory);
   }
   const paths={
     close:"M5 5l14 14M5 19L19 5",pause:"M8 5v14M16 5v14",play:"M7 4l12 8-12 8Z",
@@ -214,12 +212,16 @@ window.WinterRecap=(()=>{
   };
   const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="'+paths[k]+'"/></svg>';
   let modal;
-  function open(list){
+  async function open(list){
+    await Promise.allSettled(["700 60px Manrope","700 130px Unbounded"].map(font=>document.fonts.load(font,"Итоги Semester 2026")));
+
     if(modal?.open)return;
     const dialog=modal=el("dialog","wr-dialog");
     dialog.setAttribute("aria-label",title());
     const frame=el("div","wr-frame"),progress=el("div","wr-progress"),tools=el("div","wr-tools"),actions=el("div","wr-actions");
-    const canvas=el("canvas");canvas.width=1620;canvas.height=2880;
+    const canvas=el("canvas");
+    const scale=Math.min(120,Math.max(90,Math.ceil(Math.min(innerWidth,innerHeight*.49)*(devicePixelRatio||1)/9)));
+    canvas.width=scale*9;canvas.height=scale*16;
     canvas.setAttribute("role","img");canvas.setAttribute("aria-live","polite");
     const bars=list.map(()=>{const i=el("i"),b=el("b");i.append(b);progress.append(i);return b});
     const toast=el("div","wr-toast");toast.hidden=true;toast.setAttribute("role","status");
@@ -229,17 +231,21 @@ window.WinterRecap=(()=>{
       spark.style.cssText="left:"+(i%2?93+i%7:i%8)+"%;top:"+(i*31%97)+"%;animation-delay:-"+(i*.74)+"s;font-size:"+(11+i%11)+"px";
       sparks.append(spark);
     }
-    frame.append(canvas,el("div","wr-orbit"),sparks,progress,tools,toast);dialog.append(frame,actions);
+    const scene=canvas.cloneNode(false),note=canvas.cloneNode(false);
+    for(const layer of [scene,note]){layer.removeAttribute("role");layer.removeAttribute("aria-live");layer.setAttribute("aria-hidden","true")}
+    scene.className="wr-scene";
+    sky(scene);
+    frame.append(canvas,scene,note,sparks,progress,tools,toast);dialog.append(frame,actions);
     const button=(parent,k,label,fn,cls="")=>{
       const b=el("button",cls);b.innerHTML=icon(k);b.type="button";b.setAttribute("aria-label",label);
       b.onclick=fn;parent.append(b);return b;
     };
     let closing=false,uploading=false,request;
-    let n=0,elapsed=0,last=0,paused=reduced(),raf,notice,art;
+    let n=0,elapsed=0,last=0,paused=reduced(),raf,notice;
     const final=()=>n===list.length-1;
     const setPause=on=>{
       paused=on;last=0;dialog.classList.toggle("wr-paused",on);
-      if(art&&!final())on?art.pause():art.play();pause.innerHTML=icon(on?"play":"pause");
+      pause.innerHTML=icon(on?"play":"pause");
       pause.setAttribute("aria-label",on?L("Продолжить","Play","继续","재생"):L("Пауза","Pause","暂停","일시 정지"));
       cancelAnimationFrame(raf);if(!on&&!final())raf=requestAnimationFrame(tick);
     };
@@ -267,25 +273,27 @@ window.WinterRecap=(()=>{
       const dir=i>=n?1:-1;
       n=i;elapsed=last=0;toast.hidden=true;
       const slide=list[n];
-      const hue=["#81152b","#053d38","#17304f","#502049"][slide.summary?0:n%4];
-      frame.style.setProperty("--wr-bg",hue);
-      frame.querySelector(".wr-old")?.remove();
-      if(canvas.hasAttribute("aria-label")&&!reduced()&&canvas.animate){
-        const old=canvas.cloneNode(false);
-        old.getContext("2d").drawImage(canvas,0,0);
-        old.className="wr-old";old.setAttribute("aria-hidden","true");
-        frame.insertBefore(old,canvas.nextSibling);
-        old.animate([{opacity:1},{opacity:0,transform:"translateX("+(-dir*6)+"%) scale(1.05)"}],{duration:510,easing:"cubic-bezier(.22,.65,.26,1)"}).onfinish=()=>old.remove();
+      const animate=!reduced()&&canvas.animate;
+      const previous=canvas.hasAttribute("aria-label");
+      frame.querySelectorAll(".wr-old").forEach(layer=>layer.remove());
+      for(const [idx,layer] of [canvas,note].entries()){
+        const visible=getComputedStyle(layer).opacity;
+        for(const a of layer.getAnimations())a.cancel();
+        if(previous&&animate&&Number(visible)>.05){
+          const old=layer.cloneNode(false);
+          old.width=canvas.width;old.height=canvas.height;
+          old.getContext("2d").drawImage(layer,0,0,810,1440);
+          old.className="wr-old";old.setAttribute("aria-hidden","true");
+          frame.insertBefore(old,sparks);
+          const exit=old.animate([{opacity:Number(visible),transform:"translateY(0)"},{opacity:0,transform:"translateY("+(-dir*12)+"px)"}],
+            {duration:135,easing:"ease-in",fill:"forwards"});
+          exit.onfinish=()=>old.remove();
+        }
+        paint(layer,slide,idx===1);
+        if(animate)layer.animate([{opacity:0,transform:"translateY("+dir*18+"px)"},{opacity:1,transform:"translateY(0)"}],
+          {delay:(previous?140:0)+idx*80,duration:340,easing:"cubic-bezier(.18,.8,.25,1)",fill:"backwards"});
       }
-      paint(canvas,slide,n);
       canvas.setAttribute("aria-label",[slide.label,slide.value,slide.caption,slide.summary?.flat().join(" "),slide.sub].filter(Boolean).join(". "));
-
-      art?.cancel();
-      if(!reduced()&&canvas.animate)art=canvas.animate([
-        {opacity:.7,transform:"translateX("+dir*9+"%) scale(1.045)"},
-        {opacity:1,transform:"translateX(0) scale(1)",offset:.11},
-        {opacity:1,transform:"scale(1.022)"}
-      ],{duration:5600,easing:"linear",fill:"forwards"});
       bars.forEach((b,j)=>b.style.transform="scaleX("+(j<n||final()?1:0)+")");
       pause.hidden=final();replay.hidden=!final()||list.length===1;
       setPause(paused);
@@ -294,6 +302,15 @@ window.WinterRecap=(()=>{
     async function exportSlide(share){
       if(uploading||closing)return;
       setPause(true);
+      const poster=canvas.cloneNode(false);
+      poster.width=1620;poster.height=2880;
+      sky(poster);
+      const layer=poster.cloneNode(false);
+      for(const caption of [false,true]){
+        paint(layer,list[n],caption);
+        poster.getContext("2d").drawImage(layer,0,0);
+      }
+      layer.width=0;
       if(share&&tg?.initData&&tg.isVersionAtLeast?.("7.8")&&tg.shareToStory){
         uploading=true;
         const btn=actions.querySelector(".wr-share");
@@ -301,8 +318,8 @@ window.WinterRecap=(()=>{
         try{
           const host="https://fgp-schedule-beta.bodryash.workers.dev/recap/";
           request=new AbortController();
-          let jpg=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));
-          if(jpg?.size>900000)jpg=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.84));
+          let jpg=await new Promise(resolve=>poster.toBlob(resolve,"image/jpeg",.94));
+          if(jpg?.size>900000)jpg=await new Promise(resolve=>poster.toBlob(resolve,"image/jpeg",.84));
           if(!jpg||closing)throw Error("canvas");
           const timeout=setTimeout(()=>request.abort(),12000);
           let reply;
@@ -321,7 +338,7 @@ window.WinterRecap=(()=>{
         }finally{uploading=false;btn.disabled=false;btn.classList.remove("wr-loading")}
         return;
       }
-      const pic=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+      const pic=await new Promise(resolve=>poster.toBlob(resolve,"image/png"));
       if(!pic)return;
       const file=new File([pic],"semester-2026-"+(n+1)+".png",{type:"image/png"});
       if(share&&navigator.canShare?.({files:[file]})){
@@ -447,11 +464,11 @@ window.WinterRecap=(()=>{
       mark.setAttribute("aria-label",L("Нажми пять раз","Tap five times","点按五次","다섯 번 누르세요"));
       mark.onclick=gift;
       const b=el("button","wr-launch"),inner=el("span");
-      inner.append(el("strong","",title()),el("small","",L("Твоя осень в цифрах","Your autumn in numbers","用数字回顾秋季","숫자로 보는 가을")+"  ·  2026"));
+      inner.append(el("strong","",title()),el("small","",L("С сентября по декабрь","September to December","九月至十二月","9월부터 12월까지")+"  ·  2026"));
       b.innerHTML=icon("arrow");b.prepend(inner);host.append(mark,b);
       b.onclick=()=>{
         const s=stats(activeGroup());
-        open(s.count?slides(s):[{label:title(),value:"2027",caption:L("За осень нет данных","No autumn classes found","没有秋季课程数据","가을 수업 기록이 없어요"),sub:L("Пусть в новом году будет больше свободного времени!","Here’s to more free time!","祝你有更多自由时间！","새해에는 여유가 가득하기를!")}]);
+        open(s.count?slides(s):[{label:title(),value:"2027",caption:L("За семестр нет данных","No semester data","暂无学期数据","학기 데이터가 없어요"),sub:L("Пусть в новом году будет больше свободного времени!","Here’s to more free time!","祝你有更多自由时间！","새해에는 여유가 가득하기를!")}]);
       };
     }
     const brand=document.querySelector(".web-brand-mark");
