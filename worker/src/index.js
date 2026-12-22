@@ -5771,6 +5771,37 @@ export default {
 
     const message = update.message;
     const text = message?.text ?? "";
+    const shadowList = /^\/(?:shadowbans|shadowbanlist)(?:@FGPshedulebot)?(?:\s+(\d{1,8}))?\s*$/i.exec(text);
+    if (shadowList) {
+      if (!env.OWNER_ID || message.chat.type !== "private" || !isOwner(env,message.from?.id) ||
+          !isOwner(env,message.chat.id)) return new Response("ok");
+      const size = 15;
+      const filter = "f.key GLOB 'schedule_restriction:[1-9]*' AND f.key <> ?";
+      const ownerKey = "schedule_restriction:" + env.OWNER_ID;
+      const {total} = await env.STATS.prepare("SELECT COUNT(*) AS total FROM forum_settings f WHERE "+filter).bind(ownerKey).first();
+      const pages = Math.max(1,Math.ceil(total/size));
+      const page = Math.min(pages,Math.max(1,Number(shadowList[1]||1)));
+      const offset = (page-1)*size;
+      const lines = [total ? "Активные теневые баны · "+total : "Активных теневых банов нет."];
+      if (total) {
+        const {results} = await env.STATS.prepare(
+          "SELECT substr(f.key,length('schedule_restriction:')+1) AS uid, f.value AS stamp, u.name, u.username FROM forum_settings f "+
+          "LEFT JOIN users u ON u.id=CAST(substr(f.key,length('schedule_restriction:')+1) AS INTEGER) WHERE "+filter+
+          " ORDER BY f.value DESC,f.key LIMIT ? OFFSET ?"
+        ).bind(ownerKey,size,offset).all();
+        const fmt = new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
+        for (const row of results) {
+          const name = Array.from((row.name||"Без имени").replace(/\s+/g," ")).slice(0,48).join("");
+          const user = row.username ? " @"+row.username.slice(0,32) : "";
+          const date = Date.parse(row.stamp);
+          lines.push((offset+lines.length)+". "+name+user+"\nID "+row.uid+" · "+(Number.isFinite(date)?fmt.format(date)+" МСК":"дата неизвестна"));
+        }
+        if (pages>1) lines.push("Страница "+page+" из "+pages+(page<pages?" · /shadowbans "+(page+1):""));
+        lines.push("Снять бан — /unshadowban ID");
+      }
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:lines.join("\n\n"),protect_content:true});
+      return new Response("ok");
+    }
     const restriction = /^\/(shadowban|unshadowban)(?:@FGPshedulebot)?(?:\s+([^\s]+))?\s*$/i.exec(text);
     if (restriction && message.chat.type === "private" && isOwner(env, message.from?.id)) {
       const target = restriction[2] || "";
