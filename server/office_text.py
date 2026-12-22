@@ -37,6 +37,16 @@ def tables(path):
             for row in xml(z, name).findall('.//{*}sheetData/{*}row'):
                 cells = []
                 for cell in row.findall('{*}c'):
+                    # Sparse rows omit empty cells. Use addresses, never shift groups.
+                    ref = re.fullmatch(r'([A-Z]{1,3})\d+', cell.get('r', ''))
+                    if not ref:
+                        raise ValueError('missing column address')
+                    col = 0
+                    for letter in ref[1]:
+                        col = col * 26 + ord(letter) - 64
+                    if col <= len(cells) or col > 512:
+                        raise ValueError('unsupported column')
+                    cells.extend([''] * (col - len(cells) - 1))
                     if cell.find('{*}f') is not None:
                         raise ValueError('formula needs review')
                     val = cell.findtext('{*}v') or ''
@@ -44,7 +54,7 @@ def tables(path):
                         val = strings[int(val)]
                     elif cell.get('t') == 'inlineStr':
                         val = value(cell)
-                    cells.append(val.strip())
+                    cells.append(' '.join(val.split()))
                 yield '\t'.join(cells)
 
 

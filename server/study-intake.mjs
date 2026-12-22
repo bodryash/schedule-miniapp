@@ -1,3 +1,4 @@
+import {destination,sheetLink,sheetData,matrixSessions} from "./intake-input.mjs";
 import {proposals} from "./mag-review.mjs";
 import {organize} from "./intake-ai.mjs";
 import {lookup,identify,sessionHeader,sessionTable} from "./intake-match.mjs";
@@ -82,40 +83,74 @@ export function useDraftStore(db){
     delete(id){db.prepare("DELETE FROM intake_drafts WHERE id=?").run(id)}
   };
   prune();
+  db.exec("CREATE TABLE IF NOT EXISTS intake_waiting (uid TEXT PRIMARY KEY,payload TEXT NOT NULL,expires INTEGER NOT NULL)");
+  const clear=()=>db.prepare("DELETE FROM intake_waiting WHERE expires<=?").run(Date.now());
+  clear();
+  waiting={
+    get(uid){clear();const row=db.prepare("SELECT payload FROM intake_waiting WHERE uid=?").get(String(uid));return row&&JSON.parse(row.payload)},
+    set(uid,item){
+      clear();
+      db.prepare("INSERT OR REPLACE INTO intake_waiting VALUES(?,?,?)").run(String(uid),JSON.stringify(item),item.until);
+      db.exec("DELETE FROM intake_waiting WHERE uid IN (SELECT uid FROM intake_waiting ORDER BY expires DESC LIMIT -1 OFFSET 500)");
+    },
+    delete(uid){db.prepare("DELETE FROM intake_waiting WHERE uid=?").run(String(uid))}
+  };
 }
 const reviewing=new Set();
 let queue=Promise.resolve();
 let busy=false;
 const team="\n\n— Команда :Расписания";
-const waiting=new Map();
+let waiting=new Map();
 export async function complete(uid,text,send){
   const item=waiting.get(uid);
   if(!item||item.until<Date.now()||!text)return false;
-  const target=identify(text,item.hint);
-  if(!target)return false;
+  if(text.length>250||/https?:|рассыл|разошли|[;\n]/i.test(text))return false;
+  const target=item.hint?identify(text,item.hint):destination([item.caption,text].filter(Boolean).join(" "))||destination(text);
+  if(!target){
+    if(!/(?:^|\s)\d{3}(?:\s|$)|групп|курс/i.test(text))return false;
+    await send(uid,"Не могу однозначно выбрать группу. Напиши вуз, факультет, курс и одну группу вместе, например «МГУ ВМК 1 курс 101». Если факультета ещё нет в каталоге, команда проверит заявку вручную."+team);
+    return true;
+  }
   waiting.delete(uid);
   if(item.hint){
     const title=item.hint[2]+" · "+target.group;
     await send(uid,"Этот файл уже подключён. Спасибо! Поделись расписанием с одногруппниками."+team,null,{...target,title});
     return true;
   }
-  await offer(uid,target,item.csv,send,item.owner);
+  const csv=item.matrix?item.matrix[target.group]:item.csv;
+  if(!csv){
+    await send(item.owner,"Не разобрал колонку "+target.group+" · "+target.faculty+" · id "+uid+". Проверь исходную таблицу."+team);
+    await send(uid,"Не получилось точно прочитать твою колонку. Пришли отдельный скриншот группы вместе с датами."+team);
+    return true;
+  }
+  try{await offer(uid,target,csv,send,item.owner)}catch(e){waiting.set(uid,item);throw e}
   return true;
 }
 
+const reading=new Map();
+export function beginIntake(uid,caption=""){
+  const ticket={caption,until:Date.now()+120000};
+  reading.set(String(uid),ticket);
+  for(const [key,r] of reading)if(r.until<Date.now())reading.delete(key);
+  return ticket;
+}
 export function preview(...args){
-  const task=queue.then(()=>processUpload(...args));
+  const id=String(args[0]);
+  const ticket=args[7]||beginIntake(id,args[1]);
+  args[7]=ticket;
+  const task=queue.then(()=>processUpload(...args)).finally(()=>{
+    if(reading.get(id)===ticket)reading.delete(id);
+  });
   queue=task.catch(()=>{});
   return task;
 }
-async function processUpload(uid,caption,path,data,send,owner,aiKey){
+async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
   if(!uid)return;
   if(data.length>5000000)return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
   waiting.delete(uid);
   const hint=lookup(data);
-  const raw=/^([a-z0-9-]{2,60})\s+([1-6])\s+([\p{L}\d_-]{1,32})$/iu.exec(caption.trim());
-  const target=raw&&!hint?{faculty:raw[1],course:Number(raw[2]),group:raw[3]}:identify(caption,hint);
-  let csv;
+  const target=hint?identify(caption,hint):destination(caption);
+  let csv,matrix;
   if(!hint){
 
     busy=true;
@@ -123,11 +158,12 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey){
       const text=await read(path,data).catch(()=>"");
       const grid=await scanGrid(path);
       csv=sessionTable(text)||table(text)||gridCSV(grid);
-      if(!csv&&owner){
+      if(!csv)matrix=matrixSessions(text);
+      if(!csv&&!matrix&&owner){
         const organized=await organize(text,uid,aiKey).catch(()=>null);
         if(organized)csv=sessionTable(organized)||table(organized);
       }
-      if(!csv){
+      if(!csv&&!matrix){
         const {times,dates}=extractClues(text);
         const cells=grid;
         if(owner){
@@ -143,24 +179,29 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey){
     }finally{busy=false;}
   }
 
-  if(target&&!hint)return offer(uid,target,csv,send,owner);
-  for(const [id,d] of waiting)if(d.until<Date.now())waiting.delete(id);
+  if(!hint&&!matrix&&(target||ticket.target))return offer(uid,target||ticket.target,csv,send,owner);
+  if(waiting instanceof Map)for(const [id,d] of waiting)if(d.until<Date.now())waiting.delete(id);
   if(waiting.size>=500)waiting.delete(waiting.keys().next().value);
-  waiting.set(uid,{hint,csv,owner,until:Date.now()+1800000});
-  if(hint&&target)return complete(uid,caption,send);
+  waiting.set(uid,{hint,csv,matrix,owner,caption:caption.slice(0,250),until:Date.now()+1800000});
+  if((hint||matrix)&&(target||ticket.reply))return complete(uid,target?caption:ticket.reply,send);
   await send(uid,(hint?"Узнал файл — "+hint[2]+". Напиши номер своей группы, пришлю ссылку.":"Таблицу прочитал. Укажи факультет, курс и группу одним сообщением, например «МПГУ ФНО 2 курс 204 группа».")+team);
 }
 
 async function offer(uid,{faculty,course,group},csv,send,owner){
   if(!owner||drafts.size>=500)return send(uid,"Файл сохранён для ручной проверки."+team);
   const session=csv.startsWith(sessionHeader);
-  const title=faculty+" · "+course+" курс · "+group;
+  const entry=globalThis.SCHEDULE_READ_DATA?.("data/tenants.json")?.find(t=>t.id===faculty);
+  const title=(entry?entry.university+" · "+(entry.faculty||entry.short):faculty)+" · "+course+" курс · "+group;
   const summary=title+(session?"\nСессия по датам":"\nКаждую неделю, без подгрупп")+"\n\n"+csv;
-  if(faculty.toLowerCase()==="msu-fgp"||csv.split("\n").slice(1).some(row=>{
+  const catalog=globalThis.SCHEDULE_READ_DATA?.("data/"+faculty+"/groups.json");
+  const known=catalog?.some(g=>String(g.id).toLowerCase()===group.toLowerCase());
+  if(faculty.toLowerCase()==="msu-fgp"||(catalog&&session!==known)||csv.split("\n").slice(1).some(row=>{
     const [,time,subject,type,,room]=row.split(";");
     return !subject||!type||!room||time==="?"||/[?]|уточн|предварит|подгруп|проект/i.test(row);
   })){
-    await send(owner,"Требуется ручная проверка · id "+uid+"\n"+summary+team);
+    const reason=faculty==="msu-fgp"?"У ФГП отдельный формат расписания.":catalog&&session!==known?
+      (session?"Группа не найдена.":"У группы уже есть расписание, нужна сверка изменений."):"Проверь время, аудитории и подгруппы.";
+    await send(owner,"Требуется ручная проверка · id "+uid+"\n"+reason+"\n"+summary+team);
     return send(uid,"Передал расписание команде для проверки."+team);
   }
   const key=randomUUID();
@@ -217,7 +258,14 @@ export async function review(uid,owner,key,yes,send,publish,approve){
   if(!owner||String(uid)!==String(owner)||reviewing.has(key))return "Черновик недоступен.";
   const d=drafts.get(key);
   if(!d||d.until<=Date.now()){drafts.delete(key);return "Черновик недоступен."}
-  if(!yes){drafts.delete(key);return "Публикация отменена. Оригинал сохранён."}
+  if(!yes){
+    drafts.delete(key);
+    if(d.uid&&String(d.uid)!==String(owner)&&!d.reviewName&&!d.existing){
+      try{await send(d.uid,"Черновик не опубликован. Пришли актуальную таблицу с вузом, факультетом, курсом и группой."+team)}
+      catch{return "Отменено. Не удалось уведомить отправителя."}
+    }
+    return "Публикация отменена. Оригинал сохранён.";
+  }
   reviewing.add(key);
   try{
     if(d.reviewName){
@@ -277,4 +325,38 @@ export function extractClues(text){
     if(matches.length===2&&matches[0]<matches[1])slots.push(matches.join("–"));
   }
   return {times:[...new Set(times)],dates,slots};
+}
+
+const fetching=new Set(), recent=new Map();
+export async function intakeText(uid,text,send,owner,aiKey){
+  if(!uid||!owner||!text||text.startsWith("/")||/рассылк|разошли/i.test(text))return false;
+  const current=reading.get(String(uid));
+  if(current&&current.until>Date.now()&&text.length<=200&&!/[;\n]|https?:/i.test(text)){
+    const target=destination(current.caption+" "+text)||destination(text);
+    if(target&&!destination(current.caption)){
+      current.target=target;
+      current.reply=text;
+      await send(uid,"Запомнил группу "+target.group+". Ещё читаю файл."+team);
+      return true;
+    }
+  }
+  const link=sheetLink(text);
+  const lines=text.trim().split(/\r?\n/);
+  const caption=lines.length>1&&/[;\t|]|\d{2}\.\d{2}\.20\d\d/.test(text)&&destination(lines[0])?lines.shift():"";
+  const body=lines.join("\n");
+  const plain=caption&&lines.every(line=>/^\d{2}\.\d{2}\.20\d\d\s+\d{1,2}:\d\d\s+.*(?:экзамен|зач[её]т|консультация)/i.test(line));
+  if(!link&&!plain&&!sessionTable(body)&&!table(body)&&!matrixSessions(body))return complete(uid,text,send);
+  if(fetching.has(uid)||fetching.size>=8||Date.now()-(recent.get(uid)||0)<10000){
+    await send(uid,"Подожди 10 секунд и пришли таблицу ещё раз."+team);return true;
+  }
+  fetching.add(uid);
+  for(const [id,t] of recent)if(Date.now()-t>10000)recent.delete(id);
+  recent.set(uid,Date.now());
+  try{
+    const data=link?await sheetData(link):Buffer.from(body);
+    await preview(uid,link?link.caption:caption,"input.tsv",data,send,owner,aiKey);
+  }catch{
+    await send(uid,"Не удалось обработать таблицу. Пришли файл XLSX, PDF или скриншот с группой."+team);
+  }finally{fetching.delete(uid)}
+  return true;
 }

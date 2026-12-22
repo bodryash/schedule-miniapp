@@ -4246,8 +4246,8 @@ async function offerUpdate(env, message, document) {
   )
     .bind(document.file_id, document.file_name || "", who || "", new Date().toISOString())
     .first();
-  if (!env.GITHUB_TOKEN) return;
-  await fetch(`https://api.github.com/repos/${REPO}/dispatches`, {
+  if (!env.GITHUB_TOKEN) throw Error("missing token");
+  const dispatched=await fetch(`https://api.github.com/repos/${REPO}/dispatches`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -4266,6 +4266,7 @@ async function offerUpdate(env, message, document) {
       },
     }),
   });
+  if(!dispatched.ok)throw Error("probe");
 }
 
 /* ---------- Запрет открывать расписание ---------- */
@@ -5543,19 +5544,21 @@ export default {
     }
 
     const pdf = update.callback_query?.data?.match(/^pdf:(\d+)$/);
-    if (pdf || update.callback_query?.data === "pdfskip") {
+    const skipPdf=update.callback_query?.data?.match(/^pdfskip:(\d+)$/);
+    if (pdf || skipPdf || update.callback_query?.data === "pdfskip") {
       const query = update.callback_query;
       const owner = isOwner(env, query.from?.id);
       let notice = "Недоступно";
-      if (owner) {
+      if (owner && query.message?.chat.type==="private" && query.message.chat.id===query.from.id) {
         if (pdf) {
-          const row = await env.STATS.prepare("SELECT file_id, name FROM pending_pdfs WHERE id = ?")
-            .bind(Number(pdf[1]))
+          const row = await env.STATS.prepare("DELETE FROM pending_pdfs WHERE id = ? AND created > ? RETURNING file_id, name")
+            .bind(Number(pdf[1]),new Date(Date.now()-86400000).toISOString())
             .first();
           notice = row
             ? await startUpdate(env, { file_id: row.file_id, file_name: row.name })
             : "Файл потерялся, перешлите его боту вручную.";
         } else {
+          if(skipPdf)await env.STATS.prepare("DELETE FROM pending_pdfs WHERE id = ?").bind(Number(skipPdf[1])).run();
           notice = "Пропустил.";
         }
       }
@@ -5967,7 +5970,10 @@ ${invite}`,
     if(message?.chat?.type==="private" && message.from?.id && !message.from.is_bot){
       human=await humanMode(env.STATS,message.from.id);
       if(!human && message.text && !message.forward_origin && !text.startsWith("/") && env.finishIntake &&
-         await env.finishIntake(message.from.id,text).catch(()=>false))return new Response("ok");
+         await env.finishIntake(message.from.id,text).catch(()=>false)){
+        await Promise.resolve(globalThis.SCHEDULE_SAVE_NOTE?.(message.from,text,false)).catch(()=>{});
+        return new Response("ok");
+      }
       if(!message.forward_origin && await switchMode(env.STATS,message,(text,reply_markup)=>
         callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text,reply_markup}))) return new Response("ok");
       if(/^\/start$/.test(text))await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,
@@ -6084,7 +6090,7 @@ ${invite}`,
 
     if (!castMedia && message?.chat?.type==="private" && message.from?.id && isOwner(env,message.from.id)
         && !message.forward_origin && !message.forward_from && !message.forward_date && !message.caption?.startsWith("/")
-        && globalThis.SCHEDULE_SAVE_FILE && (message.photo?.length || /\.(?:docx|xlsx|txt|csv|tsv|png|jpe?g)$/i.test(message.document?.file_name||""))) {
+        && globalThis.SCHEDULE_SAVE_FILE && (message.photo?.length || (/\.pdf$/i.test(message.document?.file_name||"") && /курс|групп/i.test(message.caption||"") && !/фгп|глобальных процессов/i.test(message.caption)) || /\.(?:docx|xlsx|txt|csv|tsv|png|jpe?g)$/i.test(message.document?.file_name||""))) {
       const file=message.document||{...message.photo.at(-1),file_name:"photo.jpg"};
       try {
         await globalThis.SCHEDULE_SAVE_FILE({...file,directSubmission:true},message.from,message.caption||"");
@@ -6146,13 +6152,13 @@ ${invite}`,
         }).catch(() => {});
       } else if (watched) {
         // Чат курса: в сам чат не отвечаем ни при каких условиях.
-        if (pdf) await offerUpdate(env, message, document);
+        if (pdf) await offerUpdate(env, message, document).catch(()=>console.warn("PDF probe unavailable"));
       } else if (message.chat.type === "private") {
         await callTelegram(env.BOT_TOKEN, "sendMessage", {
           chat_id: message.chat.id,
           text: owner
             ? pdf
-              ? await startUpdate(env, document)
+              ? await offerUpdate(env,message,document).then(()=>"PDF передан на проверку ФГП. Обновление только после подтверждения.").catch(()=>"Не удалось передать PDF на проверку. Повтори отправку.")
               : "Это не PDF. Пришлите файл расписания."
             : "Файл получил. Напиши вуз, факультет, курс и группу, если ещё не указал. Можно следующим сообщением. Если таблицу удастся разобрать, пришлю черновик на проверку.\n\n— Команда :Расписания",
         });

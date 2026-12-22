@@ -79,7 +79,7 @@ jobs:
               markup = json.dumps({
                   "inline_keyboard": [
                       [{"text": "🔄 Обновить расписание", "callback_data": f"pdf:{os.environ['PENDING']}"}],
-                      [{"text": "Пропустить", "callback_data": "pdfskip"}],
+                      [{"text": "Пропустить", "callback_data": "pdfskip:"+os.environ["PENDING"]}],
                   ]
               })
 

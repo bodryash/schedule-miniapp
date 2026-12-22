@@ -5,7 +5,7 @@
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
-import {stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,complete} from "./study-intake.mjs";
+import {stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -97,7 +97,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:2,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -394,13 +394,14 @@ async function sendIntake(chat_id,text,key,target) {
   if(!res.ok)throw Error("intake message");
   return (await res.json()).result;
 }
-env.finishIntake=(id,text)=>complete(id,text,sendIntake);
+env.finishIntake=(id,text)=>intakeText(id,text,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY);
 import {sendCard,serveCard} from "./widget-card.mjs";
 env.dayCard=(id,data,messageId)=>sendCard(env,id,data,messageId);
 env.reviewIntake=(uid,key,yes,publish)=>review(uid,env.OWNER_ID,key,yes,sendIntake,publish,name=>publishReview(name,env.GITHUB_TOKEN));
 
 async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
+  const ticket=document.directSubmission&&from?.id?beginIntake(from.id,caption):null;
   const t0 = Date.now();
   let info;
   try {
@@ -426,7 +427,10 @@ async function saveFile(document, from, caption, created = Date.now()) {
   const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
   if(env.OWNER_ID && from?.id && document.directSubmission) {
-    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY).catch(()=>console.warn("Preview unavailable"));
+    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY,ticket).catch(async()=>{
+      console.warn("Preview unavailable");
+      await sendIntake(from.id,"Файл сохранён, но автоматический разбор не завершился. Передал на проверку.\n\n— Команда :Расписания").catch(()=>{});
+    });
   }
   console.log(`Файл сохранён во входящие: ${stamp}_${safe} (${data.length} байт, ${Date.now() - t0} мс)`);
   writeFileSync(
