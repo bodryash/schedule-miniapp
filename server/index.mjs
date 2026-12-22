@@ -5,7 +5,8 @@
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
-import {stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
+import {destination as pdfTarget} from "./intake-input.mjs";
+import {autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -98,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:5,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:6,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -922,6 +923,24 @@ const server = createServer(async (req, res) => {
         const sent=await stageMatrix(env.OWNER_ID,data.faculty,data.table,sendIntake);
         res.writeHead(sent?200:409,{"content-type":"application/json"});
         res.end(JSON.stringify({ok:!!sent,at:sent?.date,mid:sent?.message_id,text:sent?.text}));return;
+      }
+      if(data.replayPdf && String(data.id)===String(env.OWNER_ID)){
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        try{
+          const name=data.replayPdf;
+          if(!/^[\p{L}\d_. -]+\.pdf$/iu.test(name)||!readdirSync(INBOX).includes(name))throw Error("file");
+          const path=join(INBOX,name);
+          const meta=JSON.parse(readFileSync(path+".json","utf8"));
+          const uid=meta.from.id;
+          const reply=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>String(m.id)===String(uid)&&Date.parse(m.at)>=Date.parse(meta.at)&&Date.parse(m.at)-Date.parse(meta.at)<1800000&&pdfTarget(m.text));
+          const target=pdfTarget(meta.caption)||pdfTarget(reply?.text);
+          const item=await autoSession(path,target,uid,env.STUDY_AI_KEY);
+          const digest=(await import("node:crypto")).createHash("sha256").update(JSON.stringify(item)).digest("hex");
+          if(data.expected!==digest){res.end(JSON.stringify({digest,item}));return}
+          const sent=await stageChecked(uid,env.OWNER_ID,item,sendIntake);
+          res.end(JSON.stringify({ok:true,at:sent.date,text:sent.text,mid:sent.message_id}));
+        }catch(e){res.end(JSON.stringify({ok:false,error:String(e.message).slice(0,120)}))}
+        return;
       }
       if(data.checkedDraft && String(data.id)===String(env.OWNER_ID)){
         const items=JSON.parse(readFileSync(join(here,"review-dec20.json"),"utf8"));

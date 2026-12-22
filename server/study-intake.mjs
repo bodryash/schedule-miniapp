@@ -1,3 +1,4 @@
+import {pdfGrid,interpret} from "./pdf-session.mjs";
 import {prepare,example,isGrid} from "./faculty-intake.mjs";
 import {destination,sheetLink,sheetData,matrixSessions,matrixReport,compareMatrix} from "./intake-input.mjs";
 import {proposals} from "./mag-review.mjs";
@@ -147,7 +148,17 @@ async function stageFaculty(uid,text,item,send){
   await send(uid,"Спасибо! Отправил на подтверждение владельцу. Сообщу после публикации."+team);
   return true;
 }
-export async function complete(uid,text,send){
+export async function autoSession(path,target,uid,key,grid){
+  const catalog=globalThis.SCHEDULE_READ_DATA?.("data/tenants.json");
+  const entry=catalog?.find(t=>t.id===target?.faculty&&t.path);
+  if(!entry||entry.id==="msu-fgp"||!globalThis.SCHEDULE_READ_DATA("data/"+entry.id+"/groups.json")?.some(g=>g.id===target.group&&Number(g.course)===target.course))throw Error("unknown group");
+  const item=await interpret(grid||await pdfGrid(path),target,uid,key);
+  item.title=entry.university+" · "+(entry.short||entry.faculty)+" · "+target.course+" курс · "+target.group;
+  const live=globalThis.SCHEDULE_READ_DATA("data/"+entry.id+"/schedule.json");
+  if(!live?.lessons||live.lessons.some(l=>l.group===target.group&&item.events.some(([date,time])=>l.dates?.includes(date)&&l.start===time)))throw Error("schedule conflict");
+  return item;
+}
+export async function complete(uid,text,send,aiKey){
   const item=waiting.get(uid);
   if(!item||item.until<Date.now()||!text)return false;
   if(item.manual){
@@ -160,7 +171,7 @@ export async function complete(uid,text,send){
     await send(uid,"Спасибо! Передал уточнение вместе с файлом на проверку. Повторно отправлять его не нужно."+team);
     return true;
   }
-  if(!item.hint&&detailed(text)&&text.length<=500&&!/[;\n]|https?:/i.test(text))return stageFaculty(uid,text,item,send);
+  if(!item.pdf&&!item.hint&&detailed(text)&&text.length<=500&&!/[;\n]|https?:/i.test(text))return stageFaculty(uid,text,item,send);
   if(item.grid){
     if(!/курс|групп|\d{3}/i.test(text))return false;
     await send(uid,instructions+team);return true;
@@ -176,6 +187,17 @@ export async function complete(uid,text,send){
   if(item.hint){
     const title=item.hint[2]+" · "+target.group;
     await send(uid,"Этот файл уже подключён. Спасибо! Поделись расписанием с одногруппниками."+team,null,{...target,title});
+    return true;
+  }
+  if(item.pdf){
+    const plan=await autoSession(null,target,uid,aiKey,item.pdf).catch(()=>null);
+    if(!plan){
+      await send(item.owner,"Проверь PDF вручную · "+item.file+" · "+target.faculty+" · "+target.group+" · id "+uid+team);
+      await send(uid,"Передал файл и группу на ручную проверку."+team);
+    }else{
+      await stageChecked(uid,item.owner,plan,send);
+      await send(uid,"Расписание группы "+target.group+" отправлено владельцу на подтверждение. "+plan.note+team);
+    }
     return true;
   }
   const csv=item.matrix?item.matrix[target.group]:item.csv;
@@ -216,6 +238,14 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
 
     busy=true;
     try{
+      if(owner&&aiKey&&/\.pdf$/i.test(path)){
+        const pdf=await pdfGrid(path).catch(()=>null);
+        if(pdf){
+          waiting.set(uid,{pdf,owner,file:String(path).split(/[\\/]/).pop(),caption:caption.slice(0,250),until:Date.now()+1800000});
+          if(target||ticket.reply)return complete(uid,target?caption:ticket.reply,send,aiKey);
+          return send(uid,"Вижу таблицу сессии. Напиши вуз, факультет, курс и группу одним сообщением."+team);
+        }
+      }
       const text=await read(path,data).catch(()=>"");
       if(text.length<=64000&&isGrid(text)){
         const item={grid:text,owner,until:Date.now()+1800000};
@@ -455,7 +485,7 @@ export async function intakeText(uid,text,send,owner,aiKey){
   const caption=lines.length>1&&/[;\t|]|\d{2}\.\d{2}\.20\d\d/.test(text)&&(destination(lines[0])||detailed(lines[0])&&/курс/i.test(lines[0]))?lines.shift():"";
   const body=lines.join("\n");
   const plain=caption&&lines.every(line=>/^\d{2}\.\d{2}\.20\d\d\s+\d{1,2}:\d\d\s+.*(?:экзамен|зач[её]т|консультация)/i.test(line));
-  if(!link&&!plain&&!isGrid(body)&&!sessionTable(body)&&!table(body)&&!matrixSessions(body))return complete(uid,text,send);
+  if(!link&&!plain&&!isGrid(body)&&!sessionTable(body)&&!table(body)&&!matrixSessions(body))return complete(uid,text,send,aiKey);
   if(fetching.has(uid)||fetching.size>=8||Date.now()-(recent.get(uid)||0)<10000){
     await send(uid,"Подожди 10 секунд и пришли таблицу ещё раз."+team);return true;
   }

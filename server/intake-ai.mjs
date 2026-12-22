@@ -8,10 +8,7 @@ export async function organize(text,uid,key,request=fetch){
   if(!lines.length||lines.length>25||lines.some(s=>s.length>450))return;
   const event=/(?:\d{2}\.\d{2}\.20\d\d|20\d\d-\d\d-\d\d|(?:^|\s)(?:пн|вт|ср|чт|пт|сб)\s+[1-9](?!\d))/i;
   if(!lines.every(s=>event.test(s)&&/лекци|семинар|практи|экзамен|зач[её]т|консультаци|лаборато/i.test(s)))return;
-  const today=new Date().toISOString().slice(0,10);
-  if(today!==day){day=today;counts.clear();used=0}
-  if(used>=60||(counts.get(uid)||0)>=4)return;
-  used++;counts.set(uid,(counts.get(uid)||0)+1);
+  if(!reserve(uid))return;
   const r=await request("https://foundation-models.api.cloud.ru/v1/chat/completions",{
     method:"POST",signal:AbortSignal.timeout(24000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
@@ -35,4 +32,11 @@ export async function organize(text,uid,key,request=fetch){
     if(/[\p{L}\d]/u.test(rest.replace(/аудитория|ауд\.?|пара/gi,"")))return;
   }
   return rows.map(row=>row.join(";")).join("\n");
+}
+export function reserve(uid){
+  const today=new Date().toISOString().slice(0,10);
+  if(today!==day){day=today;counts.clear();used=0}
+  if(used>=60||(counts.get(uid)||0)>=4)return;
+  used++;counts.set(uid,(counts.get(uid)||0)+1);
+  return true;
 }
