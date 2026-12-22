@@ -1,3 +1,4 @@
+import {prepare,example,isGrid} from "./faculty-intake.mjs";
 import {destination,sheetLink,sheetData,matrixSessions} from "./intake-input.mjs";
 import {proposals} from "./mag-review.mjs";
 import {organize} from "./intake-ai.mjs";
@@ -101,14 +102,64 @@ let queue=Promise.resolve();
 let busy=false;
 const team="\n\n— Команда :Расписания";
 let waiting=new Map();
+const detailed=s=>(s?.match(/\|/g)||[]).length>=3;
+const instructions="Для нового факультета или сетки по дням пришли одной строкой по образцу\n"+example+
+  "\nДля сессии достаточно первых четырёх полей. Для обычной таблицы без времени вместо «верх первая» укажи интервалы с первой пары через запятую, например 09:00-10:30,10:40-12:10.";
+async function stageFaculty(uid,text,item,send){
+  let plan;
+  try{plan=prepare(text,item)}catch(e){
+    await send(uid,e.message+".\n"+instructions+team);
+    return true;
+  }
+  if(plan.existing){
+    await offer(uid,plan,plan.csv,send,item.owner);
+    waiting.delete(uid);
+    return true;
+  }
+  const {tenant,schedule,create}=plan;
+  const {lessons,groups,meta}=schedule;
+  const {id:group,course}=groups[0];
+  const faculty=tenant.id;
+  if(!item.owner||drafts.size>=500){
+    await send(uid,"Передал файл на ручную проверку."+team);return true;
+  }
+  if(!create&&globalThis.SCHEDULE_READ_DATA?.("data/"+faculty+"/groups.json")?.some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase()))){
+    await send(item.owner,"Сверь обновление существующей группы "+faculty+" · "+group+" · id "+uid+team);
+    await send(uid,"Группа уже есть. Передал изменения на сверку."+team);
+    waiting.delete(uid);return true;
+  }
+  const title=[tenant.university,tenant.faculty,course+" курс",group].join(" · ");
+  const key=randomUUID();
+  const heading=(create?"Создать факультет и группу":"Добавить группу")+" · "+key.slice(0,8)+"\n"+title+
+    "\nБакалавриат · "+meta.period.from+"–"+meta.period.to+" · id "+uid+
+    "\nСтрок "+lessons.length+" · занятий "+lessons.reduce((a,l)=>a+l.dates.length,0);
+  let page=heading;
+  for(const r of lessons){
+    const line="\n\n"+[r.type,r.subject,r.teacher||"без преподавателя",r.room||"без аудитории"].join(" · ")+
+      "\n"+r.start+(r.end?"–"+r.end:"")+" · "+r.dates.join(", ");
+    if(page.length+line.length>3750){await send(item.owner,page+team);page=heading}
+    page+=line;
+  }
+  drafts.set(key,{uid,faculty,course,group,title,csv:"dated",...(create?{proposal:plan}:{dated:lessons}),until:Date.now()+86400000});
+  try{await send(item.owner,page+"\n\nПодтвердить все строки в main? Кнопка действует сутки."+team,key)}
+  catch(e){drafts.delete(key);throw e}
+  waiting.delete(uid);
+  await send(uid,"Спасибо! Отправил на подтверждение владельцу. Сообщу после публикации."+team);
+  return true;
+}
 export async function complete(uid,text,send){
   const item=waiting.get(uid);
   if(!item||item.until<Date.now()||!text)return false;
+  if(!item.hint&&detailed(text)&&text.length<=500&&!/[;\n]|https?:/i.test(text))return stageFaculty(uid,text,item,send);
+  if(item.grid){
+    if(!/курс|групп|\d{3}/i.test(text))return false;
+    await send(uid,instructions+team);return true;
+  }
   if(text.length>250||/https?:|рассыл|разошли|[;\n]/i.test(text))return false;
   const target=item.hint?identify(text,item.hint):destination([item.caption,text].filter(Boolean).join(" "))||destination(text);
   if(!target){
     if(!/(?:^|\s)\d{3}(?:\s|$)|групп|курс/i.test(text))return false;
-    await send(uid,"Не могу однозначно выбрать группу. Напиши вуз, факультет, курс и одну группу вместе, например «МГУ ВМК 1 курс 101». Если факультета ещё нет в каталоге, команда проверит заявку вручную."+team);
+    await send(uid,"Не могу однозначно выбрать группу. Напиши вуз, факультет, курс и одну группу вместе, например «МГУ ВМК 1 курс 101». " +instructions+team);
     return true;
   }
   waiting.delete(uid);
@@ -156,6 +207,13 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
     busy=true;
     try{
       const text=await read(path,data).catch(()=>"");
+      if(text.length<=64000&&isGrid(text)){
+        const item={grid:text,owner,until:Date.now()+1800000};
+        waiting.set(uid,item);
+        const info=detailed(ticket.reply)?ticket.reply:caption;
+        if(detailed(info))return stageFaculty(uid,info,item,send);
+        return send(uid,"Вижу сетку по дням недели. "+instructions+team);
+      }
       const grid=await scanGrid(path);
       csv=sessionTable(text)||table(text)||gridCSV(grid);
       if(!csv)matrix=matrixSessions(text);
@@ -179,12 +237,18 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
     }finally{busy=false;}
   }
 
+  const info=detailed(ticket.reply)?ticket.reply:caption;
+  if(!hint&&detailed(info)){
+    const item={csv,matrix,owner,until:Date.now()+1800000};
+    waiting.set(uid,item);
+    return stageFaculty(uid,info,item,send);
+  }
   if(!hint&&!matrix&&(target||ticket.target))return offer(uid,target||ticket.target,csv,send,owner);
   if(waiting instanceof Map)for(const [id,d] of waiting)if(d.until<Date.now())waiting.delete(id);
   if(waiting.size>=500)waiting.delete(waiting.keys().next().value);
   waiting.set(uid,{hint,csv,matrix,owner,caption:caption.slice(0,250),until:Date.now()+1800000});
   if((hint||matrix)&&(target||ticket.reply))return complete(uid,target?caption:ticket.reply,send);
-  await send(uid,(hint?"Узнал файл — "+hint[2]+". Напиши номер своей группы, пришлю ссылку.":"Таблицу прочитал. Укажи факультет, курс и группу одним сообщением, например «МПГУ ФНО 2 курс 204 группа».")+team);
+  await send(uid,(hint?"Узнал файл — "+hint[2]+". Напиши номер своей группы, пришлю ссылку.":"Таблицу прочитал. Укажи факультет, курс и группу одним сообщением, например «МПГУ ФНО 2 курс 204 группа».\n"+instructions)+team);
 }
 
 async function offer(uid,{faculty,course,group},csv,send,owner){
@@ -278,11 +342,11 @@ export async function review(uid,owner,key,yes,send,publish,approve){
       drafts.delete(key);
       return "Сверка подтверждена · "+d.title+(d.sports?". Ссылка отправлена.":". Дубли не добавлены.");
     }
-    if(!d.dated&&!d.cutoff){
+    if(!d.proposal&&!d.dated&&!d.cutoff){
       const clean=d.csv.startsWith(sessionHeader)?sessionTable(d.csv):table(d.csv);
       if(!clean||clean!==d.csv)return "Нужна ручная проверка таблицы.";
     }
-    const sha=await publish(d.faculty,d.course,d.group,d.csv,true,d.dated,d.cutoff);
+    const sha=await publish(d.faculty,d.course,d.group,d.csv,true,d.dated,d.cutoff,d.proposal);
     if(!sha)throw Error("unconfirmed");
     drafts.delete(key);
     let status="Уведомление отправлено.";
@@ -332,6 +396,7 @@ export async function intakeText(uid,text,send,owner,aiKey){
   if(!uid||!owner||!text||text.startsWith("/")||/рассылк|разошли/i.test(text))return false;
   const current=reading.get(String(uid));
   if(current&&current.until>Date.now()&&text.length<=200&&!/[;\n]|https?:/i.test(text)){
+    if(detailed(text)){current.reply=text;await send(uid,"Запомнил данные. Ещё читаю файл."+team);return true}
     const target=destination(current.caption+" "+text)||destination(text);
     if(target&&!destination(current.caption)){
       current.target=target;
@@ -342,10 +407,10 @@ export async function intakeText(uid,text,send,owner,aiKey){
   }
   const link=sheetLink(text);
   const lines=text.trim().split(/\r?\n/);
-  const caption=lines.length>1&&/[;\t|]|\d{2}\.\d{2}\.20\d\d/.test(text)&&destination(lines[0])?lines.shift():"";
+  const caption=lines.length>1&&/[;\t|]|\d{2}\.\d{2}\.20\d\d/.test(text)&&(destination(lines[0])||detailed(lines[0])&&/курс/i.test(lines[0]))?lines.shift():"";
   const body=lines.join("\n");
   const plain=caption&&lines.every(line=>/^\d{2}\.\d{2}\.20\d\d\s+\d{1,2}:\d\d\s+.*(?:экзамен|зач[её]т|консультация)/i.test(line));
-  if(!link&&!plain&&!sessionTable(body)&&!table(body)&&!matrixSessions(body))return complete(uid,text,send);
+  if(!link&&!plain&&!isGrid(body)&&!sessionTable(body)&&!table(body)&&!matrixSessions(body))return complete(uid,text,send);
   if(fetching.has(uid)||fetching.size>=8||Date.now()-(recent.get(uid)||0)<10000){
     await send(uid,"Подожди 10 секунд и пришли таблицу ещё раз."+team);return true;
   }

@@ -4064,13 +4064,13 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
 }
 
 // Only owner-provided structured tables can create a new group. Never overwrite one.
-export async function importStudyGroup(env,faculty,course,group,csv,review=false,direct=false,dated=null,cutoff=null) {
+export async function importStudyGroup(env,faculty,course,group,csv,review=false,direct=false,dated=null,cutoff=null,proposal=null) {
   if (!env.GITHUB_TOKEN || faculty==="msu-fgp" || !/^[a-z0-9-]+$/.test(faculty) ||
       !(dated && direct && review ? /^[\p{L}\d_ /-]{1,64}$/u : /^[\p{L}\d_-]{1,32}$/u).test(group) || !Number.isInteger(course) || course<1 || course>6) throw Error("format");
   const rows = csv.trim().split(/\r?\n/);
   const header=rows.shift();
   const session=review && header==="дата;время;предмет;тип;преподаватель;аудитория";
-  if (!cutoff && !dated && ((!session&&header!=="день;пара;предмет;тип;преподаватель;аудитория") || !rows.length || rows.length>60)) throw Error("format");
+  if (!proposal && !cutoff && !dated && ((!session&&header!=="день;пара;предмет;тип;преподаватель;аудитория") || !rows.length || rows.length>60)) throw Error("format");
   async function git(path,body,method=body?"POST":"GET") {
     const res=await fetch("https://api.github.com/repos/"+REPO+"/"+path,{
       method,signal:AbortSignal.timeout(8000),headers:{authorization:"Bearer "+env.GITHUB_TOKEN,
@@ -4082,6 +4082,33 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   const base="docs/data/"+faculty+"/";
   const head=await git(review?"commits/main":"commits/beta");
   const read=name=>git("contents/"+base+name+".json?ref="+head.sha);
+  if(proposal){
+    const {tenant,schedule}=proposal;
+    if(!direct||!review||!proposal.create||!/^uni-[a-f0-9]{12}$/.test(faculty)||
+       tenant.id!==faculty||tenant.path!==faculty||schedule.groups.length!==1||
+       schedule.groups[0].id!==group||schedule.groups[0].course!==course||
+       !schedule.lessons.length||schedule.lessons.some(r=>r.group!==group||!r.dates.length))throw Error("format");
+    const list=await git("contents/docs/data/tenants.json?ref="+head.sha);
+    const norm=v=>String(v||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
+    if(list.some(t=>t.id===faculty||t.path===faculty||
+      (norm(t.university)===norm(tenant.university)&&[t.faculty,t.short,t.id].some(n=>norm(n)===norm(tenant.faculty)))))throw Error("duplicate");
+    let parent=head.commit.tree.sha;
+    for(const part of ["docs","data",faculty]){
+      const dir=await git("git/trees/"+parent);
+      if(dir.truncated)throw Error("collision");
+      const entry=dir.tree.find(e=>e.path===part);
+      if(part===faculty){if(entry)throw Error("duplicate");break}
+      if(entry?.type!=="tree")throw Error("collision");
+      parent=entry.sha;
+    }
+    const files=[["docs/data/tenants.json",[...list,tenant]],[base+"schedule.json",schedule],[base+"groups.json",schedule.groups]];
+    const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:files.map(([path,value])=>({
+      path,mode:"100644",type:"blob",content:JSON.stringify(value,null,2)+"\n"}))});
+    const commit=await git("git/commits",{message:"Новый факультет "+faculty+" · "+group,tree:tree.sha,parents:[head.sha]});
+    const ref=await git("git/refs/heads/main",{sha:commit.sha,force:false},"PATCH");
+    if(ref.object?.sha!==commit.sha)throw Error("unconfirmed");
+    return commit.sha;
+  }
   const [schedule,groups]=await Promise.all([read("schedule"),read("groups")]);
   if(cutoff){
     if(!review||!direct||faculty!=="msu-cmc"||course!==1||cutoff!=="2026-12-20"||
@@ -5471,7 +5498,7 @@ export default {
       if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
       await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
       const result=await env.reviewIntake(uid,intake[2],intake[1]==="yes",
-        (faculty,course,group,csv,direct,dated,cutoff)=>importStudyGroup(env,faculty,course,group,csv,true,direct,dated,cutoff)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
+        (faculty,course,group,csv,direct,dated,cutoff,proposal)=>importStudyGroup(env,faculty,course,group,csv,true,direct,dated,cutoff,proposal)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result+"\n\n— Команда :Расписания"});
       return new Response("ok");
     }

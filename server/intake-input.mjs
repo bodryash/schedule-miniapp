@@ -1,8 +1,10 @@
 import {readFileSync} from "node:fs";
-const tenants=JSON.parse(readFileSync(new URL("../docs/data/tenants.json",import.meta.url),"utf8"));
+const fallback=JSON.parse(readFileSync(new URL("../docs/data/tenants.json",import.meta.url),"utf8"));
 const norm=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d_-]+/gu," ").trim();
 const aliases={"mpgu-fno":"фно","mpgu-ipp":"ипп","msu-journ":"журфак","msu-fgp":"фгп","msu-cmc":"вмк"};
+export const catalog=()=>globalThis.SCHEDULE_READ_DATA?.("data/tenants.json")||fallback;
 export function destination(text){
+  const tenants=catalog();
   const words=" "+norm(text)+" ";
   const has=s=>s&&words.includes(" "+norm(s)+" ");
   const universities=new Set(tenants.filter(t=>has(t.university)).map(t=>norm(t.university)));
@@ -96,7 +98,12 @@ export function matrixSessions(text){
     columns.forEach((g,i)=>{
       const value=cells[i];
       if(!value||!result[g])return;
-      const fields=value.match(/^(\d{1,2})[.:](\d\d)\s+(?:ауд\.?\s*)?([А-ЯA-Z]{0,3}-?\d{1,4}[а-яА-Я]?|МЗ)\s+(?:(ЭКЗАМЕН|ЗАЧ[ЕЁ]Т)\s+)?(.+?)\s+([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?(?:\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?)*)$/u);
+      // Some columns put the subject before the room or the room after the teacher.
+      const canonical=value
+        .replace(/^(\d{1,2}[.:]\d\d) ([^0-9]+?) ауд\.?\s*(\d{1,4}) (.+)$/iu,"$1 ауд. $3 $2 $4")
+        .replace(/^(\d{1,2}[.:]\d\d) ([^\d]+?) ([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.) (\d{1,4})$/u,"$1 ауд. $4 $2 $3")
+        .replace(/([А-ЯЁ]\.),\s+(?=[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.)/gu,"$1 ");
+      const fields=canonical.match(/^(\d{1,2})(?:[.:]|\.\.)(\d\d)\s+(?:ауд\.?\s*)?([А-ЯA-Z]{0,3}-?\d{1,4}(?:-?[а-яА-Я])?(?:,\s*(?:МЗ|\d{1,4}))?|МЗ)\s+(?:(ЭКЗАМЕН|ЗАЧ[ЕЁ]Т)\s+)?(.+?)\s+([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?(?:\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?)*),?$/u);
       if(!date||date<range.from||date>range.to||!fields||/\d[.:]\d\d|подгруп|перенос|отмен|[;|]/i.test(fields[5])){
         result[g]=null;return;
       }
