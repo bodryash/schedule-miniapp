@@ -10,7 +10,7 @@ name: Бета на Cloudflare
 on:
   push:
     branches: [beta]
-    paths: ["docs/**", ".github/workflows/beta-cloudflare.yml"]
+    paths: ["docs/**", "deploy/recap-worker.mjs", ".github/workflows/beta-cloudflare.yml"]
   workflow_dispatch:
     inputs:
       notify:
@@ -43,25 +43,31 @@ jobs:
         with:
           ref: beta
 
+      - name: Идентификатор бота для проверки подписи Telegram
+        if: steps.token.outputs.ok == 'yes'
+        env:
+          TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          id="${TOKEN%%:*}"
+          [[ "$id" =~ ^[0-9]+$ ]] || exit 1
+          echo "BOT_ID=$id" >> "$GITHUB_ENV"
+
       - name: Выложить docs/ ветки beta
         if: steps.token.outputs.ok == 'yes'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
-          # Пустой конфиг рядом: иначе wrangler подхватил бы настройки бота из worker/.
-          mkdir -p /tmp/beta && cd /tmp/beta
-          cat > index.mjs <<'WORKER'
-          export default {
-            fetch(request) {
-              const url = new URL(request.url);
-              url.hostname = "beta.bodryash.ru";
-              return Response.redirect(url.href, 302);
-            }
-          };
-          WORKER
-          npx --yes wrangler@4 deploy index.mjs --name fgp-schedule-beta --compatibility-date 2026-09-11
+          cp deploy/recap-worker.mjs /tmp/recap.mjs
+          cd /tmp
+          cat > wrangler.json <<'CONFIG'
+          {"name":"fgp-schedule-beta","main":"recap.mjs","compatibility_date":"2026-09-11",
+           "durable_objects":{"bindings":[{"name":"RECAP","class_name":"RecapImage"}]},
+           "migrations":[{"tag":"recap-v1","new_sqlite_classes":["RecapImage"]}]}
+          CONFIG
+          npx --yes wrangler@4 deploy --var "OWNER_ID:$OWNER_ID" --var "BOT_ID:$BOT_ID"
 
       # Кнопка в боте — прямо через Telegram, без своего сервера: бета
       # открывается мини-приложением, даже когда сервер бота лежит.
