@@ -10168,7 +10168,7 @@ function fillLanguages() {
   // Военную кафедру спрашиваем только там, где она есть в расписании.
   if (els.militaryRow) {
     els.militaryRow.hidden = !subjects.some((s) => MILITARY.test(s));
-    els.military.value = prefs.military === "no" ? "no" : "";
+    els.military.value = prefs.military === "yes" ? "yes" : "no";
   }
   // Физкультуру — тоже только там, где она есть в расписании.
   if (els.peRow) {
@@ -10424,7 +10424,7 @@ function collectPrefs() {
         ? null
         : Number(els.lang2Group.value),
     lang3: (els.lang3Row.hidden ? "" : els.lang3.value) || null,
-    military: els.militaryRow && !els.militaryRow.hidden && els.military.value === "no" ? "no" : null,
+    military: els.militaryRow && !els.militaryRow.hidden && els.military.value === "yes" ? "yes" : "no",
     pe: els.peRow && !els.peRow.hidden && els.pe.value === "no" ? "no" : null,
     rki: els.rkiRow && !els.rkiRow.hidden && els.rki.value === "yes" ? "yes" : null,
     mfkSlot: els.mfkSlotRow && !els.mfkSlotRow.hidden && els.mfkSlot.value === "no" ? "no" : null,
@@ -11732,7 +11732,7 @@ let daysScrolled = false;
 
 /** Отсеивает языковые пары чужих подгрупп по настройкам студента. */
 function matchesPrefs(lesson, checkLanguage = true) {
-  if (prefs.military === "no" && MILITARY.test(lesson.subject)) return false;
+  if (prefs.military !== "yes" && MILITARY.test(lesson.subject)) return false;
   if (prefs.pe === "no" && PE.test(lesson.subject)) return false;
   if (prefs.rki !== "yes" && RKI.test(lesson.subject)) return false;
   if (prefs.mfkSlot === "no" && isMfkSlot(lesson.subject)) return false;
