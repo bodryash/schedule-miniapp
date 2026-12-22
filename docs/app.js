@@ -8179,19 +8179,10 @@ function initScrollChrome() {
 
   let frame = 0;
   let lastK = -1;
-  const desktopTabs = document.getElementById("tabs");
-  let lastNavProgress = -1;
   const update = () => {
     frame = 0;
     const page = document.scrollingElement || document.documentElement;
     const y = Math.max(0, page.scrollTop);
-    if (PC_WIDE?.matches) {
-      const progress = Math.min(1, y / 140);
-      if (progress !== lastNavProgress) {
-        desktopTabs?.style.setProperty("--nav-progress", progress);
-        lastNavProgress = progress;
-      }
-    }
     const onSchedule = !document.getElementById("schedule")?.hidden;
     const date = document.getElementById("date-label");
     const k = onSchedule ? Math.min(1, y / 90) : 0;
