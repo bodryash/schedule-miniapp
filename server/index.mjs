@@ -9,6 +9,7 @@ import {stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspec
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
+import {recapRoute} from "./recap.mjs";
 import { createServer } from "node:http";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync, utimesSync, unlinkSync, writeFileSync } from "node:fs";
 import { cpus, freemem, loadavg, totalmem } from "node:os";
@@ -586,7 +587,12 @@ async function checkTelegram() {
 
 if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
 const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
+const serveRecap=recapRoute(join(dirname(DB_PATH),"recap-temp"),raw=>verifyInitData(raw,env.BOT_TOKEN),readBody);
 const server = createServer(async (req, res) => {
+  if(req.url.startsWith("/recap/")){
+    try{await serveRecap(req,res)}catch{if(!res.headersSent)res.writeHead(500);res.end()}
+    return;
+  }
   if(serveCard(req,res))return;
   if (req.url === "/admin/study-key" && req.method === "POST") {
     try { res.writeHead(await installStudyKey(await readBody(req))); } catch { res.writeHead(403); }
