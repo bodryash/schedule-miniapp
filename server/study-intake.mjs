@@ -150,6 +150,16 @@ async function stageFaculty(uid,text,item,send){
 export async function complete(uid,text,send){
   const item=waiting.get(uid);
   if(!item||item.until<Date.now()||!text)return false;
+  if(item.manual){
+    if(text.length>250||/https?:|[;\n]/i.test(text)||!(/курс|групп|\d{3}/i.test(text)&&/\d/.test(text)))return false;
+    const target=destination(text);
+    const label=target?[target.faculty,target.course+" курс",target.group].join(" · "):text;
+    waiting.delete(uid);
+    try{await send(item.owner,"Уточнение к файлу "+item.manual+" · id "+uid+"\n"+label+"\nНужна ручная сверка."+team)}
+    catch(e){waiting.set(uid,item);throw e}
+    await send(uid,"Спасибо! Передал уточнение вместе с файлом на проверку. Повторно отправлять его не нужно."+team);
+    return true;
+  }
   if(!item.hint&&detailed(text)&&text.length<=500&&!/[;\n]|https?:/i.test(text))return stageFaculty(uid,text,item,send);
   if(item.grid){
     if(!/курс|групп|\d{3}/i.test(text))return false;
@@ -238,7 +248,10 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
         const {times,dates}=extractClues(text);
         const cells=grid;
         if(owner){
-          await send(owner,["Предварительный разбор файла · id "+uid,
+          const manual=String(path).split(/[\\/]/).pop().slice(-130);
+          const info=ticket.reply||caption;
+          if(!target&&!ticket.target&&!ticket.reply)waiting.set(uid,{manual,owner,until:Date.now()+1800000});
+          await send(owner,["Предварительный разбор файла · id "+uid,manual,info?.slice(0,250),
             cells?.length?"По строкам, нужно сверить:\n"+cells.map(r=>[r.subject,r.teacher,r.kind,r.details].join(" · ")).join("\n").slice(0,2850):"",
             dates.length?"Даты: "+dates.slice(0,10).join(", "):"",
             times.length?"Распознанное время: "+times.slice(0,14).join(", "):"",
@@ -335,7 +348,7 @@ export async function stageChecked(uid,owner,item,send){
     "Уже в расписании. Подтвердить сверку без повторной публикации и без отправки студентке чужой группы."):
     "Подтвердить добавление в основное расписание и сообщение отправителю.";
   const note=existing?"\nII группа Мишиной · 10:45 · Е629 — нет даты, не добавлено.":
-    dated?"\nПервая неделя нечётная. 18.12 вместо лекции — практика.":"";
+    dated?"\nПервая неделя нечётная. 18.12 вместо лекции — практика.":item.note||"";
   const text=[title,action,"Отправитель "+uid+" · строк "+lines.length+" · кнопка действует сутки",...lines,note].join("\n")+team;
   if(text.length>4000)throw Error("long draft");
   const key=randomUUID();

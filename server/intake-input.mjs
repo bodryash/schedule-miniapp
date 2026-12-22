@@ -24,6 +24,9 @@ export function destination(text){
   const faculty=matches[0].id;
   const existing=globalThis.SCHEDULE_READ_DATA?.("data/"+(matches[0].path?faculty+"/":"")+"groups.json")||[];
   const found=existing.filter(g=>[g.id,g.title].some(v=>norm(v)===group));
+  if(!found.length&&/^\d{3}$/.test(group)){
+    found.push(...existing.filter(g=>Number(g.course)===course&&norm(g.id).startsWith(group)&&/^[а-я]+$/.test(norm(g.id).slice(3))));
+  }
   if(found.length>1||found.some(g=>Number(g.course)!==course))return null;
   return {faculty,course,group:found[0]?.id||group};
 }

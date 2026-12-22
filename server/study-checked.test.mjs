@@ -43,6 +43,16 @@ for(const [key,d] of Object.entries(inputs)){
  assert.equal(pushes,0);
  const result=await review(999,999,token,true,send,publish);
  console.log(key,calls[0][1].length,result);
+ if(key==="vshp"){
+   assert.match(calls[0][1],/13 января не включено/);
+   const live=read("schedule").lessons;
+   if(!live.some(l=>l.group===d.group&&l.dates?.includes("2027-01-09"))){
+     assert.match(result,/Опубликовано/);
+     assert.equal(pushes,1);
+     assert.equal(calls.length,2);
+     continue;
+   }
+ }
  // These approved drafts are now live. Replaying a historical upload must be harmless.
  if(d.mode!=="existing"){
    const live=read("schedule").lessons;

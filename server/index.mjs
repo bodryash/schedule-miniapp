@@ -98,7 +98,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:4,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:5,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -931,14 +931,14 @@ const server = createServer(async (req, res) => {
         if(data.checkedDraft==="iiy"){
           uid=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.text?.includes("1-l0qfMQ8pO-kUfTYuUXHrdtHCm1KVt29")&&m.text.includes("112"))?.id;
         }else{
-          const source={vmk:"2026-12-20T08-24-47_",sport:"2026-12-15T19-20-39_",culture:"2026-12-15T19-20-38_",fno:"2026-12-20T10-21-49_"}[data.checkedDraft];
+          const source={vshp:"2026-12-22T19-02-22_AgAD2bAAAre2UEk_2308_616.pdf",vmk:"2026-12-20T08-24-47_",sport:"2026-12-15T19-20-39_",culture:"2026-12-15T19-20-38_",fno:"2026-12-20T10-21-49_"}[data.checkedDraft];
           const file=readdirSync(INBOX).find(f=>f.startsWith(source)&&/\.(jpg|pdf)$/i.test(f));
           if(file)uid=JSON.parse(readFileSync(join(INBOX,file+".json"),"utf8")).from.id;
         }
         if(!uid){res.writeHead(409);res.end("{}");return}
         const sent=await stageChecked(uid,env.OWNER_ID,item,sendIntake);
         res.writeHead(200,{"content-type":"application/json"});
-        res.end(JSON.stringify({ok:true,at:sent.date,mid:sent.message_id,rows:item.events.length}));
+        res.end(JSON.stringify({ok:true,at:sent.date,mid:sent.message_id,text:sent.text,rows:item.events.length}));
         return;
       }
       if(data.confirmReview && String(data.id)===String(env.OWNER_ID)){
