@@ -155,7 +155,13 @@ export async function autoSession(path,target,uid,key,grid){
   const item=await interpret(grid||await pdfGrid(path),target,uid,key);
   item.title=entry.university+" · "+(entry.short||entry.faculty)+" · "+target.course+" курс · "+target.group;
   const live=globalThis.SCHEDULE_READ_DATA("data/"+entry.id+"/schedule.json");
-  if(!live?.lessons||live.lessons.some(l=>l.group===target.group&&item.events.some(([date,time])=>l.dates?.includes(date)&&l.start===time)))throw Error("schedule conflict");
+  if(!live?.lessons)throw Error("no schedule");
+  const slots=item.events.map(([date,time])=>live.lessons.filter(l=>l.group===target.group&&l.dates?.includes(date)&&l.start===time));
+  if(slots.some(rows=>rows.length)){
+    if(!slots.every((rows,i)=>rows.length===1&&["subject","type","teacher","room"].every((k,j)=>rows[0][k]===item.events[i][j+2])))throw Error("schedule conflict");
+    item.mode="existing";
+    item.verified=true;
+  }
   return item;
 }
 export async function complete(uid,text,send,aiKey){
@@ -196,7 +202,7 @@ export async function complete(uid,text,send,aiKey){
       await send(uid,"Передал файл и группу на ручную проверку."+team);
     }else{
       await stageChecked(uid,item.owner,plan,send);
-      await send(uid,"Расписание группы "+target.group+" отправлено владельцу на подтверждение. "+plan.note+team);
+      await send(uid,(plan.verified?"Записи группы "+target.group+" уже есть в расписании. ":"Расписание группы "+target.group+" отправлено владельцу на подтверждение. ")+plan.note+team);
     }
     return true;
   }
@@ -373,11 +379,11 @@ export async function stageChecked(uid,owner,item,send){
   const csv=dated?"":sessionTable(events.map(row=>row.join(";")).join("\n"));
   if(!existing&&!dated&&!csv)throw Error("invalid table");
   const sports=existing&&group==="Менеджмент в спорте";
-  const action=existing?(sports?
+  const action=item.verified?"Все строки ниже уже есть в основном расписании. Подтвердить сверку без повторной публикации и уведомления.":existing?(sports?
     "Уже в расписании. Подтвердить отправку студентке ссылки на спорт и вопроса о дате английского для II группы. Дублей не будет.":
     "Уже в расписании. Подтвердить сверку без повторной публикации и без отправки студентке чужой группы."):
     "Подтвердить добавление в основное расписание и сообщение отправителю.";
-  const note=existing?"\nII группа Мишиной · 10:45 · Е629 — нет даты, не добавлено.":
+  const note=item.verified?item.note:existing?"\nII группа Мишиной · 10:45 · Е629 — нет даты, не добавлено.":
     dated?"\nПервая неделя нечётная. 18.12 вместо лекции — практика.":item.note||"";
   const text=[title,action,"Отправитель "+uid+" · строк "+lines.length+" · кнопка действует сутки",...lines,note].join("\n")+team;
   if(text.length>4000)throw Error("long draft");
