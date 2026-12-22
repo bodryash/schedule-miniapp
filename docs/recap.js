@@ -176,7 +176,7 @@ window.WinterRecap=(()=>{
     lines.forEach((v,i)=>label(c,v.trim(),540,y+(i-(lines.length-1)/2)*size*1.17,size,925,ivory,700,display));
   }
   function paint(canvas,slide,caption=false){
-    const c=context(canvas);
+    const c=caption?canvas.getContext("2d"):context(canvas);
     if(caption){
       multiline(c,slide.sub,1180,56,2);
       return;
@@ -207,7 +207,7 @@ window.WinterRecap=(()=>{
   }
   const paths={
     close:"M5 5l14 14M5 19L19 5",pause:"M8 5v14M16 5v14",play:"M7 4l12 8-12 8Z",
-    share:"M12 16V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2",save:"M12 2v14m-5-5 5 5 5-5M4 17v4h16v-4",
+    share:"M12 16V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2",
     arrow:"M9 6l6 6-6 6",replay:"M4 11a8 8 0 1 1 2 7M4 4v7h7"
   };
   const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="'+paths[k]+'"/></svg>';
@@ -232,10 +232,13 @@ window.WinterRecap=(()=>{
       sparks.append(spark);
     }
     const scene=canvas.cloneNode(false),note=canvas.cloneNode(false);
+    const view=el("div","wr-view"),track=el("div","wr-track");
+    const pages=[note,canvas,canvas.cloneNode(false)];
+    track.append(...pages);view.append(track);
     for(const layer of [scene,note]){layer.removeAttribute("role");layer.removeAttribute("aria-live");layer.setAttribute("aria-hidden","true")}
     scene.className="wr-scene";
     sky(scene);
-    frame.append(canvas,scene,note,sparks,progress,tools,toast);dialog.append(frame,actions);
+    frame.append(view,scene,sparks,progress,tools,toast);dialog.append(frame,actions);
     const button=(parent,k,label,fn,cls="")=>{
       const b=el("button",cls);b.innerHTML=icon(k);b.type="button";b.setAttribute("aria-label",label);
       b.onclick=fn;parent.append(b);return b;
@@ -267,51 +270,72 @@ window.WinterRecap=(()=>{
       last=now;bars[n].style.transform="scaleX("+Math.min(1,elapsed/5800)+")";
       if(elapsed>=5800)show(n+1);else raf=requestAnimationFrame(tick);
     }
-    function show(i){
-      if(closing||uploading||dialog.querySelector(".wr-preview"))return;
-      if(i<0||i>=list.length)return;
-      const dir=i>=n?1:-1;
-      n=i;elapsed=last=0;toast.hidden=true;
-      const slide=list[n];
-      const animate=!reduced()&&canvas.animate;
-      const previous=canvas.hasAttribute("aria-label");
-      frame.querySelectorAll(".wr-old").forEach(layer=>layer.remove());
-      for(const [idx,layer] of [canvas,note].entries()){
-        const visible=getComputedStyle(layer).opacity;
-        for(const a of layer.getAnimations())a.cancel();
-        if(previous&&animate&&Number(visible)>.05){
-          const old=layer.cloneNode(false);
-          old.width=canvas.width;old.height=canvas.height;
-          old.getContext("2d").drawImage(layer,0,0,810,1440);
-          old.className="wr-old";old.setAttribute("aria-hidden","true");
-          frame.insertBefore(old,sparks);
-          const exit=old.animate([{opacity:Number(visible),transform:"translateY(0)"},{opacity:0,transform:"translateY("+(-dir*12)+"px)"}],
-            {duration:135,easing:"ease-in",fill:"forwards"});
-          exit.onfinish=()=>old.remove();
-        }
-        paint(layer,slide,idx===1);
-        if(animate)layer.animate([{opacity:0,transform:"translateY("+dir*18+"px)"},{opacity:1,transform:"translateY(0)"}],
-          {delay:(previous?140:0)+idx*80,duration:340,easing:"cubic-bezier(.18,.8,.25,1)",fill:"backwards"});
+    let moving=null,goal=0,displayed=0;
+    function preparePages(){
+      pages.forEach((layer,j)=>{
+        const index=displayed+j-1,slide=list[index];
+        layer.style.transform="translate3d("+((j-1)*100)+"%,0,0)";
+        layer.style.visibility=slide?"visible":"hidden";
+        layer.setAttribute("aria-hidden",String(j!==1));
+        if(!slide||layer.dataset.page===String(index))return;
+        paint(layer,slide);paint(layer,slide,true);
+        layer.dataset.page=String(index);
+        layer.setAttribute("aria-label",[slide.label,slide.value,slide.caption,slide.summary?.flat().join(" "),slide.sub].filter(Boolean).join(". "));
+      });
+    }
+    function travel(offset=0){
+      if(moving||closing)return;
+      const target=goal,dir=Math.sign(target-displayed);
+      track.style.transform="";
+      if(reduced()||!track.animate||(!dir&&!offset)){
+        displayed=target;preparePages();return;
       }
-      canvas.setAttribute("aria-label",[slide.label,slide.value,slide.caption,slide.summary?.flat().join(" "),slide.sub].filter(Boolean).join(". "));
+      if(Math.abs(target-displayed)>1){
+        const next=pages[1+dir];
+        paint(next,list[target]);paint(next,list[target],true);
+        delete next.dataset.page;
+        next.style.visibility="visible";
+      }
+      const duration=Math.max(140,Math.round((goal===displayed?270:420)*Math.abs(dir+offset)));
+      moving=track.animate([{transform:"translate3d("+offset*100+"%,0,0)"},{transform:"translate3d("+(-dir*100)+"%,0,0)"}],
+        {duration,easing:"cubic-bezier(.24,.76,.24,1)",fill:"forwards"});
+      moving.onfinish=()=>{
+        if(dir>0)pages.push(pages.shift());
+        if(dir<0)pages.unshift(pages.pop());
+        displayed=target;
+        moving.cancel();moving=null;
+        if(closing||!dialog.open)return;
+        preparePages();
+        if(goal!==displayed)travel();
+      };
+    }
+    function show(i,offset=0){
+      if(closing||uploading||dialog.querySelector(".wr-preview"))return;
+      if(i<0||i>=list.length){if(offset)travel(offset);return}
+      goal=n=i;elapsed=last=0;toast.hidden=true;
+      travel(offset);
       bars.forEach((b,j)=>b.style.transform="scaleX("+(j<n||final()?1:0)+")");
       pause.hidden=final();replay.hidden=!final()||list.length===1;
       setPause(paused);
     }
     function hint(msg){toast.textContent=msg;toast.hidden=false;clearTimeout(notice);notice=setTimeout(()=>toast.hidden=true,4200)}
-    async function exportSlide(share){
+    async function exportSlide(){
       if(uploading||closing)return;
       setPause(true);
-      const poster=canvas.cloneNode(false);
+      if(moving){
+        moving.cancel();moving=null;displayed=goal;preparePages();
+      }
+      const poster=el("canvas");
       poster.width=1620;poster.height=2880;
       sky(poster);
       const layer=poster.cloneNode(false);
-      for(const caption of [false,true]){
-        paint(layer,list[n],caption);
-        poster.getContext("2d").drawImage(layer,0,0);
-      }
+      paint(layer,list[n]);paint(layer,list[n],true);
+      const ctx=poster.getContext("2d");
+      // Composite in bitmap pixels, independent of the preview's CSS and the sky transform.
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.drawImage(layer,0,0,poster.width,poster.height);
       layer.width=0;
-      if(share&&tg?.initData&&tg.isVersionAtLeast?.("7.8")&&tg.shareToStory){
+      if(tg?.initData&&tg.isVersionAtLeast?.("7.8")&&tg.shareToStory){
         uploading=true;
         const btn=actions.querySelector(".wr-share");
         btn.disabled=true;btn.classList.add("wr-loading");
@@ -334,19 +358,19 @@ window.WinterRecap=(()=>{
           if(tg.initDataUnsafe?.user?.is_premium)options.widget_link={url,name:L("Открыть расписание","Open schedule","打开课表","시간표 열기")};
           tg.shareToStory(host+id+".jpg",options);
         }catch{
-          if(!closing)hint(L("Не удалось открыть сторис. Повтори или сохрани фото стрелкой.","Try again or save the image with the arrow.","请重试或点击箭头保存图片","다시 시도하거나 화살표로 저장하세요"));
+          if(!closing)hint(L("Не удалось открыть сторис. Попробуй ещё раз.","Could not open stories. Try again.","无法打开动态，请重试","스토리를 열 수 없습니다. 다시 시도하세요"));
         }finally{uploading=false;btn.disabled=false;btn.classList.remove("wr-loading")}
         return;
       }
       const pic=await new Promise(resolve=>poster.toBlob(resolve,"image/png"));
       if(!pic)return;
       const file=new File([pic],"semester-2026-"+(n+1)+".png",{type:"image/png"});
-      if(share&&navigator.canShare?.({files:[file]})){
+      if(navigator.canShare?.({files:[file]})){
         try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}
       }
       if(tg?.initData&&/ios|android/.test(tg.platform)){
         const overlay=el("div","wr-preview"),img=el("img");
-        img.src=URL.createObjectURL(pic);img.alt=canvas.getAttribute("aria-label");
+        img.src=URL.createObjectURL(pic);img.alt=pages[1].getAttribute("aria-label");
         overlay.append(img,el("span","",L("Удерживай фото, чтобы сохранить для сторис","Hold the image to save it for stories","长按图片保存到相册","사진을 길게 눌러 저장하세요")));
         const close=()=>{URL.revokeObjectURL(img.src);overlay.remove()};
         button(overlay,"close",L("Закрыть","Close","关闭","닫기"),close);
@@ -358,8 +382,7 @@ window.WinterRecap=(()=>{
     }
     const replay=button(actions,"replay",L("Ещё раз","Replay","重播","다시 보기"),()=>{paused=reduced();show(0)},"wr-round");
     const shareText=L("Поделиться в сторис","Share to stories","分享到动态","스토리에 공유");
-    button(actions,"share",shareText,()=>exportSlide(true),"wr-share").append(shareText);
-    button(actions,"save",L("Сохранить PNG","Save PNG","保存 PNG","PNG 저장"),()=>exportSlide(false),"wr-round");
+    button(actions,"share",shareText,exportSlide,"wr-share").append(shareText);
     let start;
     const resetDrag=()=>{
       if(!start)return;
@@ -375,15 +398,32 @@ window.WinterRecap=(()=>{
     };
     frame.onpointermove=e=>{
       if(!start||!e.isPrimary||reduced())return;
+      const dx=e.clientX-start.x;
+      if(!start.axis&&Math.max(Math.abs(dx),Math.abs(e.clientY-start.y))>6)
+        start.axis=Math.abs(dx)>Math.abs(e.clientY-start.y)?"x":"y";
+      if(start.axis==="x"){
+        if(moving)return;
+        const edge=(dx>0&&n===0)||(dx<0&&final());
+        start.offset=Math.max(-1,Math.min(1,dx/view.clientWidth))*(edge?.18:1);
+        track.style.transform="translate3d("+start.offset*100+"%,0,0)";
+        return;
+      }
       const dy=Math.max(0,e.clientY-start.y),ratio=Math.min(1,dy/dialog.clientHeight);
       if(dy<5||Math.abs(e.clientX-start.x)>dy)return;
       dialog.style.transform="translateY("+dy+"px) scale("+(1-ratio*.22)+")";
       dialog.style.opacity=1-ratio*.55;dialog.style.borderRadius=Math.min(36,dy/3)+"px";
     };
-    frame.onpointercancel=resetDrag;
+    frame.onpointercancel=()=>{const offset=start?.offset;resetDrag();if(offset)travel(offset)};
     frame.onpointerup=e=>{
       if(!start||!e.isPrimary)return;
       const dx=e.clientX-start.x,dy=e.clientY-start.y;
+      if(start.axis==="x"){
+        const offset=start.offset||0;
+        resetDrag();
+        if(Math.abs(dx)>30)show(n+(dx>0?-1:1),offset);
+        else if(offset)travel(offset);
+        return;
+      }
       if(dy>75&&Math.abs(dx)<dy){start=null;dismiss();return}
       resetDrag();
       if(Math.abs(dy)>22&&Math.abs(dy)>Math.abs(dx))return;
@@ -395,7 +435,7 @@ window.WinterRecap=(()=>{
     };
     const restoreSwipes=tg?.isVerticalSwipesEnabled&&tg?.isVersionAtLeast?.("7.7");
     if(restoreSwipes)tg.disableVerticalSwipes();
-    dialog.onclose=()=>{if(restoreSwipes)tg.enableVerticalSwipes();cancelAnimationFrame(raf);clearTimeout(notice);dialog.remove()};
+    dialog.onclose=()=>{moving?.cancel();if(restoreSwipes)tg.enableVerticalSwipes();cancelAnimationFrame(raf);clearTimeout(notice);dialog.remove()};
     // Keep day navigation from handling gestures while the story is open.
     for(const type of ["touchstart","touchmove","touchend","keydown","pointerdown","pointerup"]){
       dialog.addEventListener(type,event=>event.stopPropagation());
