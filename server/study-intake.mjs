@@ -1,4 +1,4 @@
-import {pdfGrid,interpret} from "./pdf-session.mjs";
+import {pdfGrid,interpretMany} from "./pdf-session.mjs";
 import {prepare,example,isGrid} from "./faculty-intake.mjs";
 import {destination,sheetLink,sheetData,matrixSessions,matrixReport,compareMatrix} from "./intake-input.mjs";
 import {proposals} from "./mag-review.mjs";
@@ -148,13 +148,29 @@ async function stageFaculty(uid,text,item,send){
   await send(uid,"Спасибо! Отправил на подтверждение владельцу. Сообщу после публикации."+team);
   return true;
 }
-export async function autoSession(path,target,uid,key,grid){
+export async function autoSession(path,target,uid,key,grid,all=false){
   const catalog=globalThis.SCHEDULE_READ_DATA?.("data/tenants.json");
   const entry=catalog?.find(t=>t.id===target?.faculty&&t.path);
   if(!entry||entry.id==="msu-fgp"||!globalThis.SCHEDULE_READ_DATA("data/"+entry.id+"/groups.json")?.some(g=>g.id===target.group&&Number(g.course)===target.course))throw Error("unknown group");
-  const item=await interpret(grid||await pdfGrid(path),target,uid,key);
-  item.title=entry.university+" · "+(entry.short||entry.faculty)+" · "+target.course+" курс · "+target.group;
+  grid??=await pdfGrid(path);
+  const known=globalThis.SCHEDULE_READ_DATA("data/"+entry.id+"/groups.json").filter(g=>Number(g.course)===target.course);
+  const targets=all?grid.groups.map(id=>{
+    const found=known.filter(g=>String(g.id).toLowerCase()===id.toLowerCase());
+    if(found.length!==1)throw Error("unknown column");
+    return {...target,group:found[0].id};
+  }):[target];
+  if(!targets.some(t=>t.group===target.group))throw Error("missing group");
+  const items=await interpretMany(grid,targets,uid,key);
   const live=globalThis.SCHEDULE_READ_DATA("data/"+entry.id+"/schedule.json");
+  for(const item of items){
+    item.silent=item.group!==target.group;
+    verifySession(item,entry,live);
+  }
+  return all?items:items[0];
+}
+function verifySession(item,entry,live){
+  const target=item;
+  item.title=entry.university+" · "+(entry.short||entry.faculty)+" · "+target.course+" курс · "+target.group;
   if(!live?.lessons)throw Error("no schedule");
   const slots=item.events.map(([date,time])=>live.lessons.filter(l=>l.group===target.group&&l.dates?.includes(date)&&l.start===time));
   if(slots.some(rows=>rows.length)){
@@ -196,12 +212,13 @@ export async function complete(uid,text,send,aiKey){
     return true;
   }
   if(item.pdf){
-    const plan=await autoSession(null,target,uid,aiKey,item.pdf).catch(()=>null);
+    const plans=await autoSession(null,target,uid,aiKey,item.pdf,true).catch(()=>null);
+    const plan=plans?.find(p=>!p.silent);
     if(!plan){
       await send(item.owner,"Проверь PDF вручную · "+item.file+" · "+target.faculty+" · "+target.group+" · id "+uid+team);
       await send(uid,"Передал файл и группу на ручную проверку."+team);
     }else{
-      await stageChecked(uid,item.owner,plan,send);
+      for(const draft of plans)await stageChecked(uid,item.owner,draft,send);
       await send(uid,(plan.verified?"Записи группы "+target.group+" уже есть в расписании. ":"Расписание группы "+target.group+" отправлено владельцу на подтверждение. ")+plan.note+team);
     }
     return true;
@@ -382,13 +399,13 @@ export async function stageChecked(uid,owner,item,send){
   const action=item.verified?"Все строки ниже уже есть в основном расписании. Подтвердить сверку без повторной публикации и уведомления.":existing?(sports?
     "Уже в расписании. Подтвердить отправку студентке ссылки на спорт и вопроса о дате английского для II группы. Дублей не будет.":
     "Уже в расписании. Подтвердить сверку без повторной публикации и без отправки студентке чужой группы."):
-    "Подтвердить добавление в основное расписание и сообщение отправителю.";
+    item.silent?"Добавить в основное расписание без уведомления отправителя из другой группы?":"Подтвердить добавление в основное расписание и сообщение отправителю.";
   const note=item.verified?item.note:existing?"\nII группа Мишиной · 10:45 · Е629 — нет даты, не добавлено.":
     dated?"\nПервая неделя нечётная. 18.12 вместо лекции — практика.":item.note||"";
   const text=[title,action,"Отправитель "+uid+" · строк "+lines.length+" · кнопка действует сутки",...lines,note].join("\n")+team;
   if(text.length>4000)throw Error("long draft");
   const key=randomUUID();
-  drafts.set(key,{uid,faculty,course,group,title,csv,existing,sports,dated:dated?events:null,until:Date.now()+86400000});
+  drafts.set(key,{uid,faculty,course,group,title,csv,existing,sports,silent:item.silent,dated:dated?events:null,until:Date.now()+86400000});
   try{return await send(owner,text,key)}
   catch(e){drafts.delete(key);throw e}
 }
@@ -405,7 +422,7 @@ export async function review(uid,owner,key,yes,send,publish,approve){
   if(!d||d.until<=Date.now()){drafts.delete(key);return "Черновик недоступен."}
   if(!yes){
     drafts.delete(key);
-    if(d.uid&&String(d.uid)!==String(owner)&&!d.reviewName&&!d.existing){
+    if(!d.silent&&d.uid&&String(d.uid)!==String(owner)&&!d.reviewName&&!d.existing){
       try{await send(d.uid,"Черновик не опубликован. Пришли актуальную таблицу с вузом, факультетом, курсом и группой."+team)}
       catch{return "Отменено. Не удалось уведомить отправителя."}
     }
@@ -430,6 +447,7 @@ export async function review(uid,owner,key,yes,send,publish,approve){
     const sha=await publish(d.faculty,d.course,d.group,d.csv,true,d.dated,d.cutoff,d.proposal);
     if(!sha)throw Error("unconfirmed");
     drafts.delete(key);
+    if(d.silent)return "Опубликовано · "+d.title+" без повторного уведомления.";
     let status="Уведомление отправлено.";
     try{
       if(d.cutoff)await send(d.uid,"Спасибо за уточнение! Убрали обычные пары с 20 декабря у первого курса ВМК. Сессия осталась. Поделись, пожалуйста, ботом с одногруппниками."+team);

@@ -11,7 +11,18 @@ export async function pdfGrid(path){
   return stdout.trim()?JSON.parse(stdout):null;
 }
 export async function interpret(grid,target,uid,key,request=fetch){
-  const {faculty,course,group}=target;
+  return (await interpretMany(grid,[target],uid,key,request))[0];
+}
+export async function interpretMany(grid,targets,uid,key,request=fetch){
+  const parts=targets.map(target=>column(grid,target,key));
+  const cells=parts.flatMap(p=>p.cells);
+  if(cells.length>40||!reserve(uid))throw Error("cells or quota");
+  let offset=0;
+  const rows=await classify(cells,key,request);
+  return parts.map(p=>build(p,rows.slice(offset,offset+=p.cells.length)));
+}
+function column(grid,target,key){
+  const {group}=target;
   const ids=grid.groups.map(x=>x.toLowerCase());
   const col=ids.indexOf(group.toLowerCase());
   if(col<0||new Set(ids).size!==ids.length||!key)throw Error("column");
@@ -24,7 +35,10 @@ export async function interpret(grid,target,uid,key,request=fetch){
        s.match(/\d{1,2}[:.]\d\d(?!\d)/g)?.length!==1||s.match(/ауд\.?\s*\d+/gi)?.length!==1){skipped.push(date);continue}
     cells.push([date,s]);
   }
-  if(!cells.length||cells.length>15||!reserve(uid))throw Error("cells or quota");
+  if(!cells.length||cells.length>15)throw Error("cells");
+  return {target,cells,skipped};
+}
+async function classify(cells,key,request){
   const r=await request("https://foundation-models.api.cloud.ru/v1/chat/completions",{
     method:"POST",signal:AbortSignal.timeout(30000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
@@ -35,6 +49,9 @@ export async function interpret(grid,target,uid,key,request=fetch){
   if(!r.ok)throw Error("model "+r.status);
   const rows=JSON.parse((await r.json()).choices[0].message.content.replace(/^\s*```(?:json)?|```\s*$/g,""));
   if(!Array.isArray(rows)||rows.length!==cells.length)throw Error("count");
+  return rows;
+}
+function build({target:{faculty,course,group},cells,skipped},rows){
   const events=cells.map(([date,s],i)=>{
     const match=s.match(/^(\d{1,2})[:.](\d\d)\s+(.+?)[,; ]*(экз(?:амен)?|зач[её]т|консультация)\.?(?=[,; ]|$)(.*)$/i);
     if(!match)throw Error("format");
@@ -44,7 +61,7 @@ export async function interpret(grid,target,uid,key,request=fetch){
     const time=h.padStart(2,"0")+":"+m;
     if(!room||JSON.stringify(rows[i])!==JSON.stringify([time,kind,room]))throw Error("mismatch");
     const teacher=tail.replace(/ауд\.?\s*\d+[\p{L}]?/iu,"").replace(/(?:ст\.\s*)?преп\.|доц\.|проф\./gi,"").replace(/^[,; ]+|[,; ]+$/g,"").replace(/\s*[,;]\s*/g,", ");
-    return [date.split(".").reverse().join("-"),time,subject.replace(/1 [яи]н\.яз\. \(англ\. яз\.\)/i,"первого иностранного языка (английский язык)"),kind,teacher,room];
+    return [date.split(".").reverse().join("-"),time,subject.replace(/1 [яи]н\.яз\. \((англ|кит|исп|франц)\.(?: яз\.)?\)/i,(_,code)=>"первого иностранного языка ("+({англ:"английский",кит:"китайский",исп:"испанский",франц:"французский"})[code.toLowerCase()]+" язык)"),kind,teacher,room];
   });
   if(!sessionTable(events.map(e=>e.join(";")).join("\n")))throw Error("validation");
   return {faculty,course,group,events,title:[faculty,course+" курс",group].join(" · "),

@@ -99,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:6,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:7,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -934,9 +934,20 @@ const server = createServer(async (req, res) => {
           const uid=meta.from.id;
           const reply=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>String(m.id)===String(uid)&&Date.parse(m.at)>=Date.parse(meta.at)&&Date.parse(m.at)-Date.parse(meta.at)<1800000&&pdfTarget(m.text));
           const target=pdfTarget(meta.caption)||pdfTarget(reply?.text);
-          const item=await autoSession(path,target,uid,env.STUDY_AI_KEY);
+          const item=await autoSession(path,target,uid,env.STUDY_AI_KEY,null,!!data.allGroups);
           const digest=(await import("node:crypto")).createHash("sha256").update(JSON.stringify(item)).digest("hex");
           if(data.expected!==digest){res.end(JSON.stringify({digest,item}));return}
+          if(data.allGroups){
+            const messages=[];
+            for(const draft of item){
+              try{
+                const sent=await stageChecked(uid,env.OWNER_ID,draft,sendIntake);
+                messages.push({at:sent.date,mid:sent.message_id,text:sent.text});
+                await new Promise(resolve=>setTimeout(resolve,1100));
+              }catch{break}
+            }
+            res.end(JSON.stringify({ok:messages.length===item.length,messages}));return;
+          }
           const sent=await stageChecked(uid,env.OWNER_ID,item,sendIntake);
           res.end(JSON.stringify({ok:true,at:sent.date,text:sent.text,mid:sent.message_id}));
         }catch(e){res.end(JSON.stringify({ok:false,error:String(e.message).slice(0,120)}))}
