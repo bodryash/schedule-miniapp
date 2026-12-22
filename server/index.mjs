@@ -5,7 +5,7 @@
 // Запуск: node --env-file=/etc/schedule/env server/index.mjs
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
-import {stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
+import {stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -97,7 +97,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:3,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:4,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -910,6 +910,12 @@ const server = createServer(async (req, res) => {
         }).then(r=>r.json());
         res.end(JSON.stringify({ok:sent.ok,at:sent.result?.date,id:sent.result?.message_id,text:sent.result?.text,error:sent.description}));
         return;
+      }
+      if(req.url==="/admin/say/matrix-review"){
+        if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
+        const sent=await stageMatrix(env.OWNER_ID,data.faculty,data.table,sendIntake);
+        res.writeHead(sent?200:409,{"content-type":"application/json"});
+        res.end(JSON.stringify({ok:!!sent,at:sent?.date,mid:sent?.message_id,text:sent?.text}));return;
       }
       if(data.checkedDraft && String(data.id)===String(env.OWNER_ID)){
         const items=JSON.parse(readFileSync(join(here,"review-dec20.json"),"utf8"));

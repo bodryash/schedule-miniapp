@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {openDatabase} from "./d1.mjs";
 import {useDraftStore,beginIntake,preview,review,intakeText} from "./study-intake.mjs";
-import {destination,sheetLink,sheetData,matrixSessions} from "./intake-input.mjs";
+import {destination,sheetLink,sheetData,matrixSessions,matrixReport,compareMatrix} from "./intake-input.mjs";
 import {readFileSync} from "node:fs";
 globalThis.SCHEDULE_OWN_SERVER=true;
 const {default:worker}=await import("../worker/src/index.js");
@@ -62,4 +62,26 @@ test("fast reply while processing, cancellation, direct text",async()=>{
   assert.match(await review(99,99,draft[2],true,send),/недоступен/);
   assert.ok(await intakeText(20,"МПГУ ФНО 2 курс 204\n22.12.2026;12:00;Право;экзамен;Иванов;215",send,99));
   assert.ok(logs.find(([id,text,k])=>id===99&&k&&text.includes("Право")));
+});
+
+test("matrix keeps parallel rooms, separate times, missing subject and same-time conflicts for owner",()=>{
+  const source=matrix.split("\n").slice(0,2).join("\n")+
+    "\n21.12\tАнгл.язык 13.00 Иванов А.А..786 14.00 Петров З.Е. 73\t11.00 Англ.язык Иванов О.И. 740 Петров Д.З.778"+
+    "\n23.12\t13.30 ауд. 782 Иванов П.В.\t13.00 ауд. 71 Англ.язык Петров Н.М."+
+    "\n\t\t13.00 ауд. 696 БЖД Волков О.И."+
+    "\n28.12\t9.00 ауд. 508 Алгебра Руднев С.Г.\t";
+  const report=matrixReport(source);
+  assert.deepEqual(report.errors,{});
+  assert.equal(report.result[101].length,4);
+  assert.match(report.result[102][0],/740 \/ 778$/);
+  assert.equal(report.warnings[101].length,2);
+  assert.match(report.warnings[102][0],/совпадение/);
+  const lessons=Object.entries(report.result).flatMap(([group,rows])=>rows.map(row=>{
+    const [date,start,subject,type,teacher,room]=row.split(";");
+    return {group,dates:[date],start,subject,type,teacher,room};
+  }));
+  assert.equal(compareMatrix(report,{lessons}).total,7);
+  lessons.pop();
+  assert.equal(compareMatrix(report,{lessons}),null);
+  assert.equal(matrixSessions(source),null);
 });

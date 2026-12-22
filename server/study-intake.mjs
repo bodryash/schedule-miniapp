@@ -1,5 +1,5 @@
 import {prepare,example,isGrid} from "./faculty-intake.mjs";
-import {destination,sheetLink,sheetData,matrixSessions} from "./intake-input.mjs";
+import {destination,sheetLink,sheetData,matrixSessions,matrixReport,compareMatrix} from "./intake-input.mjs";
 import {proposals} from "./mag-review.mjs";
 import {organize} from "./intake-ai.mjs";
 import {lookup,identify,sessionHeader,sessionTable} from "./intake-match.mjs";
@@ -216,7 +216,20 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
       }
       const grid=await scanGrid(path);
       csv=sessionTable(text)||table(text)||gridCSV(grid);
-      if(!csv)matrix=matrixSessions(text);
+      if(!csv){
+        const report=matrixReport(text);
+        matrix=matrixSessions(text,report);
+        if(report&&Object.keys(report.result).length){
+          if(target&&report.result[target.group]&&owner&&await stageMatrix(owner,target.faculty,text,send)){
+            return send(uid,"События твоей группы из ведомости уже есть в расписании. Спасибо! Поделись ботом с одногруппниками."+team,null,{...target,title:target.group});
+          }
+          if(owner&&Object.keys(report.warnings).length){
+            const notes=Object.entries(report.warnings).map(([g,w])=>g+" · "+w.join(", ")+"\n"+report.result[g]?.join("\n"));
+            await send(owner,"Нужна сверка отдельных колонок · id "+uid+"\n"+notes.join("\n").slice(0,3650)+team);
+          }
+          matrix??={};
+        }
+      }
       if(!csv&&!matrix&&owner){
         const organized=await organize(text,uid,aiKey).catch(()=>null);
         if(organized)csv=sessionTable(organized)||table(organized);
@@ -275,6 +288,25 @@ async function offer(uid,{faculty,course,group},csv,send,owner){
       "\nСтрок: "+(csv.split("\n").length-1)+" · подтверждение действует сутки\n"+summary+team,key);
   }catch(e){drafts.delete(key);throw e}
   await send(uid,"Спасибо! Отправил расписание на подтверждение владельцу. Сообщу после публикации."+team);
+}
+
+export async function stageMatrix(owner,faculty,text,send){
+  if(!owner||drafts.size>=500||typeof text!=="string"||!/^[-a-z0-9]+$/.test(faculty))return null;
+  const entry=globalThis.SCHEDULE_READ_DATA("data/tenants.json")?.find(t=>t.id===faculty&&t.path===faculty);
+  if(!entry)return null;
+  const report=matrixReport(text);
+  const match=compareMatrix(report,globalThis.SCHEDULE_READ_DATA("data/"+faculty+"/schedule.json"));
+  if(!match)return null;
+  const {summary,total,exams,notes}=match;
+  const title=entry.university+" · "+entry.faculty+" · групп "+summary.length;
+  const message=[title,"Все "+total+" событий перечисленных групп уже есть в основном расписании. Экзаменов "+exams+".",
+    "Группа и число событий",summary.join("   |   "),
+    notes.length?"Проверь особенности оригинала\n"+Object.entries(report.warnings).map(([g,w])=>g+" — "+w.join(", ")).join("\n")+"\n"+notes.join("\n"):"",
+    "Подтвердить сверку без повторной публикации. Данные не изменятся, студенты сообщений не получат. Кнопка действует сутки."].filter(Boolean).join("\n\n")+team;
+  if(message.length>4000)return null;
+  const key=randomUUID();
+  drafts.set(key,{uid:owner,existing:true,title,until:Date.now()+86400000});
+  try{return await send(owner,message,key)}catch(e){drafts.delete(key);throw e}
 }
 
 export async function stageChecked(uid,owner,item,send){

@@ -65,7 +65,17 @@ export async function sheetData(link,request=fetch){
 import {sessionTable} from "./intake-match.mjs";
 
 // Only date-by-group tables with explicit year bounds and numbered columns.
-export function matrixSessions(text){
+function parallel(value){
+  const person=String.raw`([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ])\s*\.[., ]*(МЗ-\d|\d{1,4})`;
+  const clock="(\\d{1,2}[.:]\\d\\d)";
+  const a=value.match(new RegExp("^(.+?) "+clock+" "+person+" "+clock+" "+person+"$","u"));
+  if(a)return [a[2]+" ауд. "+a[4]+" "+a[1]+" "+a[3]+".",a[5]+" ауд. "+a[7]+" "+a[1]+" "+a[6]+"."];
+  const b=value.match(new RegExp("^"+clock+" (.+?) "+person+",? "+person+"$","u"));
+  if(b)return [b[1]+" ауд. "+b[4]+" / "+b[6]+" "+b[2]+" "+b[3]+". "+b[4]+" "+b[5]+". "+b[6]];
+  return null;
+}
+export function matrixReport(text){
+  const warnings={},errors={},counts={};
   if(!text||text.length>128000)return null;
   const result={},seen=new Set();
   let range,columns,date;
@@ -96,21 +106,82 @@ export function matrixSessions(text){
       if(date&&date<range.from&&range.from.slice(0,4)!==range.to.slice(0,4))date=range.to.slice(0,5)+day[2]+"-"+day[1];
     }
     columns.forEach((g,i)=>{
-      const value=cells[i];
-      if(!value||!result[g])return;
+      const raw=cells[i];
+      if(!raw||!result[g])return;
+      counts[g]=(counts[g]||0)+1;
+      const warn=msg=>(warnings[g]??=[]).push(date+" "+msg);
+      if(date&&(date<range.from||date>range.to)){
+        if(Date.parse(date)<Date.parse(range.from)-7*86400000||Date.parse(date)>Date.parse(range.to)+7*86400000){errors[g]=raw;return}
+        warn("вне заголовка");
+      }
+      if(raw.length>500){errors[g]="Длинная ячейка";return}
+      const parts=parallel(raw);
+      for(let value of parts||[raw]){
+      value=value.replace(/\s+,/g,",").replace(/\. \. /g,". ");
+      if(/^\d{1,2}[.:]\d\d ауд\.? \d+ [А-ЯЁ][а-яё-]+ [А-ЯЁ]\.\s*[А-ЯЁ]\.$/u.test(value)){
+        value=value.replace(/(ауд\.? \d+ )/,"$1Предмет не указан ");
+        warn("нет предмета");
+      }
       // Some columns put the subject before the room or the room after the teacher.
       const canonical=value
         .replace(/^(\d{1,2}[.:]\d\d) ([^0-9]+?) ауд\.?\s*(\d{1,4}) (.+)$/iu,"$1 ауд. $3 $2 $4")
         .replace(/^(\d{1,2}[.:]\d\d) ([^\d]+?) ([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.) (\d{1,4})$/u,"$1 ауд. $4 $2 $3")
         .replace(/([А-ЯЁ]\.),\s+(?=[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.)/gu,"$1 ");
-      const fields=canonical.match(/^(\d{1,2})(?:[.:]|\.\.)(\d\d)\s+(?:ауд\.?\s*)?([А-ЯA-Z]{0,3}-?\d{1,4}(?:-?[а-яА-Я])?(?:,\s*(?:МЗ|\d{1,4}))?|МЗ)\s+(?:(ЭКЗАМЕН|ЗАЧ[ЕЁ]Т)\s+)?(.+?)\s+([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?(?:\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?)*),?$/u);
-      if(!date||date<range.from||date>range.to||!fields||/\d[.:]\d\d|подгруп|перенос|отмен|[;|]/i.test(fields[5])){
-        result[g]=null;return;
+      const fields=canonical.match(/^(\d{1,2})(?:[.:]|\.\.)(\d\d)\s+(?:ауд\.?\s*)?([А-ЯA-Z]{0,3}-?\d{1,4}(?:-?[а-яА-Я])?(?:,\s*(?:МЗ(?:-\d)?|\d{1,4}))?|МЗ)\s+(?:(ЭКЗАМЕН|ЗАЧ[ЕЁ]Т)\s+)?(.+?)\s+([А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?(?:\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?)*),?$/u);
+      let row;
+      if(parts?.length===1){
+        const both=value.match(/^(\d{1,2})[.:](\d\d) ауд\. (.+? \/ .+?) (.+?) ([А-ЯЁ][а-яё-]+ [А-ЯЁ]\..+)$/u);
+        if(both)row=[date,both[1].padStart(2,"0")+":"+both[2],both[4],range.kind,both[5],both[3]];
+      }else if(fields){
+        const [,hour,min,room,kind,subject,teacher]=fields;
+        row=[date,hour.padStart(2,"0")+":"+min,subject,kind||range.kind,teacher,room];
       }
-      const [,hour,min,room,kind,subject,teacher]=fields;
-      result[g].push([date,hour.padStart(2,"0")+":"+min,subject,kind||range.kind,teacher,room].join(";"));
+      if(!date||!row||/\d[.:]\d\d|подгруп|перенос|отмен|[;|]/i.test(row[2])||!sessionTable(row.join(";"))){
+        errors[g]=raw;return;
+      }
+      if(result[g].some(r=>r.startsWith(date+";"+row[1]+";")))warn("совпадение "+row[1]);
+      result[g].push(row.join(";"));
+      }
     });
   }
-  const valid=Object.entries(result).map(([g,rows])=>[g,rows?.length&&sessionTable(rows.join("\n"))]).filter(([,csv])=>csv);
+  return {result,warnings,errors,counts};
+}
+export function matrixSessions(text,report=matrixReport(text)){
+  if(!report)return null;
+  const {result,warnings,errors}=report;
+  const valid=Object.entries(result).map(([g,rows])=>[g,!warnings[g]&&!errors[g]&&rows?.length&&sessionTable(rows.join("\n"))]).filter(([,csv])=>csv);
   return valid.length?Object.fromEntries(valid):null;
+}
+
+// Compare as a multiset. A second row at the same time must match a separate event.
+export function compareMatrix(report,schedule){
+  if(!report||!schedule?.lessons||Object.keys(report.errors).length)return null;
+  const groups=Object.entries(report.result);
+  if(!groups.length||groups.some(([,rows])=>!rows?.length))return null;
+  const norm=v=>v.toLowerCase().replace(/[\s.,]/g,"");
+  const key=(g,d,t,a,k,p,b)=>JSON.stringify([g,d,t,...[a,k,p,b].map(norm)]);
+  const pool=new Map();
+  for(const l of schedule.lessons)for(const d of l.dates||[]){
+    const id=key(l.group,d,l.start,l.subject,l.type||"",l.teacher||"",l.room||"");
+    pool.set(id,(pool.get(id)||0)+1);
+  }
+  const notes=[],summary=[];
+  let total=0,exams=0;
+  for(const [g,rows] of groups){
+    summary.push(g+" · "+rows.length);
+    for(const line of rows){
+      const [d,t,subject,k,p,b]=line.split(";");
+      const a=subject.replace(/^БЖД$/,"Безопасность жизнедеятельности").replace(/^Мат\.анализ$/,"Математический анализ")
+        .replace(/^Англ\. *язык$/,"Английский язык").replace(/^история$/i,"История России");
+      const id=[subject,a].map(v=>key(g,d,t,v,k,p,b)).find(v=>pool.get(v)>0);
+      if(!id)return null;
+      pool.set(id,pool.get(id)-1);
+      total++;
+      if(/экзамен/i.test(k))exams++;
+      if(report.warnings[g]?.some(w=>w.startsWith(d)&&(!w.includes("нет предмета")||subject==="Предмет не указан")&&(!w.includes("совпадение")||w.endsWith(t)))){
+        notes.push([g,d,t,subject,p,"ауд. "+b].join(" · "));
+      }
+    }
+  }
+  return {total,exams,summary,notes};
 }
