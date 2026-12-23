@@ -1240,10 +1240,61 @@
     "tz": 7,
     "source": "https://college-novosibirsk.ru/obuchenie/raspisanie-zanyatiy/raspisanie-zanyatiy.php"
   },
-  {"id": "mtuci-kt", "university": "МТУСИ", "faculty": "Колледж телекоммуникаций", "path": "mtuci-kt", "features": [], "short": "КТ"},
-  {"id": "rut-miit-szhd", "university": "РУТ (МИИТ)", "faculty": "СЖД-141", "path": "rut-miit-szhd", "short": "СЖД", "features": []},
-  {"id": "mpgu-zf", "university": "МПГУ", "faculty": "Зарубежная филология (очно-заочная)", "path": "mpgu-zf", "short": "МПГУ", "features": []},
-  {"id":"mpgu-fil-zfo","university":"МПГУ","faculty":"Институт филологии (заочная форма)","path":"mpgu-fil-zfo","short":"МПГУ","features":[]},
-  {"id": "mpgu-fno", "university": "МПГУ", "faculty": "Факультет начального образования", "path": "mpgu-fno", "short": "МПГУ", "features": []},
-  {"id": "mpgu-fil-ofo", "university": "МПГУ", "faculty": "Институт филологии (очная форма)", "path": "mpgu-fil-ofo", "short": "МПГУ", "features": []}
+  {
+    "id": "mtuci-kt",
+    "university": "МТУСИ",
+    "faculty": "Колледж телекоммуникаций",
+    "path": "mtuci-kt",
+    "features": [],
+    "short": "КТ"
+  },
+  {
+    "id": "rut-miit-szhd",
+    "university": "РУТ (МИИТ)",
+    "faculty": "СЖД-141",
+    "path": "rut-miit-szhd",
+    "short": "СЖД",
+    "features": []
+  },
+  {
+    "id": "mpgu-zf",
+    "university": "МПГУ",
+    "faculty": "Зарубежная филология (очно-заочная)",
+    "path": "mpgu-zf",
+    "short": "МПГУ",
+    "features": []
+  },
+  {
+    "id": "mpgu-fil-zfo",
+    "university": "МПГУ",
+    "faculty": "Институт филологии (заочная форма)",
+    "path": "mpgu-fil-zfo",
+    "short": "МПГУ",
+    "features": []
+  },
+  {
+    "id": "mpgu-fno",
+    "university": "МПГУ",
+    "faculty": "Факультет начального образования",
+    "path": "mpgu-fno",
+    "short": "МПГУ",
+    "features": []
+  },
+  {
+    "id": "mpgu-fil-ofo",
+    "university": "МПГУ",
+    "faculty": "Институт филологии (очная форма)",
+    "path": "mpgu-fil-ofo",
+    "short": "МПГУ",
+    "features": []
+  },
+  {
+    "id": "msu-psy",
+    "path": "msu-psy",
+    "university": "МГУ",
+    "faculty": "Факультет психологии",
+    "short": "Психфак",
+    "features": [],
+    "source": "https://psy-msu.ru/educat/raspisanie-uchebnykh-zanyatiy/"
+  }
 ]
