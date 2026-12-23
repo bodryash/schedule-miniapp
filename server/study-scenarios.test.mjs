@@ -117,4 +117,10 @@ assert.ok(sent.some(x=>x.chat_id===99&&x.text.includes("Когда послед�
 await check({voice:{duration:6}},/передано команде/);
 await check("🤖 Включить ИИ",/включён/);
 await check("Когда последний экзамен?",/Право/);
+
+
+await check("Напиши простой калькулятор на Python",/^Чё самый умный думаешь\?\)$/u,829);
+await check({chat:{id:-829,title:"test",type:"supergroup"},text:"/ai сделай простенький калькулятор на питоне"},/^Чё самый умный думаешь\?\)$/u,-829);
+const {simplePythonCalculator}=await import("../worker/src/index.js");
+for(const q of ["17 + 25","Проверь простой калькулятор на Python","Напиши простой калькулятор на JS","Напиши скрипт на Python","Напомни сделать простой калькулятор на Python"])assert.equal(simplePythonCalculator(q),false);
 db.raw.close();
