@@ -99,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:9,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:10,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -892,6 +892,14 @@ const server = createServer(async (req, res) => {
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
       if(req.url==="/admin/say/psychology"){
         if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
+        if(data.auditGroup){
+          const {audit}=await import("./psy-calendar.mjs");
+          const stored=STATS.raw.prepare("SELECT payload FROM intake_drafts WHERE expires>? AND json_extract(payload,'$.faculty')='msu-psy' ORDER BY expires DESC LIMIT 1").get(Date.now());
+          const schedule=stored?JSON.parse(stored.payload).proposal.schedule:globalThis.SCHEDULE_READ_DATA("data/msu-psy/schedule.json");
+          const result=schedule?await audit({schedule},env.STUDY_AI_KEY,data.auditGroup).catch(e=>({error:e.message.slice(0,80)})):{error:"missing"};
+          res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+          res.end(JSON.stringify(result));return;
+        }
         if(data.source&&!globalThis.SCHEDULE_READ_DATA("data/msu-psy/groups.json")){
           const {sourceLink}=await import("./psy-calendar.mjs");
           const note=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.text===data.source&&sourceLink(m.text));
