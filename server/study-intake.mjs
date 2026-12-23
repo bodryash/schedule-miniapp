@@ -503,7 +503,7 @@ export function startPsychology(uid,slug,send,owner,key){
     const {tenant,schedule,total,exams,empty}=plan;
     if(empty.includes(group.title))throw Error("empty requested calendar");
     job.progress="GigaChat";
-    const checked=await audit(plan,key).catch(()=>false);
+    const {checked}=await audit(plan,key,group.id).catch(()=>({checked:false}));
     const token=randomUUID(),until=Date.now()+86400000;
     const title="МГУ · Факультет психологии · "+group.title;
     const examples=schedule.lessons.filter(l=>l.group===group.id&&l.type==="Экзамен").slice(0,6)
