@@ -1,3 +1,4 @@
+import {sourceLink,collect,audit,root as psyRoot} from "./psy-calendar.mjs";
 import {pdfGrid,interpretMany} from "./pdf-session.mjs";
 import {prepare,example,isGrid} from "./faculty-intake.mjs";
 import {destination,sheetLink,sheetData,matrixSessions,matrixReport,compareMatrix} from "./intake-input.mjs";
@@ -421,6 +422,7 @@ export async function review(uid,owner,key,yes,send,publish,approve){
   const d=drafts.get(key);
   if(!d||d.until<=Date.now()){drafts.delete(key);return "Черновик недоступен."}
   if(!yes){
+    if(d.faculty==="msu-psy")psyJob={state:"idle"};
     drafts.delete(key);
     if(!d.silent&&d.uid&&String(d.uid)!==String(owner)&&!d.reviewName&&!d.existing){
       try{await send(d.uid,"Черновик не опубликован. Пришли актуальную таблицу с вузом, факультетом, курсом и группой."+team)}
@@ -491,8 +493,55 @@ export function extractClues(text){
 }
 
 const fetching=new Set(), recent=new Map();
+let psyJob={state:"idle"};
+export function psychologyJob(){return psyJob}
+export function startPsychology(uid,slug,send,owner,key){
+  if(!owner||!uid||!slug||psyJob.state==="running"||psyJob.until>Date.now())return false;
+  const job=psyJob={state:"running",progress:"catalog"};
+  void (async()=>{
+    const {plan,group}=await collect(slug,s=>job.progress=s);
+    const {tenant,schedule,total,exams,empty}=plan;
+    if(empty.includes(group.title))throw Error("empty requested calendar");
+    job.progress="GigaChat";
+    const checked=await audit(plan,key).catch(()=>false);
+    const token=randomUUID(),until=Date.now()+86400000;
+    const title="МГУ · Факультет психологии · "+group.title;
+    const examples=schedule.lessons.filter(l=>l.group===group.id&&l.type==="Экзамен").slice(0,6)
+      .map(l=>l.dates[0]+" "+l.start+" · "+l.subject+" · "+l.room);
+    const text=["Подключить весь факультет психологии МГУ?",psyRoot,
+      "Заявка "+uid+" · "+group.title+" · "+schedule.meta.period.from+" — "+schedule.meta.period.to,
+      "Групп "+schedule.groups.length+" · с занятиями "+(schedule.groups.length-empty.length),
+      "Записей "+total+" · из них экзаменов "+exams,
+      empty.length?"Нет записей в источнике: "+empty.join(", "):"",
+      checked?"GigaChat проверил примеры типов занятий.":"Типы по календарю, проверка GigaChat не подтверждена.",
+      ...examples,"После подтверждения — публикация в main и уведомление отправителю. Кнопка действует сутки."].filter(Boolean).join("\n")+team;
+    if(text.length>4000||drafts.size>=500)throw Error("draft limit");
+    drafts.set(token,{uid,faculty:tenant.id,course:group.course,group:group.id,title,csv:"",proposal:plan,until});
+    try{
+      const sent=await send(owner,text,token);
+      Object.assign(job,{state:"sent",at:sent.date,mid:sent.message_id,text,until,checked});
+    }catch(e){drafts.delete(token);throw e}
+  })().catch(e=>{job.state="failed";job.error=String(e.message).slice(0,140);
+    void send(owner,"Не удалось собрать расписание психфака · "+slug+" · "+job.progress+". Публикации не было."+team).catch(()=>{})});
+  return true;
+}
 export async function intakeText(uid,text,send,owner,aiKey){
   if(!uid||!owner||!text||text.startsWith("/")||/рассылк|разошли/i.test(text))return false;
+  const slug=sourceLink(text);
+  if(slug){
+    const existing=globalThis.SCHEDULE_READ_DATA?.("data/msu-psy/groups.json");
+    if(existing){
+      const group=existing.find(g=>g.slug===slug);
+      if(group){
+        await send(uid,"Факультет уже подключён. Если в календаре есть изменения, уточни дату и предмет."+team,null,{faculty:"msu-psy",course:group.course,group:group.id,title:group.title});
+        return true;
+      }
+      return false;
+    }
+    const started=startPsychology(uid,slug,send,owner,aiKey);
+    await send(uid,(started?"Спасибо за ссылку! Проверяю календари всего психфака МГУ. Публикацию подтвердит владелец.":"Заявка по психфаку уже на проверке.")+team);
+    return true;
+  }
   const current=reading.get(String(uid));
   if(current&&current.until>Date.now()&&text.length<=200&&!/[;\n]|https?:/i.test(text)){
     if(detailed(text)){current.reply=text;await send(uid,"Запомнил данные. Ещё читаю файл."+team);return true}

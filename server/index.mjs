@@ -6,7 +6,7 @@
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
 import {destination as pdfTarget} from "./intake-input.mjs";
-import {autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
+import {startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -99,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:8,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:9,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -890,6 +890,16 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(req.url==="/admin/say/psychology"){
+        if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
+        if(data.source&&!globalThis.SCHEDULE_READ_DATA("data/msu-psy/groups.json")){
+          const {sourceLink}=await import("./psy-calendar.mjs");
+          const note=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.text===data.source&&sourceLink(m.text));
+          if(note)startPsychology(note.id,sourceLink(note.text),sendIntake,env.OWNER_ID,env.STUDY_AI_KEY);
+        }
+        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
+        res.end(JSON.stringify(psychologyJob()));return;
+      }
       if(req.url==="/admin/say/preview-course"){
         if(data.status){
           res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});

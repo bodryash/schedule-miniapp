@@ -4084,7 +4084,14 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   const read=name=>git("contents/"+base+name+".json?ref="+head.sha);
   if(proposal){
     const {tenant,schedule}=proposal;
-    if(!direct||!review||!proposal.create||!/^uni-[a-f0-9]{12}$/.test(faculty)||
+    const psy=faculty==="msu-psy";
+    if(psy){
+      const ids=new Set(schedule.groups.map(g=>g.id));
+      if(!direct||!review||!proposal.create||tenant.id!==faculty||tenant.path!==faculty||tenant.university!=="МГУ"||
+        tenant.faculty!=="Факультет психологии"||tenant.source!=="https://psy-msu.ru/educat/raspisanie-uchebnykh-zanyatiy/"||
+        ids.size!==schedule.groups.length||ids.size>180||!schedule.groups.some(g=>g.id===group&&g.course===course)||
+        !schedule.lessons.length||schedule.lessons.length>30000||schedule.lessons.some(l=>!ids.has(l.group)||!l.dates?.length))throw Error("format");
+    }else if(!direct||!review||!proposal.create||!/^uni-[a-f0-9]{12}$/.test(faculty)||
        tenant.id!==faculty||tenant.path!==faculty||schedule.groups.length!==1||
        schedule.groups[0].id!==group||schedule.groups[0].course!==course||
        !schedule.lessons.length||schedule.lessons.some(r=>r.group!==group||!r.dates.length))throw Error("format");
@@ -4103,7 +4110,7 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
     }
     const files=[["docs/data/tenants.json",[...list,tenant]],[base+"schedule.json",schedule],[base+"groups.json",schedule.groups]];
     const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:files.map(([path,value])=>({
-      path,mode:"100644",type:"blob",content:JSON.stringify(value,null,2)+"\n"}))});
+      path,mode:"100644",type:"blob",content:JSON.stringify(value,null,psy&&path.endsWith("/schedule.json")?0:2)+"\n"}))});
     const commit=await git("git/commits",{message:"Новый факультет "+faculty+" · "+group,tree:tree.sha,parents:[head.sha]});
     const ref=await git("git/refs/heads/main",{sha:commit.sha,force:false},"PATCH");
     if(ref.object?.sha!==commit.sha)throw Error("unconfirmed");
