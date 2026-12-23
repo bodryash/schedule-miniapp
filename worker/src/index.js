@@ -3847,6 +3847,15 @@ async function ownerAnnouncement(env, id, input, preview) {
   await draftBroadcast(env,id,text,{audience});
 }
 
+export function simplePythonCalculator(input) {
+  const text=input.toLowerCase().replace(/[^\p{L}\d]+/gu," ").trim();
+  if(!/(?:^| )(?:python|питон[ае]?|пайтон[ае]?)(?: [23])?(?: |$)/.test(text))return false;
+  if(!/(?:^| )(?:прост(?:ой|ого|ейший|ейшего|енький|енького)|обычный|базовый) калькулятор(?:а)?(?: |$)/.test(text))return false;
+  if(/(?:^| )(?:не|ошибка|исправь|проверь|разбери|объясни|отладь|добавь|удали|запиши|напомни|зачем|почему)(?: |$)/.test(text))return false;
+  return /(?:^| )(?:напиши|написать|сделай|сделать|создай|создать|реализуй|скинь|дай|покажи|сгенерируй|хочу|нужен|код|пример)(?: |$)/.test(text)
+    || /^(?:простой|простейший|простенький|базовый|обычный) калькулятор (?:на )?(?:python|питоне|пайтоне)(?: [23])?$/.test(text);
+}
+
 export async function handleStudyChat(env,m,preview) {
   if(!m?.text || !m.from?.id || m.from.is_bot || m.forward_origin || m.forward_date || m.via_bot) return false;
   const group=m.chat.type!=="private";
@@ -3891,12 +3900,12 @@ export async function handleStudyChat(env,m,preview) {
   if(!explicit && /^(добавь|подключи|измени|отправь|обнови)\s+(?:мне\s+)?(?:расписание|факультет|группу|вуз|сессию)/i.test(q))return false;
   const listOnly=/^(?:мои дела|покажи (?:мои )?дела)[.!?]*$/i.test(q);
   const task=listOnly || /^(?:пожалуйста[,\s]+)?(?:добавь|создай|запиши|запланируй|поставь|перенеси|перенести|сдвинь|поменяй|измени|удали|убери|отмени|переименуй|мои дела|покажи мои дела|покажи дела|добавить|удалить)(?:\s|$)/i.test(q);
-  const send=async (answer,key)=>{
+  const send=async (answer,key,suffix=sign)=>{
     if(!owner)await metric(env.STATS,q,channel,answer,input!==q||Boolean(previous.history)).catch(()=>{});
     if(group) {
       const delivery=await callTelegram(env.BOT_TOKEN,"sendMessage",{
         chat_id:m.chat.id, message_thread_id:m.message_thread_id,
-        reply_parameters:{message_id:m.message_id},parse_mode:"HTML",text:answer+sign
+        reply_parameters:{message_id:m.message_id},parse_mode:"HTML",text:answer+suffix
       });
       if(globalThis.SCHEDULE_GROUP_RESULT)globalThis.SCHEDULE_GROUP_RESULT(m.chat.id,delivery.ok,answer);
       return true;
@@ -3905,7 +3914,7 @@ export async function handleStudyChat(env,m,preview) {
     const token=action==="dv"?key.slice(3):key;
     const keyboard=key?[[{text:"Подтвердить",callback_data:action+":yes:"+token},{text:"Отмена",callback_data:action+":no:"+token}]]:
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
-    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(input)+"\n\n":"")+answer+sign,
+    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(input)+"\n\n":"")+answer+suffix,
       reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false)});
     if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
@@ -3916,6 +3925,7 @@ export async function handleStudyChat(env,m,preview) {
     }
     return true;
   };
+  if(simplePythonCalculator(input))return send("Чё самый умный думаешь?)",null,"");
   const privateHint="С личным расписанием и делами помогу в личке → @FGPshedulebot";
   const choice=env.electives?.parse(input);
   if(choice){
