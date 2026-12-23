@@ -4111,7 +4111,7 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
     const files=[["docs/data/tenants.json",[...list,tenant]],[base+"schedule.json",schedule],[base+"groups.json",schedule.groups]];
     const tree=await git("git/trees",{base_tree:head.commit.tree.sha,tree:files.map(([path,value])=>({
       path,mode:"100644",type:"blob",content:JSON.stringify(value,null,psy&&path.endsWith("/schedule.json")?0:2)+"\n"}))});
-    const commit=await git("git/commits",{message:"Новый факультет "+faculty+" · "+group,tree:tree.sha,parents:[head.sha]});
+    const commit=await git("git/commits",{message:"Новый факультет "+faculty+" · "+(psy?"групп: "+schedule.groups.length:group),tree:tree.sha,parents:[head.sha]});
     const ref=await git("git/refs/heads/main",{sha:commit.sha,force:false},"PATCH");
     if(ref.object?.sha!==commit.sha)throw Error("unconfirmed");
     return commit.sha;

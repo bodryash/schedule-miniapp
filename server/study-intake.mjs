@@ -450,12 +450,16 @@ export async function review(uid,owner,key,yes,send,publish,approve){
     if(!sha)throw Error("unconfirmed");
     drafts.delete(key);
     if(d.silent)return "Опубликовано · "+d.title+" без повторного уведомления.";
+    const schedule=d.proposal?.schedule;
+    const scope=schedule?.groups.length>1
+      ? "Подключён весь факультет. Групп в каталоге — "+schedule.groups.length+", с занятиями — "+new Set(schedule.lessons.map(l=>l.group)).size+"."
+      : "";
     let status="Уведомление отправлено.";
     try{
       if(d.cutoff)await send(d.uid,"Спасибо за уточнение! Убрали обычные пары с 20 декабря у первого курса ВМК. Сессия осталась. Поделись, пожалуйста, ботом с одногруппниками."+team);
-      else await send(d.uid,"Спасибо! Расписание опубликовано. Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
+      else await send(d.uid,"Спасибо! "+(scope||"Расписание опубликовано.")+" Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
     }catch{status="Не удалось уведомить отправителя."}
-    return "Опубликовано · "+d.title+"\n"+status+"\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha;
+    return (scope?d.proposal.tenant.university+" · "+d.proposal.tenant.faculty+"\n"+scope+"\nГруппа отправителя — "+d.group:"Опубликовано · "+d.title)+"\n"+status+"\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha;
   }catch(e){
     return "Публикация не подтверждена. "+(["collision","duplicate","unknown group","unsafe row","row"].includes(e.message)?
       "Проверь группу, время и совпадения с расписанием.":"Проверь main перед повтором.");
