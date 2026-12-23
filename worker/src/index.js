@@ -3847,13 +3847,13 @@ async function ownerAnnouncement(env, id, input, preview) {
   await draftBroadcast(env,id,text,{audience});
 }
 
+const calculatorReply="Чё самый умный думаешь?)";
+const pythonMention=/(?:^|[^\p{Script=Latin}\p{Script=Cyrillic}])(?:py(?:th?on|hton|thn|thom)?|п[аиэ]й?т[ао]н[аеуы]?|пітон[іау]?)(?![\p{Script=Latin}\p{Script=Cyrillic}])|파이썬|パイソン|بايثون|پایتون|पायथन|🐍/iu;
+const calculatorMention=/(?:^|[^\p{Script=Latin}\p{Script=Cyrillic}])(?:каль?[кц]ул[яа]тор|каль?кул[ьеі]|каль?к(?:а|у|ик|уляторчик)?(?=\s|$)|калькулятр|кальклятор|calc(?:ulators?|ulador[ae]?|ulatrice|ulateur|olatrice|uladora)?\b|kalkul|kalkül|taschenrechner|hesap makinesi|máy tính bỏ túi|kalkylator|rekenmachine)|计算器|計算器|計算機|电算器|電卓|계산기|حاسب[ةه]|ماشین حساب|कैलकुलेटर|เครื่องคิดเลข|αριθμομηχαν/iu;
 export function simplePythonCalculator(input) {
-  const text=input.toLowerCase().replace(/[^\p{L}\d]+/gu," ").trim();
-  if(!/(?:^| )(?:python|питон[ае]?|пайтон[ае]?)(?: [23])?(?: |$)/.test(text))return false;
-  if(!/(?:^| )(?:прост(?:ой|ого|ейший|ейшего|енький|енького)|обычный|базовый) калькулятор(?:а)?(?: |$)/.test(text))return false;
-  if(/(?:^| )(?:не|ошибка|исправь|проверь|разбери|объясни|отладь|добавь|удали|запиши|напомни|зачем|почему)(?: |$)/.test(text))return false;
-  return /(?:^| )(?:напиши|написать|сделай|сделать|создай|создать|реализуй|скинь|дай|покажи|сгенерируй|хочу|нужен|код|пример)(?: |$)/.test(text)
-    || /^(?:простой|простейший|простенький|базовый|обычный) калькулятор (?:на )?(?:python|питоне|пайтоне)(?: [23])?$/.test(text);
+  const text=input.normalize("NFKC").toLowerCase().replace(/[\u200b-\u200d\ufeff]/g,"").replace(/[^\p{L}\p{M}\d🐍]+/gu," ").trim();
+  if(!pythonMention.test(text)||!calculatorMention.test(text))return false;
+  return !/(?:^| )(?:не|ошибка|исправь|проверь|разбери|отладь|удали|запиши|напомни|запланируй|зачем|почему|debug|fix|review|remind|not|why|error|broken)(?: |$)|объясни (?:код|как работает)|how does|как работает|修复|报错|디버그/iu.test(text);
 }
 
 export async function handleStudyChat(env,m,preview) {
@@ -3893,9 +3893,10 @@ export async function handleStudyChat(env,m,preview) {
   if(!group && m.reply_to_message && ((!previous.history && !wantsDates(q) && !m.reply_to_message.text?.endsWith(sign)) ||
       (owner && /· id \d+/.test(m.reply_to_message.text)))) return false;
   if(!explicit && (!q || q.startsWith("/") || /^(?:📅 Мои пары|☀️ Сегодня|🌙 Завтра|я\s+староста[\s.!)]*)$/i.test(q))) return false;
-  if(/https?:\/\/|www\.|t\.me\/|@[\w_]+|[\w-]+\.[a-z]{2,}\b|\+?\d[\d ()-]{8,}\d/i.test(q) ||
+  const calculator=simplePythonCalculator(input);
+  if(/https?:\/\/|www\.|t\.me\/|@[\w_]+|[\w-]+\.[a-z]{2,}\b|\+?\d[\d ()-]{8,}\d/i.test(calculator?q.replace(/\b[\w-]+\.py\b/gi,""):q) ||
     m.entities?.some(e=>["url","text_link","email","phone_number"].includes(e.type))) return false;
-  if(!explicit && /поддержк|оператор|админ|команде|ошибк|не работает|не открыва|неверн|исправьте|добавьте|подключите|присылаю|отправляю|(?:групп[аы]?|курс)\s*[\d№]/i.test(q)) return false;
+  if(!calculator && !explicit && /поддержк|оператор|админ|команде|ошибк|не работает|не открыва|неверн|исправьте|добавьте|подключите|присылаю|отправляю|(?:групп[аы]?|курс)\s*[\d№]/i.test(q)) return false;
   if(!owner && await env.STATS.prepare("SELECT 1 FROM forum_settings WHERE key = ?").bind("schedule_restriction:"+id).first()) return false;
   if(!explicit && /^(добавь|подключи|измени|отправь|обнови)\s+(?:мне\s+)?(?:расписание|факультет|группу|вуз|сессию)/i.test(q))return false;
   const listOnly=/^(?:мои дела|покажи (?:мои )?дела)[.!?]*$/i.test(q);
@@ -3914,7 +3915,7 @@ export async function handleStudyChat(env,m,preview) {
     const token=action==="dv"?key.slice(3):key;
     const keyboard=key?[[{text:"Подтвердить",callback_data:action+":yes:"+token},{text:"Отмена",callback_data:action+":no:"+token}]]:
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
-    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard?"🎙 "+escape(input)+"\n\n":"")+answer+suffix,
+    const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard&&suffix?"🎙 "+escape(input)+"\n\n":"")+answer+suffix,
       reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false)});
     if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
@@ -3925,7 +3926,7 @@ export async function handleStudyChat(env,m,preview) {
     }
     return true;
   };
-  if(simplePythonCalculator(input))return send("Чё самый умный думаешь?)",null,"");
+  if(calculator)return send(calculatorReply,null,"");
   const privateHint="С личным расписанием и делами помогу в личке → @FGPshedulebot";
   const choice=env.electives?.parse(input);
   if(choice){
@@ -3954,6 +3955,7 @@ export async function handleStudyChat(env,m,preview) {
   const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
   const local=await studyRoute({},normalized);
   const respond=async r=>{
+    if(r?.intent==="python_calculator")return send(calculatorReply,null,"");
     if(group && r && r.intent!=="help") return send(privateHint);
     if(task && r?.intent==="plan"){
       const proposal=await planner.propose(env.STATS,id,r);
@@ -3990,7 +3992,7 @@ export async function handleStudyChat(env,m,preview) {
   ).bind(id,Date.now()+7*864e5-30*60000).first().catch(()=>null)) return false;
   if(!q || /^(привет|здравствуйте|добрый день|hello|hi)[!., ]*$/i.test(q))
     return send("Привет! Спроси «Какие пары завтра?» или «Как подготовиться к экзамену?». На общие вопросы отвечает GigaChat. Для подключения пришли расписание, вуз, факультет, курс и группу.");
-  if(!previous.history && !task && !m.heard && !owner && !explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
+  if(!pythonMention.test(input) && !previous.history && !task && !m.heard && !owner && !explicit && !m.reply_to_message && !/[?？]|^(?:объясни|расскажи|помоги|подскажи|составь|покажи|найди|реши|напиши|переведи|сравни|разбери|что|когда|как|почему|зачем|где|кто|сколько|како[йея]|какие|во сколько|экзамены|зачеты|сессия|дедлайны|help|explain|what|how|when|where|why)(?:\s|$)/iu.test(q)) return false;
   if(q.length>480) return send("Сократи вопрос до 480 символов или разбей его на части.");
   if(!env.STUDY_AI_KEY) return send("Учебный помощник временно недоступен.");
   if(pendingStudy.has(id)) return send("Ещё готовлю предыдущий ответ.");
@@ -4051,7 +4053,7 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
     method:"POST", signal:AbortSignal.timeout(15000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
     body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:900,
-      messages:[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос. Только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}]})
+      messages:[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание дня, gaps — окна, session — сессия, due — дедлайны. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}]})
   });
   if (!res.ok) return null;
   const content=(await res.json()).choices?.[0]?.message?.content?.trim();
@@ -4063,6 +4065,7 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
     if(!/^[{\[]/.test(clean)) return {intent:"help",answer:clean.slice(0,1600)};
     return null;
   }
+  if(value?.intent==="python_calculator")return {intent:value.intent};
   if(task) return value?.intent==="plan"?value:null;
   if (["help","unknown"].includes(value.intent) && typeof value.answer==="string" && value.answer.trim())
     return {intent:"help",answer:value.answer.trim().slice(0,1600)};
