@@ -2,6 +2,14 @@ const team="\n\n— Команда :Расписания";
 const privateOwner=(env,m)=>m?.chat?.type==="private"&&String(m.chat.id)===String(env.OWNER_ID)&&m.from?.id===m.chat.id&&!m.from.is_bot;
 const help="Укажи получателя и действие. Например «Забань @ник», «Поставь @ник тему океан», «Напиши в группу Гидычи: Завтра встреча», «Напиши в лс @ник: Привет».";
 function parse(text,themes){
+  text=text.replace(/^пожалуйста[,\s]+/i,"").replace(/^(передай|черкани|маякни|пиши)\s+/i,"Напиши ")
+    .replace(/^напиши\s+(@\w+)\s+в (?:лс|личку)/i,"Напиши в лс $1")
+    .replace(/^напиши\s+(?:для )?всем студентам,?\s+что\s+/i,"Напиши всем: ");
+  if(/^(?:не |отмен|не надо|не нужно)/i.test(text))return null;
+  const access=text.match(/^(закрой|ограничь|верни|восстанови|открой)\s+(?:доступ\s+(?:к расписанию\s+)?(?:для )?(@\w+|\d{5,16})|(@\w+|\d{5,16})\s+доступ(?: к расписанию)?)[.!]?$/iu);
+  if(access)return {action:/закрой|ограничь/i.test(access[1])?"ban":"unban",who:access[2]||access[3]};
+  const wish=text.match(/^хочу тему ([а-яёa-z]+) (?:для )?(@\w+|мне|\d{5,16})[.!]?$/i);
+  if(wish&&Object.hasOwn(themes,wish[1].toLowerCase()))return {action:"theme",theme:wish[1].toLowerCase(),who:wish[2]==="мне"?"self":wish[2]};
   const direct=text.match(/^(?:пожалуйста,?\s+)?(?:напиши|сообщи|отправь|пошли|скинь)(?:\s+сообщение)?\s+(?:(?:в\s+)?(группу|чат|лс|личку|личные сообщения|пользователю)\s+)?(.{1,100}?)(?:\s*:\s*|,?\s+что\s+|\n)([\s\S]+)$/iu);
   if(direct){
     const [,kind="",who,body]=direct;
@@ -34,6 +42,7 @@ async function ensure(db){
   await db.prepare("DELETE FROM owner_confirmations WHERE expires<=?").bind(Date.now()).run();
 }
 async function resolve(env,cmd,api){
+  if(cmd.who==="self"&&cmd.action==="theme")return {id:Number(env.OWNER_ID),target:"user:"+env.OWNER_ID,label:"Твой аккаунт · "+env.OWNER_ID};
   const who=cmd.who==="self"?String(env.OWNER_ID):cmd.who;
   if(cmd.action==="theme"&&!/^@|^\d{5,}$/.test(who)){
     const resolved=await api.resolveTargets(who,env);
@@ -70,10 +79,11 @@ export async function interpretOwner(input,themes,key,request=fetch,probe=false)
     method:"POST",signal:AbortSignal.timeout(10000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
     body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",temperature:0,max_tokens:850,
-      messages:[{role:"system",content:"Только извлеки одно явное распоряжение владельца. Никаких действий. Ответ JSON {action,who,body,theme}. action из ban,unban,theme,dm,group. who дословный @username, числовой Telegram ID, название чата без предлога или мне. body дословная непрерывная цитата сообщения без адресата. theme из "+Object.keys(themes).join(", ")+", либо снять. При вопросе, отрицании, нескольких адресатах или неоднозначности верни {}."},{role:"user",content:input}]})
+      messages:[{role:"system",content:"Только извлеки одно явное распоряжение владельца. Никаких действий. Ответ JSON {action,who,body,theme}. action из ban,unban,theme,dm,group. who дословный @username, числовой Telegram ID, название чата без предлога или мне. body дословная непрерывная цитата сообщения без адресата. theme из "+Object.keys(themes).join(", ")+", либо снять. Пример: Передай в чат Учебный завтра встреча → action group, who Учебный, body завтра встреча. При вопросе, отрицании, нескольких адресатах или неоднозначности верни {}."},{role:"user",content:input}]})
   });
   if(!r.ok)return;
-  const {action,who,theme,body}=JSON.parse((await r.json()).choices[0].message.content);
+  const raw=(await r.json()).choices[0].message.content.trim();
+  const {action,who,theme,body}=JSON.parse(raw.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
   if(!["ban","unban","theme","group","dm"].includes(action)||typeof who!=="string"||!who.trim()||who.length>100||!input.includes(who))return;
   if(action==="group"){
     if(!/чат|групп/i.test(input))return;
@@ -93,9 +103,23 @@ export async function interpretOwner(input,themes,key,request=fetch,probe=false)
 export async function ownerDraft(env,m,input,api){
   if(!privateOwner(env,m)||m.forward_origin||m.forward_from||m.is_automatic_forward||input.startsWith("/"))return false;
   let cmd=parse(input,api.themes);
-  if(!cmd||cmd.action==="help")cmd=await interpretOwner(input,api.themes,env.STUDY_AI_KEY).catch(()=>null)||cmd;
+  const named=input.match(/^(?:пожалуйста[,\s]+)?(?:напиши|передай|сообщи|черкани|скинь|отправь)(?: сообщение)? в (?:группу|чат)\s+(.+)$/isu);
+  if(named){
+    const chats=await env.STATS.prepare("SELECT title FROM bot_chats").all().catch(()=>({results:[]}));
+    const found=chats.results.filter(({title})=>title&&named[1].toLowerCase().startsWith(title.toLowerCase())&&/^[\s,:—-]/.test(named[1].slice(title.length)));
+    if(found.length===1&&cmd?.action!=="group"){
+      const who=found[0].title;
+      const body=named[1].slice(who.length).replace(/^[\s,:—-]+(?:что\s+)?/i,"").trim();
+      cmd={action:"group",who,body};
+    }else if(found.length>1)cmd={action:"help"};
+  }
+  if(!named&&!cmd)cmd=await interpretOwner(input,api.themes,env.STUDY_AI_KEY).catch(()=>null)||cmd;
+  if(!cmd&&named)cmd={action:"help"};
+  if(!cmd&&/@\w+/.test(input)&&/бан|доступ|тему|блокир|напиши|передай|черкани|отправь/i.test(input))
+    cmd={action:"help"};
   if(!cmd)return false;
   const send=async(text,reply_markup)=>{await api.telegram("sendMessage",{chat_id:m.chat.id,text,reply_markup});return true};
+  if(cmd.action==="help"&&/^(?:пожалуйста[,\s]+)?не\s+/i.test(input))return send("Ничего не менял.");
   if(cmd.action==="help"||cmd.body?.length>3200||cmd.body==="")return send(help);
   if(cmd.body)cmd.body=cmd.body.replace(/\n+— Команда :Расписания\s*$/u,"")+team;
   if(cmd.action==="broadcast"){await api.broadcast(env,m.chat.id,api.escape(cmd.body));return true}
