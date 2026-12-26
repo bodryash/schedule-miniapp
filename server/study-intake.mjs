@@ -1,3 +1,4 @@
+import {csvHeader,datedPlan,csvDetails} from "./dated-csv.mjs";
 import {sourceLink,collect,audit,root as psyRoot} from "./psy-calendar.mjs";
 import {pdfGrid,interpretMany} from "./pdf-session.mjs";
 import {prepare,example,isGrid} from "./faculty-intake.mjs";
@@ -181,9 +182,49 @@ function verifySession(item,entry,live){
   }
   return item;
 }
+export async function stageDates(uid,owner,parts,details,year,send,warning=""){
+  const plan=datedPlan(parts,details,year);
+  const {tenant,schedule,missing}=plan;
+  const {lessons,groups,meta}=schedule;
+  const {id:group,course}=groups[0],title=[tenant.university,tenant.faculty,course+" курс",groups[0].title].join(" · ");
+  const key=randomUUID();
+  const dates=new Set(lessons.map(l=>l.dates[0]));
+  const lines=[title,"Новая группа · отправитель "+uid,meta.period.from+" — "+meta.period.to,
+    "Занятий "+lessons.length+" · учебных дней "+dates.size,warning,
+    missing.length?"Пропущены строки без данных: "+missing.slice(0,15).join(", "):"",
+    "Предметы: "+[...new Set(lessons.map(l=>l.subject))].join(", ").slice(0,850),
+    "Первые и последние записи:",...[...new Set([...lessons.slice(0,4),...lessons.slice(-3)])].map(l=>[l.dates[0],l.start,l.subject,l.room].join(" · ").slice(0,210)),
+    "Подтвердить публикацию в main и ответ отправителю? Кнопка действует сутки."];
+  if(!owner||drafts.size>=500)throw Error("Нет места для черновика");
+  drafts.set(key,{uid,faculty:tenant.id,course,group,title,csv:"",proposal:plan,until:Date.now()+86400000});
+  try{return await send(owner,lines.filter(Boolean).join("\n")+team,key)}catch(e){drafts.delete(key);throw e}
+}
+async function csvPart(uid,text,send,owner,aiKey){
+  const previous=waiting.get(uid);
+  const parts=previous?.parts||[];
+  if(parts.includes(text))return send(uid,"Эта часть уже сохранена."+team);
+  if(parts.length>=30||text.length>120000)return send(uid,"Пришли расписание одним CSV до 120 000 символов."+team);
+  waiting.set(uid,{parts:[...parts,text],owner,until:Date.now()+86400000});
+  return send(uid,"Сохранено частей: "+(parts.length+1)+". Присылай следующие. В конце напиши вуз | факультет | курс | группа | год, например МГУ | История | 1 | 101 | 2027."+team);
+}
 export async function complete(uid,text,send,aiKey){
   const item=waiting.get(uid);
   if(!item||item.until<Date.now()||!text)return false;
+  if(item.parts){
+    if(text.length>250||!/\d/.test(text))return false;
+    const input=text.replace(/\s*\|\s*20\d\d\s*$/,"");
+    const info=await csvDetails(input,uid,aiKey).catch(()=>null);
+    if(!info){await send(uid,"Напиши одной строкой вуз | факультет | курс | группа | год."+team);return true}
+    const now=new Date(),year=Number(text.match(/\|\s*(20\d\d)\s*$/)?.[1])||now.getUTCFullYear()+Number(now.getUTCMonth()>=10&&/\d\d\.0[1-4],/.test(item.parts[0]));
+    try{await stageDates(uid,item.owner,item.parts,info,year,send)}
+    catch(e){
+      await send(item.owner,"Нужна сверка CSV · id "+uid+" · "+info+"\n"+e.message.slice(0,100)+team);
+      await send(uid,"Не удалось собрать таблицу. "+e.message.slice(0,100)+". Данные сохранены для проверки."+team);
+      return true;
+    }
+    waiting.delete(uid);
+    await send(uid,"Собрал все части и отправил владельцу на подтверждение."+team);return true;
+  }
   if(item.manual){
     if(text.length>250||/https?:|[;\n]/i.test(text)||!(/курс|групп|\d{3}/i.test(text)&&/\d/.test(text)))return false;
     const target=destination(text);
@@ -254,6 +295,7 @@ export function preview(...args){
 async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
   if(!uid)return;
   if(data.length>5000000)return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
+  if(/\.(csv|txt)$/i.test(path)&&csvHeader.test(data.toString("utf8").split(/\r?\n/)[0]))return csvPart(uid,data.toString("utf8"),send,owner,aiKey);
   waiting.delete(uid);
   const hint=lookup(data);
   const target=hint?identify(caption,hint):destination(caption);
@@ -531,6 +573,8 @@ export function startPsychology(uid,slug,send,owner,key){
 }
 export async function intakeText(uid,text,send,owner,aiKey){
   if(!uid||!owner||!text||text.startsWith("/")||/рассылк|разошли/i.test(text))return false;
+  if(csvHeader.test(text.split(/\r?\n/)[0])){await csvPart(uid,text,send,owner,aiKey);return true}
+  if(waiting.get(uid)?.parts)return complete(uid,text,send,aiKey);
   const slug=sourceLink(text);
   if(slug){
     const existing=globalThis.SCHEDULE_READ_DATA?.("data/msu-psy/groups.json");

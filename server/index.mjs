@@ -6,7 +6,7 @@
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
 import {destination as pdfTarget} from "./intake-input.mjs";
-import {startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
+import {stageDates,startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -99,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:10,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:11,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -446,7 +446,7 @@ globalThis.SCHEDULE_SAVE_NOTE = async (from, text, withFile, owner = false) => {
   mkdirSync(INBOX, { recursive: true });
   appendFileSync(
     join(INBOX, "messages.jsonl"),
-    JSON.stringify({ at: new Date().toISOString(), id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "", text: String(text || "").slice(0, 1000), file: withFile, ...(owner ? { owner: true } : {}) }) + "\n"
+    JSON.stringify({ at: new Date().toISOString(), id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "", text: String(text || "").slice(0, 4096), file: withFile, ...(owner ? { owner: true } : {}) }) + "\n"
   );
 };
 
@@ -890,6 +890,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(req.url==="/admin/say/dated"){
+        if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
+        const source=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.id===data.sender&&m.text?.startsWith("День,Время,Предмет,"));
+        if(!source){res.writeHead(404);res.end("{}");return}
+        const sent=await stageDates(source.id,env.OWNER_ID,[data.table],data.details,data.year,sendIntake,data.warning);
+        res.writeHead(200,{"content-type":"application/json"});
+        res.end(JSON.stringify({at:sent.date,mid:sent.message_id,text:sent.text}));return;
+      }
       if(req.url==="/admin/say/psychology"){
         if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
         if(data.auditGroup){
