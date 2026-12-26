@@ -62,9 +62,38 @@ async function resolve(env,cmd,api){
   if(id<0&&!who.startsWith("-")&&info.title?.toLowerCase()!==who.toLowerCase())return;
   return {id,target:"user:"+id,label:[info.title||info.first_name,info.username?"@"+info.username:"",id].filter(Boolean).join(" · ")};
 }
+// GigaChat extracts intent only. IDs, recipients and outgoing text are verified locally.
+export async function interpretOwner(input,themes,key,request=fetch){
+  if(!key||input.length>1800||/рассыл|разошли|курс|всем|кроме|(^|\s)не\s|[?]|https?:/i.test(input)||
+    !/бан|блокир|доступ|тему|оформлен|напиш|пиш[иу]|сообщ|отправ|передай|черкан|маякн|уведом/i.test(input))return;
+  const r=await request("https://foundation-models.api.cloud.ru/v1/chat/completions",{
+    method:"POST",signal:AbortSignal.timeout(10000),
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+    body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",temperature:0,max_tokens:850,
+      messages:[{role:"system",content:"Только извлеки одно явное распоряжение владельца. Никаких действий. Ответ JSON {action,who,body,theme}. action из ban,unban,theme,dm,group. who дословный @username, числовой Telegram ID, название чата без предлога или мне. body дословная непрерывная цитата сообщения без адресата. theme из "+Object.keys(themes).join(", ")+", либо снять. При вопросе, отрицании, нескольких адресатах или неоднозначности верни {}."},{role:"user",content:input}]})
+  });
+  if(!r.ok)return;
+  const {action,who,theme,body}=JSON.parse((await r.json()).choices[0].message.content);
+  if(!["ban","unban","theme","group","dm"].includes(action)||typeof who!=="string"||!who.trim()||who.length>100||!input.includes(who))return;
+  if(action==="group"){
+    if(!/чат|групп/i.test(input))return;
+  }else if(!(action==="theme"&&who==="мне")){
+    const targets=input.match(/@[a-z0-9_]{3,32}|(?<![\p{L}\d])\d{5,16}(?![\p{L}\d])/giu)||[];
+    if(targets.length!==1||targets[0]!==who)return;
+  }
+  if(["dm","group"].includes(action)){
+    if(typeof body!=="string"||!body.trim()||!input.slice(input.indexOf(who)+who.length).includes(body))return;
+    return {action,who,body};
+  }
+  if(action==="theme"&&(!/тем[уыеа]|оформлен/i.test(input)||!(theme==="снять"||Object.hasOwn(themes,theme))))return;
+  if(action==="ban"&&!/бан|заблокир|закро[йть]|огранич/i.test(input))return;
+  if(action==="unban"&&!/разбан|анбан|разблок|верн|восстанов|сним/i.test(input))return;
+  return {action,who:who==="мне"?"self":who,theme};
+}
 export async function ownerDraft(env,m,input,api){
   if(!privateOwner(env,m)||m.forward_origin||m.forward_from||m.is_automatic_forward||input.startsWith("/"))return false;
-  const cmd=parse(input,api.themes);
+  let cmd=parse(input,api.themes);
+  if(!cmd||cmd.action==="help")cmd=await interpretOwner(input,api.themes,env.STUDY_AI_KEY).catch(()=>null)||cmd;
   if(!cmd)return false;
   const send=async(text,reply_markup)=>{await api.telegram("sendMessage",{chat_id:m.chat.id,text,reply_markup});return true};
   if(cmd.action==="help"||cmd.body?.length>3200||cmd.body==="")return send(help);

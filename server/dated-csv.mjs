@@ -1,3 +1,4 @@
+import {updatePlan} from "./dated-update.mjs";
 import {createHash} from "node:crypto";
 import {catalog} from "./intake-input.mjs";
 import {reserve} from "./intake-ai.mjs";
@@ -39,7 +40,8 @@ export function datedPlan(parts,details,year){
   const group=raw?.replaceAll("/","-"),course=Number(c?.match(/^([1-6])(?: курс)?$/)?.[1]);
   if(extra.length||!course||![university,faculty].every(x=>/^[\p{L}][\p{L}\d .«»()—-]{1,110}$/u.test(x))||!/^[\p{L}\d_-]{1,32}$/u.test(group||"")||!/\d/.test(group))throw Error("Нужны вуз | факультет | курс | группа");
   const clean=s=>s.toLowerCase().replace(/ё/g,"е").replace(/[^\p{L}\d]/gu,"");
-  if(catalog().some(t=>clean(t.university)===clean(university)&&[t.faculty,t.short].some(x=>x&&clean(x)===clean(faculty))))throw Error("Для существующего факультета нужна сверка изменений");
+  const matches=catalog().filter(t=>clean(t.university)===clean(university)&&[t.faculty,t.short].some(x=>x&&clean(x)===clean(faculty)));
+  if(matches.length>1)throw Error("Уточни факультет");
   const id="uni-"+createHash("sha256").update(clean(university)+"|"+clean(faculty)).digest("hex").slice(0,12);
   const {rows,missing}=datedCSV(parts.join("\n"),year);
   if(!rows.length||rows.length>600)throw Error("Нужно от 1 до 600 строк");
@@ -52,7 +54,11 @@ export function datedPlan(parts,details,year){
     weeks.at(-1).to=s;
   }
   const local=s=>s.split("-").reverse().join(".");
-  return {create:true,missing,tenant:{id,path:id,university,faculty,features:[]},schedule:{groups:[{id:group,title:raw,course,level:"обучение",manual:true}],lessons,weeks,bells:[],meta:{faculty,semester:"",updated:new Date().toISOString().slice(0,10),period:{from:local(from),to:local(to)}}}};
+  const tenant=matches[0];
+  if(tenant&&group.length<3)throw Error("Укажи полный код группы из шапки расписания");
+  const update=tenant?updatePlan(tenant,globalThis.SCHEDULE_READ_DATA?.("data/"+tenant.id+"/schedule.json"),group,course,lessons):null;
+  if(!tenant)updatePlan({id,path:id},{groups:[{id:group,course}],lessons:[]},group,course,lessons);
+  return {create:!tenant,missing,update,tenant:tenant||{id,path:id,university,faculty,features:[]},schedule:{groups:[{id:group,title:raw,course,level:"обучение",manual:true}],lessons,weeks,bells:[],meta:{faculty,semester:"",updated:new Date().toISOString().slice(0,10),period:{from:local(from),to:local(to)}}}};
 }
 export async function csvDetails(text,uid,key){
   if(text.includes("|"))return text;

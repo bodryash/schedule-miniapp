@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {datedPlan} from "./dated-csv.mjs";
+import {collectCards,datedSheet,intakeText,review} from "./study-intake.mjs";
+import {importStudyGroup} from "../worker/src/index.js";
+import {interpretOwner} from "../worker/src/owner-actions.js";
+const meta="Тестовый институт | Экономика | 1 | 123-А";
+const card=["Пн 11.01","08:30-10:00","История","Пр","Иванов И.И.","404"];
+test("mobile album merges duplicates, owner sees exact diff, stale draft cannot overwrite later edits",async t=>{
+ const log=[],send=async(...a)=>log.push(a);
+ const original=datedPlan([card.join(",")],meta,2027);
+ const {tenant,schedule}=original;
+ globalThis.SCHEDULE_READ_DATA=p=>p==="data/tenants.json"?[tenant]:schedule;
+ t.after(()=>delete globalThis.SCHEDULE_READ_DATA);
+ const changed={date:card[0],rows:[[...card.slice(0,5),"405"]]};
+ await collectCards(12,changed,send,99);
+ await collectCards(12,changed,send,99);
+ await intakeText(12,meta+" | 2027",send,99);
+ assert.ok(log.some(([id,s])=>id===99&&/404 → .*405/.test(s)));
+ const key=log.find(x=>x[2])[2];
+ let payload;
+ await review(99,99,key,true,send,async(...args)=>{payload=args;return "mock"});
+ let updated;
+ t.mock.method(globalThis,"fetch",async(url,opt)=>{
+   if(url.endsWith("commits/main"))return Response.json({sha:"abc",commit:{tree:{sha:"tree"}}});
+   if(url.includes("schedule.json"))return Response.json(schedule);
+   if(url.includes("groups.json"))return Response.json(schedule.groups);
+   if(url.endsWith("git/trees"))updated=JSON.parse(JSON.parse(opt.body).tree[0].content);
+   return Response.json({sha:"new",object:{sha:"new"}});
+ });
+ const run=()=>importStudyGroup({GITHUB_TOKEN:"mock"},...payload.slice(0,4),true,...payload.slice(4));
+ assert.equal(await run(),"new");
+ assert.equal(updated.lessons.length,1);assert.equal(updated.lessons[0].room,"405");
+ schedule.lessons[0].room="406";
+ await assert.rejects(run,/collision/);
+});
+test("dated office columns and conflicting times",()=>{
+ const h="День\tВремя\tПредмет\tТип\tПреподаватель\tАудитория";
+ const data=datedSheet(h+"\n"+card.join("\t"));
+ assert.equal(datedPlan([data],meta,2027).schedule.lessons.length,1);
+ assert.throws(()=>datedPlan([data,data.replace("404","405")],meta,2027),/Пересечение/);
+});
+test("GigaChat proposal must retain exact recipient and message",async()=>{
+ const ask=who=>interpretOwner("Передай в чат Гидычи завтра встреча",{},"test",async()=>Response.json({choices:[{message:{content:JSON.stringify({action:"group",who,body:"завтра встреча"})}}]}));
+ assert.equal((await ask("Гидычи")).body,"завтра встреча");
+ assert.equal(await ask("Другие"),undefined);
+});

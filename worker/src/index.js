@@ -4111,7 +4111,7 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
   const base="docs/data/"+faculty+"/";
   const head=await git(review?"commits/main":"commits/beta");
   const read=name=>git("contents/"+base+name+".json?ref="+head.sha);
-  if(proposal){
+  if(proposal&&!proposal.update){
     const {tenant,schedule}=proposal;
     const psy=faculty==="msu-psy";
     if(psy){
@@ -4146,7 +4146,40 @@ export async function importStudyGroup(env,faculty,course,group,csv,review=false
     return commit.sha;
   }
   const [schedule,groups]=await Promise.all([read("schedule"),read("groups")]);
-  if(cutoff){
+  if(proposal?.update){
+    const u=proposal.update,g=proposal.schedule.groups[0];
+    if(!direct||!review||!/^uni-[a-f0-9]{12}$/.test(faculty)||proposal.tenant.id!==faculty||g.id!==group||g.course!==course||
+      !u.changes.length||u.snapshot!==JSON.stringify(schedule.lessons.filter(l=>l.group===group)))throw Error("collision");
+    for(const list of [groups,schedule.groups]){
+      if(u.addGroup){
+        if(list.some(x=>x.id===group||x.title===g.title))throw Error("duplicate");
+        list.push(g);
+      }else if(!list.some(x=>x.id===group&&Number(x.course)===course))throw Error("unknown group");
+    }
+    for(const {before,row} of u.changes){
+      if(row.group!==group||row.dates.length!==1)throw Error("row");
+      if(!before)schedule.lessons.push(row);
+      else{
+        const i=schedule.lessons.findIndex(l=>JSON.stringify(l)===JSON.stringify(before)&&l.group===group);
+        if(i<0)throw Error("collision");
+        schedule.lessons[i]={...before,...row};
+      }
+    }
+    const allDays=schedule.lessons.flatMap(l=>l.dates||[]).sort();
+    if(allDays.length&&schedule.lessons.every(l=>l.dates?.length)){
+      const local=x=>x.split("-").reverse().join(".");
+      schedule.meta.period={from:local(allDays[0]),to:local(allDays.at(-1))};
+      if(Date.parse(allDays.at(-1))-Date.parse(allDays[0])>370*86400000)throw Error("row");
+      const weeks=[];
+      for(let d=new Date(allDays[0]);d<=new Date(allDays.at(-1));d.setUTCDate(d.getUTCDate()+1)){
+        const stamp=d.toISOString().slice(0,10);
+        if(!weeks.length||d.getUTCDay()===1)weeks.push({from:stamp,parity:weeks.length%2?"even":"odd"});
+        weeks.at(-1).to=stamp;
+      }
+      schedule.weeks=weeks;
+    }
+    schedule.meta.updated=new Date().toISOString().slice(0,10);
+  }else if(cutoff){
     if(!review||!direct||faculty!=="msu-cmc"||course!==1||cutoff!=="2026-12-20"||
        schedule.weeks.at(-1)?.to!=="2026-12-26")throw Error("format");
     const affected=new Set(schedule.groups.filter(g=>Number(g.course)===course).map(g=>g.id));
