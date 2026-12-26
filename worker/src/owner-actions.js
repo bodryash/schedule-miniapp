@@ -72,9 +72,9 @@ async function resolve(env,cmd,api){
   return {id,target:"user:"+id,label:[info.title||info.first_name,info.username?"@"+info.username:"",id].filter(Boolean).join(" · ")};
 }
 // GigaChat extracts intent only. IDs, recipients and outgoing text are verified locally.
-export async function interpretOwner(input,themes,key,request=fetch,probe=false){
-  if(!key||input.length>1800||!probe&&(/рассыл|разошли|курс|всем|кроме|(^|\s)не\s|[?]|https?:/i.test(input)||
-    !/бан|блокир|доступ|тему|оформлен|напиш|пиш[иу]|сообщ|отправ|передай|черкан|маякн|уведом/i.test(input)))return;
+export async function interpretOwner(input,themes,key,request=fetch){
+  if(!key||input.length>1800||/рассыл|разошли|курс|всем|кроме|(^|\s)не\s|[?]|https?:/i.test(input)||
+    !/бан|блокир|доступ|тему|оформлен|напиш|пиш[иу]|сообщ|отправ|передай|черкан|маякн|уведом/i.test(input))return;
   const r=await request("https://foundation-models.api.cloud.ru/v1/chat/completions",{
     method:"POST",signal:AbortSignal.timeout(10000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
