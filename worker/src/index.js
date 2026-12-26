@@ -49,7 +49,8 @@ import { gameApi, gameCommand, gameTick } from "./game.js";
 import { karmaCommand } from "./forum-fun.js";
 import { refActivate, refApi, refCommand, refStart, refTick } from "./referral.js";
 import { shownSubject } from "./subjects.js";
-import { answerWidget, dayPayload, sendDayWidget } from "./widget.js";
+import {rangeQuestion} from "./study-range.js";
+import { scheduleOf, answerWidget, dayPayload, sendDayWidget } from "./widget.js";
 import { promoTick } from "./promo.js";
 import { avaSig, forumApi, forumCloseConfirm, forumCommand, forumFun, forumModerate, forumWipe } from "./forum.js";
 
@@ -3959,7 +3960,17 @@ export async function handleStudyChat(env,m,preview) {
       .catch(()=>"Не удалось сверить занятость аудиторий. Попробуй позже.");
     if(rooms)return send(escape(rooms));
     if(!group&&!wantsDates(q)){
-      const classes=await classQuestion(input,moscowNow(),day=>dayPayload(env,id,day,groupTitle,true));
+      const getDay=day=>dayPayload(env,id,day,groupTitle,true);
+      const getFile=async()=>{
+        const r=await env.STATS.prepare("SELECT grp,shift FROM reminders WHERE tg_id=?").bind(id).first();
+        const data=r?.grp?await scheduleOf(r.grp):null;
+        if(!data)return null;
+        return {...data,teacherChanges:async day=>(await env.STATS.prepare(
+          "SELECT slots,from_teacher,teacher FROM changes WHERE day=? AND removed=0 AND grp IN (?, '*') AND teacher!=''"
+        ).bind(day,r.grp).all()).results};
+      };
+      const classes=await rangeQuestion(input,moscowNow(),getDay,getFile).catch(()=>null)||
+        await classQuestion(input,moscowNow(),getDay);
       if(classes)return send(escape(classes.slice(0,3200)));
     }
   }

@@ -45,3 +45,17 @@ test("GigaChat proposal must retain exact recipient and message",async()=>{
  assert.equal((await ask("Гидычи")).body,"завтра встреча");
  assert.equal(await ask("Другие"),undefined);
 });
+
+import {rangeQuestion} from "../worker/src/study-range.js";
+test("weekly summary, next class after day off, teacher substitution and subject search",async()=>{
+ const now={day:"2027-01-10",hhmm:"18:00"};
+ const schedule=datedPlan([card.join(",")],meta,2027).schedule;
+ schedule.lessons[0].slot=1;
+ const file=async()=>({raw:"123-А",tenantId:"demo",schedule,teacherChanges:async()=>[{slots:"1",teacher:"Петров"}]});
+ const day=async d=>({l:d==="2027-01-11"?[["08:30","10:00","История","404",0],["11:00","12:00","Физика","205",1]]:[]});
+ const ask=q=>rangeQuestion(q,now,day,file);
+ assert.match(await ask("сколько пар на следующей неделе"),/Всего пар по расписанию — 1/);
+ assert.match(await ask("когда следующая пара"),/11.01 · 08:30/);
+ assert.match(await ask("кто ведет историю завтра"),/Петров/);
+ assert.match(await ask("где история"),/404/);
+});
