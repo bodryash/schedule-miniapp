@@ -4066,16 +4066,16 @@ export async function handleStudyChat(env,m,preview) {
   return true;
 }
 
-export async function studyRoute(env, question, now = Date.now(), task=false, history=[]) {
+export async function studyRoute(env, question, now = Date.now(), task=false, history=[],probe=false) {
   const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
   if (!q || q.length > 480) return null;
-  if (/^(?:(?:какие пары|расписание|что|сколько пар|пары|что у меня) (?:на )?)?(сегодня|завтра|послезавтра|today|tomorrow)\??$/.test(q))
+  if (!probe && /^(?:(?:какие пары|расписание|что|сколько пар|пары|что у меня) (?:на )?)?(сегодня|завтра|послезавтра|today|tomorrow)\??$/.test(q))
     return {intent:"day",day:day(q.includes("послезавтра")?2:/завтра|tomorrow/.test(q)?1:0)};
-  if (/^(?:во сколько|когда|где|какая).*(?:пар[аыу]|заняти)/.test(q) && !/\d|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|воскресень/.test(q))
+  if (!probe && /^(?:во сколько|когда|где|какая).*(?:пар[аыу]|заняти)/.test(q) && !/\d|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|воскресень/.test(q))
     return {intent:"day",day:day(q.includes("послезавтра")?2:q.includes("завтра")?1:0)};
-  if (!env.STUDY_AI_KEY || now < nextStudyRequest) return null;
-  nextStudyRequest = now + 3000;
+  if (!env.STUDY_AI_KEY || !probe&&now < nextStudyRequest) return null;
+  if(!probe)nextStudyRequest = now + 3000;
   const res = await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions", {
     method:"POST", signal:AbortSignal.timeout(15000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
