@@ -99,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:16,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:17,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -587,7 +587,6 @@ async function checkTelegram() {
 }
 
 if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
-let diagnostic=null;
 const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
 const serveRecap=recapRoute(join(dirname(DB_PATH),"recap-temp"),raw=>verifyInitData(raw,env.BOT_TOKEN),readBody);
 const server = createServer(async (req, res) => {
@@ -891,19 +890,6 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
-      if(req.url==="/admin/say/check-study"){
-        if(data.start===true&&env.STUDY_AI_KEY&&(!diagnostic||(!diagnostic.running&&Date.now()-diagnostic.at>600000))){
-          const {Worker}=await import("node:worker_threads");
-          const report=diagnostic={running:true,at:Date.now(),rows:[]};
-          const job=new Worker(new URL("./live-check.mjs",import.meta.url),{workerData:{key:env.STUDY_AI_KEY},env:{}});
-          const timer=setTimeout(()=>job.terminate(),360000);
-          job.on("message",row=>report.rows.push(row));
-          job.on("error",()=>{report.failed=true});
-          job.on("exit",code=>{clearTimeout(timer);report.running=false;report.code=code});
-        }
-        res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});
-        res.end(JSON.stringify(diagnostic||{}));return;
-      }
       if(req.url==="/admin/say/dated"){
         if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
         const source=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.id===data.sender&&m.text?.startsWith("День,Время,Предмет,"));
