@@ -3,7 +3,8 @@ const read=path=>globalThis.SCHEDULE_READ_DATA?.("data/"+path)||loadJson(path);
 const minutes=s=>/^\d{1,2}:\d\d$/.test(s)?Number(s.split(":")[0])*60+Number(s.slice(-2)):NaN;
 export async function roomQuestion(db,input,id,groupOfUser,clock){
   const q=input.toLowerCase().replace(/ё/g,"е");
-  if(!(/свобод|занят[аыо]?($|[ ?,.])|пуст/.test(q)&&/ауд|кабинет|комнат/.test(q))&&!/где (можно )?посидеть/.test(q))return;
+  const number=q.match(/(?:^|\s)([а-яa-z]?\d{3}[а-яa-z]?)(?=\s|[?,.!]|$)/)?.[1];
+  if(!(/свобод|занят[аыо]?($|[ ?,.])|пуст/.test(q)&&(number||/ауд|кабинет|комнат/.test(q)))&&!/где (можно )?посидеть/.test(q))return;
   const tenants=await read("tenants.json");
   const words=q.split(/[^\p{L}\d-]+/u);
   const candidates=tenants.filter(t=>[t.short,t.id].some(n=>n&&words.includes(n.toLowerCase())));
@@ -17,7 +18,8 @@ export async function roomQuestion(db,input,id,groupOfUser,clock){
   const date=d?parseDay(d[0]):words.map(parseDay).find(Boolean)||parseDay("сегодня");
   if(!date)return "Проверь дату.";
   const day=iso(date), now=clock(t.shift||0);
-  const slot=Number(q.match(/(\d+)(?:-?й|-?ю)?\s+пар/)?.[1]);
+  const ordinal=q.match(/(перв|втор|трет|четверт|пят|шест|седьм|восьм)[а-я]*\s+пар/)?.[1];
+  const slot=ordinal?"перв втор трет четверт пят шест седьм восьм".split(" ").indexOf(ordinal)+1:Number(q.match(/(?:^|\s)(\d{1,2})(?:-?й|-?ю)?\s+пар/)?.[1]);
   const at=q.match(/(\d{1,2}:\d\d)/)?.[1]||q.match(/(?:^|\s)в (\d{1,2})(?=\s|$|\?)/)?.[1]?.concat(":00");
   if(!slot&&!at&&day!==now.day)return "На какую пару или время проверить? Например «Свободные аудитории ФГП "+day.split("-").reverse().join(".")+" в 12:00».";
   const file=await read((t.path?t.path+"/":"")+"schedule.json");
@@ -58,7 +60,7 @@ export async function roomQuestion(db,input,id,groupOfUser,clock){
   }
   const label=(t.short||t.faculty)+" · "+day.split("-").reverse().join(".")+" · "+when+(slot?"–"+bell.end:"");
   if(!count)return label+"\nНет занятий для сверки. Подтвердить свободные аудитории не могу.";
-  const specific=q.match(/(?:аудитори[яюи]|ауд\.?|кабинет)\s*([а-яa-z]?\d{3,}[а-яa-z]?)/)?.[1]?.toUpperCase();
+  const specific=number?.toUpperCase()||q.match(/(?:аудитори[яюи]|ауд\.?|кабинет)\s*([а-яa-z]?\d{3,}[а-яa-z]?)/)?.[1]?.toUpperCase();
   const known=[...rooms.keys()].filter(r=>t.id===DEFAULT_TENANT||rooms.get(r)>=3);
   const free=known.filter(r=>!busy.has(r)).sort();
   const result=specific?specific+" · "+(busy.has(specific)?"занята":known.includes(specific)?"свободна по расписанию":"нет данных"):
@@ -69,11 +71,13 @@ export async function roomQuestion(db,input,id,groupOfUser,clock){
 export async function classQuestion(input,now,getDay){
   const q=input.toLowerCase().replace(/ё/g,"е");
   const gaps=/окн[ао]|перерыв|свободное время/.test(q);
-  if((!gaps&&!/пар[аеуы]|заняти/.test(q))||/зачет|экзамен|дедлайн|недел|месяц/.test(q))return;
-  const count=/сколько (?:у меня )?(?:будет )?(?:пар|заняти)/.test(q);
-  const last=/последн|законч|конец|до скольки/.test(q);
+  const leave=/освобожусь|освобождаюсь|когда .*домой|конец учебного дня/.test(q);
+  const arrive=/к универу|к скольки|ко скольки|во сколько (?:мне )?(?:надо )?(?:приехать|прийти)/.test(q);
+  if((!leave&&!arrive&&!gaps&&!/пар(?:[аеуы]|\s|[?!.]|$)|заняти/.test(q))||/зачет|экзамен|дедлайн|недел|месяц/.test(q))return;
+  const count=/сколько (?:(?:у меня|сегодня|завтра|послезавтра) )*(?:будет )?(?:пар|заняти)/.test(q);
+  const last=leave||/последн|законч|конец|до скольки/.test(q);
   const next=!gaps&&/следующ|остал/.test(q);
-  const first=/первая|первую|начн|со скольки/.test(q);
+  const first=arrive||/первая|первую|начн|со скольки/.test(q);
   const nth=Number(q.match(/(\d+)(?:-?я|-?ю)?\s+пар/)?.[1]);
   if(!gaps&&!count&&!first&&!last&&!next&&!nth)return;
   const date=q.split(/[\s,?!]+/).map(parseDay).find(Boolean)||parseDay("сегодня");
@@ -92,7 +96,9 @@ export async function classQuestion(input,now,getDay){
     }
     return title+(spans.length?"Перерывы между парами от 30 минут · "+spans.join(", "):"Перерывов между парами от 30 минут нет.");
   }
-  if(count)return title+"Занятых учебных интервалов по расписанию — "+times.length+".";
+  if(count)return title+"Пар по расписанию — "+times.length+".";
+  if(leave&&rows.length&&rows.every(r=>minutes(r[1])>minutes(r[0])))return title+"Последняя пара закончится в "+rows.map(r=>r[1]).sort().at(-1)+".";
+  if(arrive&&rows[0]?.[0])return title+"Первая пара в "+rows[0][0]+" · "+rows[0][2]+(rows[0][3]?" · ауд. "+rows[0][3]:"");
   const start=times[last?times.length-1:nth?nth-1:0];
   if(!start)return title+"Такой пары в графике на этот день не нашёл.";
   return title+rows.filter(r=>r[0]===start).map(([s,e,name,room])=>s+(e?"–"+e:"")+" · "+name+(room?" · ауд. "+room:"")).join("\n");
