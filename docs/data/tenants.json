@@ -1296,5 +1296,12 @@
     "short": "Психфак",
     "features": [],
     "source": "https://psy-msu.ru/educat/raspisanie-uchebnykh-zanyatiy/"
+  },
+  {
+    "id": "uni-5e026a4ffd6c",
+    "path": "uni-5e026a4ffd6c",
+    "university": "РОСБИОТЕХ",
+    "faculty": "Технология хлеба",
+    "features": []
   }
 ]
