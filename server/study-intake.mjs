@@ -182,47 +182,91 @@ function verifySession(item,entry,live){
   }
   return item;
 }
-export async function stageDates(uid,owner,parts,details,year,send,warning=""){
-  const plan=datedPlan(parts,details,year);
+export async function stageDates(uid,owner,parts,metadata,year,send,warning=""){
+  const plan=datedPlan(parts,metadata,year);
   const {tenant,schedule,missing}=plan;
   const {lessons,groups,meta}=schedule;
   const {id:group,course}=groups[0],title=[tenant.university,tenant.faculty,course+" курс",groups[0].title].join(" · ");
   const key=randomUUID();
   const dates=new Set(lessons.map(l=>l.dates[0]));
-  const lines=[title,"Новая группа · отправитель "+uid,meta.period.from+" — "+meta.period.to,
+  const update=plan.update;
+  const describe=r=>[r.start+"–"+r.end,r.subject,r.type,r.teacher,r.room].join(" · ");
+  const details=update?.changes.map(({before,row})=>row.dates[0]+" "+(before?describe(before)+" → ":"+ ")+describe(row))||(warning.startsWith("Распознано")?lessons.map(l=>l.dates[0]+" "+describe(l)):[]);
+  const lines=[title,(update?.existing?"Уже подключено · сверка":update&&!update.addGroup?"Обновление группы":"Новая группа")+" · отправитель "+uid,meta.period.from+" — "+meta.period.to,
     "Занятий "+lessons.length+" · учебных дней "+dates.size,warning,
     missing.length?"Пропущены строки без данных: "+missing.slice(0,15).join(", "):"",
     "Предметы: "+[...new Set(lessons.map(l=>l.subject))].join(", ").slice(0,850),
     "Первые и последние записи:",...[...new Set([...lessons.slice(0,4),...lessons.slice(-3)])].map(l=>[l.dates[0],l.start,l.subject,l.room].join(" · ").slice(0,210)),
-    "Подтвердить публикацию в main и ответ отправителю? Кнопка действует сутки."];
+    update?"Изменений "+details.length:"",
+    update?.existing?"Подтвердить сверку без повторной публикации?":"Подтвердить публикацию в main и ответ отправителю? Кнопка действует сутки."];
   if(!owner||drafts.size>=500)throw Error("Нет места для черновика");
-  drafts.set(key,{uid,faculty:tenant.id,course,group,title,csv:"",proposal:plan,until:Date.now()+86400000});
+  let page=title;
+  for(const line of details){
+    if(page.length+line.length>3700){await send(owner,page+team);page=title}
+    page+="\n"+line;
+  }
+  if(details.length)await send(owner,page+team);
+  drafts.set(key,{uid,faculty:tenant.id,course,group,title,csv:"",existing:update?.existing,proposal:plan,until:Date.now()+86400000});
   try{return await send(owner,lines.filter(Boolean).join("\n")+team,key)}catch(e){drafts.delete(key);throw e}
+}
+const csvRow=values=>values.map(v=>'"'+v.replaceAll('"','""')+'"').join(",");
+export function datedSheet(text){
+  const lines=text.trim().split(/\r?\n/);
+  const delim=lines[0].includes("\t")?"\t":";";
+  if(!csvHeader.test(lines[0].split(delim).map(x=>x.trim()).join(",")))return;
+  if(csvHeader.test(lines[0]))return text;
+  const rows=lines.slice(1).filter(x=>x.trim()).map(x=>x.split(delim));
+  if(!rows.length||rows.some(r=>r.length!==6))return;
+  return rows.map(csvRow).join("\n");
+}
+async function mobileCards(path){
+  if(!/\.(png|jpe?g)$/i.test(path))return;
+  const script=fileURLToPath(new URL("./day_cards.py",import.meta.url));
+  const {stdout}=await run("prlimit",["--as=536870912","--cpu=15","--","/usr/bin/python3","-I",script,path],{
+    timeout:18000,maxBuffer:32000,env:{PATH:"/usr/bin:/bin",OMP_THREAD_LIMIT:"1",PYTHONUTF8:"1"}});
+  return JSON.parse(stdout);
+}
+export async function collectCards(uid,card,send,owner){
+  const prev=waiting.get(uid);
+  const parts=prev?.parts||[];
+  const data=card.rows.map(csvRow).join("\n");
+  if(parts.length>=80)return send(uid,"Лимит 80 частей. Заверши сбор перед следующим файлом."+team);
+  if(data&&!parts.includes(data))parts.push(data);
+  const cuts=[...new Set([...(prev?.cuts||[]),...(card.incomplete||!data?[card.date]:[])])];
+  waiting.set(uid,{parts,cuts,photos:true,owner,until:Date.now()+86400000});
+  if(!prev?.photos||card.incomplete||!data)await send(uid,(card.incomplete||!data?
+    "На снимке за "+card.date+" не всё видно. Пришли обрезанные пары целиком или текстом.":
+    "Собираю снимки. Пришли остальные дни этой группы, затем напиши вуз | факультет | курс | полная группа | год.")+team);
 }
 async function csvPart(uid,text,send,owner,aiKey){
   const previous=waiting.get(uid);
   const parts=previous?.parts||[];
   if(parts.includes(text))return send(uid,"Эта часть уже сохранена."+team);
-  if(parts.length>=30||text.length>120000)return send(uid,"Пришли расписание одним CSV до 120 000 символов."+team);
-  waiting.set(uid,{parts:[...parts,text],owner,until:Date.now()+86400000});
+  if(parts.length>=80||text.length>120000)return send(uid,"Пришли расписание одним CSV до 120 000 символов."+team);
+  waiting.set(uid,{photos:previous?.photos,cuts:previous?.cuts,parts:[...parts,text],owner,until:Date.now()+86400000});
   return send(uid,"Сохранено частей: "+(parts.length+1)+". Присылай следующие. В конце напиши вуз | факультет | курс | группа | год, например МГУ | История | 1 | 101 | 2027."+team);
 }
 export async function complete(uid,text,send,aiKey){
   const item=waiting.get(uid);
   if(!item||item.until<Date.now()||!text)return false;
   if(item.parts){
-    if(text.length>250||!/\d/.test(text))return false;
+    if(/^сбросить заявку$/i.test(text)){waiting.delete(uid);await send(uid,"Сбор заявки сброшен."+team);return true}
+    if(text.length>250||!/\d/.test(text)||!/[|]|курс|групп/i.test(text)||/^(?:напиши|отправь|забань|поставь|разбань)/i.test(text))return false;
     const input=text.replace(/\s*\|\s*20\d\d\s*$/,"");
     const info=await csvDetails(input,uid,aiKey).catch(()=>null);
     if(!info){await send(uid,"Напиши одной строкой вуз | факультет | курс | группа | год."+team);return true}
-    const now=new Date(),year=Number(text.match(/\|\s*(20\d\d)\s*$/)?.[1])||now.getUTCFullYear()+Number(now.getUTCMonth()>=10&&/\d\d\.0[1-4],/.test(item.parts[0]));
-    try{await stageDates(uid,item.owner,item.parts,info,year,send)}
+    const now=new Date(),year=Number(text.match(/\|\s*(20\d\d)\s*$/)?.[1])||now.getUTCFullYear()+Number(now.getUTCMonth()>=10&&/\d\d\.0[1-4]"?,/.test(item.parts[0]));
+    if(JSON.stringify(waiting.get(uid))!==JSON.stringify(item)){
+      await send(uid,"Пришли новые данные. После последней части повтори группу."+team);return true;
+    }
+    waiting.delete(uid);
+    try{await stageDates(uid,item.owner,item.parts,info,year,send,item.photos?"Распознано по фото. Сверь группу и записи с оригиналами. Обрезанные снимки: "+(item.cuts?.join(", ")||"нет"):"")}
     catch(e){
+      if(!waiting.get(uid))waiting.set(uid,item);
       await send(item.owner,"Нужна сверка CSV · id "+uid+" · "+info+"\n"+e.message.slice(0,100)+team);
       await send(uid,"Не удалось собрать таблицу. "+e.message.slice(0,100)+". Данные сохранены для проверки."+team);
       return true;
     }
-    waiting.delete(uid);
     await send(uid,"Собрал все части и отправил владельцу на подтверждение."+team);return true;
   }
   if(item.manual){
@@ -276,6 +320,8 @@ export async function complete(uid,text,send,aiKey){
 }
 
 const reading=new Map();
+const active=new Map();
+const deferred=new Map();
 export function beginIntake(uid,caption=""){
   const ticket={caption,until:Date.now()+120000};
   reading.set(String(uid),ticket);
@@ -286,7 +332,16 @@ export function preview(...args){
   const id=String(args[0]);
   const ticket=args[7]||beginIntake(id,args[1]);
   args[7]=ticket;
-  const task=queue.then(()=>processUpload(...args)).finally(()=>{
+  active.set(id,(active.get(id)||0)+1);
+  const task=queue.then(()=>processUpload(...args)).finally(async()=>{
+    const n=active.get(id)-1;
+    if(n)active.set(id,n);
+    else{
+      active.delete(id);
+      const text=deferred.get(id);
+      deferred.delete(id);
+      if(text&&!await complete(args[0],text,args[4],args[6]))await args[4](args[0],"Не удалось привязать уточнение. Пришли группу вместе с таблицей."+team);
+    }
     if(reading.get(id)===ticket)reading.delete(id);
   });
   queue=task.catch(()=>{});
@@ -296,6 +351,15 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
   if(!uid)return;
   if(data.length>5000000)return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
   if(/\.(csv|txt)$/i.test(path)&&csvHeader.test(data.toString("utf8").split(/\r?\n/)[0]))return csvPart(uid,data.toString("utf8"),send,owner,aiKey);
+  const cards=await mobileCards(path).catch(()=>null);
+  if(cards)return collectCards(uid,cards,send,owner);
+  const prior=waiting.get(uid);
+  if(prior?.parts){
+    const extra=datedSheet(await read(path,data).catch(()=>""));
+    if(extra)return csvPart(uid,extra,send,owner,aiKey);
+    await send(owner,"Отдельный файл у заявки "+uid+" не удалось объединить. Проверь оригинал."+team);
+    return send(uid,"Прошлые части сохранены. Этот файл передан на сверку отдельно. Чтобы начать заново, напиши «Сбросить заявку»."+team);
+  }
   waiting.delete(uid);
   const hint=lookup(data);
   const target=hint?identify(caption,hint):destination(caption);
@@ -313,6 +377,8 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
         }
       }
       const text=await read(path,data).catch(()=>"");
+      const sheet=datedSheet(text);
+      if(sheet)return csvPart(uid,sheet,send,owner,aiKey);
       if(text.length<=64000&&isGrid(text)){
         const item={grid:text,owner,until:Date.now()+1800000};
         waiting.set(uid,item);
@@ -481,6 +547,7 @@ export async function review(uid,owner,key,yes,send,publish,approve,onStart){
       return status;
     }
     if(d.existing){
+      if(d.proposal?.update?.existing)await send(d.uid,"Сверили присланные занятия. Они уже есть в расписании. Спасибо! Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
       if(d.sports)await send(d.uid,"Спасибо за уточнение! Вот расписание именно для «Менеджмента в спорте». Подскажи, пожалуйста, дату зачёта у II группы Мишиной в 10:45, ауд. Е629, если знаешь. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
       drafts.delete(key);
       return "Сверка подтверждена · "+d.title+(d.sports?". Ссылка отправлена.":". Дубли не добавлены.");
@@ -574,7 +641,13 @@ export function startPsychology(uid,slug,send,owner,key){
 }
 export async function intakeText(uid,text,send,owner,aiKey){
   if(!uid||!owner||!text||text.startsWith("/")||/рассылк|разошли/i.test(text))return false;
-  if(csvHeader.test(text.split(/\r?\n/)[0])){await csvPart(uid,text,send,owner,aiKey);return true}
+  const sheet=datedSheet(text);
+  if(sheet){await csvPart(uid,sheet,send,owner,aiKey);return true}
+  if(active.has(String(uid))&&text.length<=250&&(/\|.*\|.*\|/.test(text)||/курс.*групп/i.test(text))){
+    deferred.set(String(uid),text);
+    await send(uid,"Сначала дочитаю файлы, затем сверю группу."+team);
+    return true;
+  }
   if(waiting.get(uid)?.parts)return complete(uid,text,send,aiKey);
   const slug=sourceLink(text);
   if(slug){

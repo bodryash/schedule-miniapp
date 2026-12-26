@@ -1,0 +1,63 @@
+"""Read selected date and complete lesson cards from a dark mobile timetable."""
+from PIL import Image, ImageOps
+import sys, re, json, subprocess, io
+Image.MAX_IMAGE_PIXELS = 12000000
+
+def scan(path, ocr):
+    im = Image.open(path)
+    if not 2.13 < im.height / im.width < 2.2 or im.width * im.height > 12000000:
+        return
+    im = im.convert('RGB').resize((1179, 2556))
+    picks = [k for k in range(6) if im.getpixel((180+148*k,400))[2] - im.getpixel((180+148*k,400))[0] > 45]
+    if len(picks)!=1:
+        return
+    k=picks[0]
+    x=218+k*148
+    def part(box):
+        pic=im.crop(box).getchannel('R').point(lambda p:255 if p<105 else 0)
+        return ocr(pic.resize((pic.width*3,pic.height*3))).strip().lower()
+    day=part((x-48,410,x+49,468))
+    header=part((810,215,1040,320))
+    months='янв фев мар апр ма июн июл авг сен окт ноя дек'.split()
+    mm=[i+1 for i,v in enumerate(months) if v in header]
+    end=re.search(r'(\d{1,2})\s+[а-я]+',header.split('\n')[-1])
+    start=re.search(r'(\d{1,2})\s+[а-я]+',header.split('\n')[0])
+    if not day.isdecimal() and start and int(start[1])<=23:
+        day=str(int(start[1])+k)
+    if not day.isdecimal() and end and int(end[1])>5:
+        day=str(int(end[1])-5+k)
+    if not day.isdecimal() or len(mm)!=1 or not 1<=int(day)<=31:
+        return
+    date='пн вт ср чт пт сб'.split()[k]+' %02d.%02d'%(int(day),mm[0])
+    content=ocr(ImageOps.invert(im.crop((85,535,1120,2260)).convert('L')))
+    blocks=re.split(r'(?m)^.{0,5}?(\d\d:\d\d)\s*[-–—]\s*(\d\d:\d\d)[^\n]*\n',content)
+    rows=[]
+    incomplete=bool(re.search('[А-Яа-я]{3}',blocks[0]))
+    for i in range(1,len(blocks),3):
+        a,b,body=blocks[i:i+3]
+        lines=[l.strip() for l in body.splitlines() if l.strip()]
+        if len(lines)<3:
+            incomplete=True
+            continue
+        room=re.search(r'([А-ЯЁA-Z]-\d+(?:-\d+)?|\d{3,4})$',lines[-1])
+        name=re.search(r'([А-ЯЁ][а-яё-]+) ([А-ЯЁ])[а-яё-]+ ([А-ЯЁ])[а-яё-]+$',lines[-2])
+        if not room or not name:
+            incomplete=True
+            continue
+        title=' '.join(lines[:-2])
+        if re.search(r'\|\s+пр\s+',title,re.I):
+            title=re.sub(r'\s+\|\s+пр\s+', ' ',title,flags=re.I)+' Пр'
+        kind=re.search(r'\s+(Пр|Лек|Лаб)$',title)
+        if kind:
+            title=title[:kind.start()]
+        title=re.sub(r'п/[гГ]\s*(\d)',r'п/г \1',title)
+        rows.append([date,a+'-'+b,title,kind[1] if kind else 'Занятие','%s %s.%s.'%name.groups(),room[1]])
+    return dict(date=date,rows=rows,incomplete=incomplete)
+
+def recognize(pic):
+    buf=io.BytesIO()
+    pic.save(buf,format='PNG')
+    return subprocess.run(['tesseract','stdin','stdout','-l','rus','--psm','6'],input=buf.getvalue(),capture_output=True,timeout=5,check=True).stdout.decode()
+
+if __name__=='__main__':
+    print(json.dumps(scan(sys.argv[1],recognize)))
