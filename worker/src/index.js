@@ -1,3 +1,9 @@
+import {ownerDraft,ownerClick} from "./owner-actions.js";
+import {roomQuestion,classQuestion} from "./room-question.js";
+function ownerTools(env){
+  return {themes:THEME_NAMES,resolveTargets,findPerson,escape,broadcast:draftBroadcast,
+    telegram:(method,payload)=>callTelegram(env.BOT_TOKEN,method,payload)};
+}
 import {groupQuestion, preference, morningNotes, DAY_LIMIT, saveSession, datesReply, wantsDates} from "./study-tools.js";
 import {context,remember,followUp,metric,report,humanMode,switchMode,modeKeyboard} from "./study-dialog.js";
 import * as planner from "./planner.js";
@@ -3864,6 +3870,7 @@ export async function handleStudyChat(env,m,preview) {
   const id=m.from.id, owner=isOwner(env,id), raw=group ? "/ai "+addressed : m.text.trim();
   const prefix=/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i;
   const explicit=prefix.test(raw), input=raw.replace(prefix,"").trim();
+  if(!preview && owner && !group && await ownerDraft(env,m,input,ownerTools(env)))return true;
   if(!group && owner && id===m.chat.id && !m.forward_from && !m.is_automatic_forward &&
       !input.startsWith("/") && /рассылк|разошли|рассылай|оповести|уведом[ьи]|отправь.{0,70}курс|напиши.{0,70}курс/i.test(input)){
     if(preview) return ownerAnnouncement(env,id,input,preview);
@@ -3947,6 +3954,15 @@ export async function handleStudyChat(env,m,preview) {
     remember(m,{dates:q.toLowerCase(),pending});
     return send(escape(pending?"Открой расписание в Telegram. Как только загрузится твой график, я сам пришлю ответ сюда. Вопрос сохраню на 10 минут.":result));
   };
+  if(!task){
+    const rooms=await roomQuestion(env.STATS,input,group?null:id,groupOfUser,moscowNow)
+      .catch(()=>"Не удалось сверить занятость аудиторий. Попробуй позже.");
+    if(rooms)return send(escape(rooms));
+    if(!group&&!wantsDates(q)){
+      const classes=await classQuestion(input,moscowNow(),day=>dayPayload(env,id,day,groupTitle,true));
+      if(classes)return send(escape(classes.slice(0,3200)));
+    }
+  }
   if(!task&&wantsDates(q)) return group?send(privateHint):answerDates();
   if(previous.dates || task)remember(m,null);
   if(!group && /^(?:спасибо|благодарю|спс|thanks)[!., ]*$/i.test(q))return send("Пожалуйста! Если помог, поделись @FGPshedulebot с одногруппниками.");
@@ -3975,7 +3991,7 @@ export async function handleStudyChat(env,m,preview) {
     }
     if(r?.intent==="session" || r?.intent==="due") return answerDates();
 
-    if(r?.intent==="gaps") return send("Открой день в календаре. Свободные промежутки указаны под занятиями.");
+    if(r?.intent==="gaps")return send(escape(await classQuestion("окна "+r.day.split("-").reverse().join("."),moscowNow(),day=>dayPayload(env,id,day,groupTitle,true))));
     return send("Не получилось ответить. Переформулируй вопрос или напиши «Поддержка» и опиши ситуацию.");
   };
   if(listOnly){
@@ -5498,6 +5514,10 @@ export default {
       return new Response("ok");
     }
 
+    if(update.callback_query?.data?.startsWith("ownerop:")){
+      await ownerClick(env,update.callback_query,ownerTools(env));
+      return new Response("ok");
+    }
     if(update.callback_query?.data==="study:reschedule"){
       const cb=update.callback_query, uid=cb.from.id;
       if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
@@ -5512,13 +5532,32 @@ export default {
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:text+"\n\n— Помощник команды :Расписания"});
       return new Response("ok");
     }
+    if(update.callback_query?.data==="intake:status"){
+      await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:update.callback_query.id});
+      return new Response("ok");
+    }
     const intake=update.callback_query?.data?.match(/^intake:(yes|no):([a-f0-9-]{36})$/);
     if(intake && env.reviewIntake){
       const cb=update.callback_query, uid=cb.from.id;
       if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
       await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
+      if(!isOwner(env,uid))return new Response("ok");
+      const mark=async(text,retry=false)=>{
+        if(!cb.message.message_id)return;
+        const rows=[[{text,callback_data:"intake:status"}]];
+        if(retry)rows.push([{text:"Повторить после проверки",callback_data:cb.data},{text:"Отмена",callback_data:"intake:no:"+intake[2]}]);
+        await callTelegram(env.BOT_TOKEN,"editMessageReplyMarkup",{
+          chat_id:uid,message_id:cb.message.message_id,reply_markup:{inline_keyboard:rows}
+        }).catch(()=>{});
+      };
       const result=await env.reviewIntake(uid,intake[2],intake[1]==="yes",
-        (faculty,course,group,csv,direct,dated,cutoff,proposal)=>importStudyGroup(env,faculty,course,group,csv,true,direct,dated,cutoff,proposal)).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
+        (faculty,course,group,csv,direct,dated,cutoff,proposal)=>importStudyGroup(env,faculty,course,group,csv,true,direct,dated,cutoff,proposal),()=>mark("⏳ Подключаю…")).catch(()=>"Не получилось обработать черновик. Оригинал у команды.");
+      if(!result.includes("недоступен")){
+        if(intake[1]==="no")await mark("Отменено");
+        else if(/^(Сверка подтверждена|Сверка двух фотографий)/.test(result))await mark("✅ Сверено");
+        else if(/^(Опубликовано · |График магистратуры ФГП обновлён)|\nПодключён весь факультет/.test(result))await mark("✅ Подключено");
+        else await mark("⚠️ Нужна проверка",!result.includes("Перезапись отменена"));
+      }
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result+"\n\n— Команда :Расписания"});
       return new Response("ok");
     }

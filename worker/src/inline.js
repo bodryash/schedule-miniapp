@@ -289,7 +289,7 @@ export function classPeriodEnd(schedule, tenantId) {
   return end ? end.slice(6) + "-" + end.slice(3, 5) + "-" + end.slice(0, 2) : "";
 }
 
-function lessonsOn(file, date, cancels = []) {
+export function lessonsOn(file, date, cancels = []) {
   const end = classPeriodEnd(file, String(file.group?.id).includes("/") ? "" : "msu-fgp");
   const regular = !end || iso(date) <= end;
   const day = date.getUTCDay();
