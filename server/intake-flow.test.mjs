@@ -39,16 +39,20 @@ test("owner-only Telegram callback after restart, no real messages or GitHub wri
   assert.match(draft[1],/614/);assert.doesNotMatch(draft[1],/687/);
   const key=draft[2];let published=0;
   const env={OWNER_ID:"99",STATS:db,BOT_TOKEN:"mock",WEBHOOK_SECRET:"test",STATS_SALT:"test",
-    reviewIntake:(uid,k,yes)=>review(uid,99,k,yes,send,async(f,c,g)=>{assert.deepEqual([f,c,g],["msu-cmc",1,"101"]);published++;return "mock"})};
-  t.mock.method(globalThis,"fetch",async()=>Response.json({ok:true,result:{}}));
+    reviewIntake:(uid,k,yes,publish,onStart)=>review(uid,99,k,yes,send,async(f,c,g)=>{assert.deepEqual([f,c,g],["msu-cmc",1,"101"]);published++;return "mock"},null,onStart)};
+  const labels=[];
+  t.mock.method(globalThis,"fetch",async(url,opt)=>{
+    if(url.endsWith("/editMessageReplyMarkup"))labels.push(JSON.parse(opt.body).reply_markup.inline_keyboard[0][0].text);
+    return Response.json({ok:true,result:{}});
+  });
   let i=0;
   async function tap(id,type="private"){
-    const callback_query={id:String(++i),from:{id},message:{chat:{type,id}},data:"intake:yes:"+key};
+    const callback_query={id:String(++i),from:{id},message:{message_id:123,chat:{type,id}},data:"intake:yes:"+key};
     const res=await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"test"},body:JSON.stringify({callback_query,update_id:i})}),env);
     assert.equal(res.status,200);
   }
   await tap(17);await tap(99,"group");assert.equal(published,0);
-  await tap(99);await tap(99);assert.equal(published,1);
+  await tap(99);await tap(99);assert.equal(published,1);assert.deepEqual(labels,["⏳ Подключаю…","✅ Подключено"]);
   assert.equal(logs.at(-1)[3].group,"101");
 });
 test("fast reply while processing, cancellation, direct text",async()=>{

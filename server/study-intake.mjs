@@ -459,7 +459,7 @@ export async function stageReview(owner,name,send){
   try{return await send(owner,proposals[name]+"\n\nПодтверждение действует сутки."+team,key)}
   catch(e){drafts.delete(key);throw e}
 }
-export async function review(uid,owner,key,yes,send,publish,approve){
+export async function review(uid,owner,key,yes,send,publish,approve,onStart){
   if(!owner||String(uid)!==String(owner)||reviewing.has(key))return "Черновик недоступен.";
   const d=drafts.get(key);
   if(!d||d.until<=Date.now()){drafts.delete(key);return "Черновик недоступен."}
@@ -474,6 +474,7 @@ export async function review(uid,owner,key,yes,send,publish,approve){
   }
   reviewing.add(key);
   try{
+    await onStart?.();
     if(d.reviewName){
       const status=await approve(d.reviewName);
       drafts.delete(key);
