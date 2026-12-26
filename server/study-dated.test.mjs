@@ -6,8 +6,10 @@ const a=header+'Пн 11.01,08:30-10:00,"Химия, п/г 2",Лаб,Петров
 const b=header+'Ср 13.01,10:25-11:55,История,Лек,Иванов И.И.,405';
 assert.throws(()=>datedCSV(a,2026));
 assert.throws(()=>datedCSV(a.slice(0,-10),2027));
+const university="Тестовый вуз для проверки CSV";
+globalThis.SCHEDULE_READ_DATA=()=>[];
 const sent=[],send=async(...args)=>sent.push(args);
-for(const text of [a,a,b,'РОСБИОТЕХ | Технология хлеба | 1 | 26о9-190211-ТХ/1 | 2027'])assert.ok(await intakeText(555,text,send,999));
+for(const text of [a,a,b,university+' | Технология хлеба | 1 | 26о9-190211-ТХ/1 | 2027'])assert.ok(await intakeText(555,text,send,999));
 const approvals=sent.filter(x=>x[2]);
 assert.equal(approvals.length,1);
 const [id,text,key]=approvals[0];
@@ -20,3 +22,9 @@ assert.equal(count,0);
 await review(999,999,key,true,send,publish);
 await review(999,999,key,true,send,publish);
 assert.equal(count,1);
+
+globalThis.SCHEDULE_READ_DATA=()=>[{university,faculty:"Технология хлеба"}];
+for(const text of [a,university+" | Технология хлеба | 1 | 26о9-190211-ТХ/1 | 2027"])await intakeText(556,text,send,999);
+assert.equal(sent.filter(x=>x[2]).length,1);
+assert.ok(sent.some(([id,msg])=>id===999&&msg.includes("существующего факультета")));
+delete globalThis.SCHEDULE_READ_DATA;
