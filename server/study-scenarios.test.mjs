@@ -123,4 +123,7 @@ await check("Напиши простой калькулятор на Python",/^�
 await check({chat:{id:-829,title:"test",type:"supergroup"},text:"/ai сделай простенький калькулятор на питоне"},/^Чё самый умный думаешь\?\)$/u,-829);
 const {simplePythonCalculator}=await import("../worker/src/index.js");
 for(const q of ["17 + 25","Проверь простой калькулятор на Python","Напиши простой калькулятор на JS","Напиши скрипт на Python","Напомни сделать простой калькулятор на Python"])assert.equal(simplePythonCalculator(q),false);
+for(const q of ["Калькулятор на питоне","напиши мне на пайтоне калькулятор","Python calculator please","Haz una calculadora en Python","用Python写个计算器","파이썬으로 계산기 만들어줘","電卓をPythonで作って","اكتب آلة حاسبة ببايثون","Taschenrechner mit Python","Сделай кальк на py","калькулятор на питоне 3.11","сделай calculator.py"])assert.equal(simplePythonCalculator(q),true,q);
+for(const q of ["как работает калькулятор на питоне","debug my python calculator","Напиши калькулятор на Java","посчитай на Python 5+5"])assert.equal(simplePythonCalculator(q),false,q);
+await check("用Python写一个计算器",/^Чё самый умный думаешь\?\)$/u,830);
 db.raw.close();
