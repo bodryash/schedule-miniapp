@@ -102,7 +102,7 @@ function pack(payload) {
   return text;
 }
 
-async function scheduleOf(grp) {
+export async function scheduleOf(grp) {
   const slash = grp.indexOf("/");
   const tenantId = slash > 0 ? grp.slice(0, slash) : DEFAULT_TENANT;
   const raw = tenantId === DEFAULT_TENANT ? grp : grp.slice(tenantId.length + 1);
