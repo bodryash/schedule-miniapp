@@ -1,3 +1,4 @@
+import {sender} from "./sender.js";
 /**
  * Подслушка: уровни авторов и «Задание дня».
  *
@@ -61,7 +62,7 @@ export async function karmaCommand(env, text, findPerson) {
   dropKarmaCache();
   const total = (await karmaMap(env)).get(person.tg_id) || 0;
   const level = levelOf(total);
-  const who = person.username ? `@${person.username}` : person.name || `id ${person.tg_id}`;
+  const who = sender(person);
   return `${amount >= 0 ? "Выдал" : "Снял"} ${Math.abs(amount)} кармы: ${who}. Теперь ${total} — ${level.icon} ${level.name}.`;
 }
 

@@ -1,3 +1,4 @@
+import {sender} from "./sender.js";
 /**
  * «Подслушка» — общий форум студентов всех вузов.
  *
@@ -290,7 +291,7 @@ function displayName(user) {
 /* ---------- Сообщения владельцу ---------- */
 
 const AUTHOR_LINK = (row) =>
-  `<a href="tg://user?id=${row.tg_id}">${escape(row.name)}</a>${row.username ? ` @${escape(row.username)}` : ""} · id ${row.tg_id}`;
+  sender(row,{link:true});
 
 function snippet(text, n = 500) {
   const t = String(text || "");
@@ -1294,7 +1295,7 @@ export async function forumCommand(env, text, findPerson) {
     if (row.hidden !== 2) await applyAction(env, "del", ref.kind, row);
     await banForumAuthor(env, row, days, rest.join(" ").slice(0, 200) || "форум");
     return {
-      text: `⛔ ${escape(row.name)}${row.username ? ` @${escape(row.username)}` : ""} · id ${row.tg_id} — ${days ? `бан на ${days} дн.` : "бан навсегда"}, ${ref.kind === "p" ? "пост" : "ответ"} №${ref.id} удалён.\nСнять: /unban ${row.username ? `@${escape(row.username)}` : row.tg_id}`,
+      text: `⛔ ${sender(row,{html:true})} — ${days ? `бан на ${days} дн.` : "бан навсегда"}, ${ref.kind === "p" ? "пост" : "ответ"} №${ref.id} удалён.\nСнять: /unban ${row.username ? `@${escape(row.username)}` : row.tg_id}`,
     };
   }
   return { text: FORUM_HELP };
@@ -1314,7 +1315,7 @@ async function rolesCommand(env, cmd, args, findPerson) {
       text: [
         `<b>Допущены к Подслушке</b> (${results.length})`,
         "",
-        ...results.map((r) => `${r.role === "moderator" ? "🛡" : "🧪"} <a href="tg://user?id=${r.tg_id}">${escape(r.name || `id ${r.tg_id}`)}</a>${r.username ? ` @${escape(r.username)}` : ""} · id ${r.tg_id} · ${ROLE_NAME[r.role]}`),
+        ...results.map((r) => `${r.role === "moderator" ? "🛡" : "🧪"} ${sender(r,{link:true})} · ${ROLE_NAME[r.role]}`),
         "",
         "Снять: /funtester @ник · /funmod @ник · всех сразу: /funmod all, /funtester all",
       ].join("\n"),
@@ -1335,7 +1336,7 @@ async function rolesCommand(env, cmd, args, findPerson) {
     return { text: `Не нашёл ${escape(token)}. Человек должен хоть раз открыть бота или расписание; можно указать его числовой id.` };
   }
   if (isOwner(env, person.tg_id)) return { text: "Вы и так владелец: у вас все права." };
-  const label = `${escape(person.name || "")}${person.username ? ` @${escape(person.username)}` : ""} · id ${person.tg_id}`.trim();
+  const label = sender(person,{html:true});
 
   if (grant) {
     await env.STATS.prepare(

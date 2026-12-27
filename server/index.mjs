@@ -103,7 +103,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {gemini:env.geminiStatus,intakeVersion:21,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:22,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -938,8 +938,11 @@ const server = createServer(async (req, res) => {
             const {Worker}=await import("node:worker_threads");
             const groups=STATS.raw.prepare("SELECT prefs FROM shares WHERE owner=? ORDER BY created DESC LIMIT 25").all(data.sender)
               .flatMap(({prefs})=>{try{return [JSON.parse(prefs).group].filter(g=>typeof g==="string")}catch{return []}});
+            const profile=STATS.raw.prepare("SELECT name,username FROM users WHERE id=?").get(data.sender);
+            const dryRun=data.dryRun===true;
+            const parsed=[];
             const job=new Worker(new URL("./album-check.mjs",import.meta.url),{
-              env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8"},workerData:{paths,groups,uid:data.sender,owner:env.OWNER_ID}});
+              env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8"},workerData:{paths,groups,profile,uid:data.sender,owner:env.OWNER_ID}});
             const timer=setTimeout(()=>job.terminate(),75000);
             const {approval,...report}=await new Promise((resolve,reject)=>{
               const requested=new Set();
@@ -948,14 +951,23 @@ const server = createServer(async (req, res) => {
                 const i=msg.photo;
                 if(!paths[i]||requested.has(i))return;
                 requested.add(i);
-                Promise.resolve().then(()=>globalThis.SCHEDULE_VISION(data.sender,paths[i],readFileSync(paths[i])))
-                  .catch(()=>null).then(card=>job.postMessage({i,card}));
+                Promise.resolve().then(()=>globalThis.SCHEDULE_VISION(Number(env.OWNER_ID),paths[i],readFileSync(paths[i])))
+                  .catch(()=>null).then(card=>{
+                    if(dryRun)parsed[i]=card||null;
+                    job.postMessage({i,card});
+                  });
               });
               job.once("error",reject);
               job.once("exit",()=>reject(Error("album test ended")));
             }).finally(()=>{clearTimeout(timer);return job.terminate()});
             // Only forward a real, already-matched no-change review. No student or publishing payload.
-            if(approval?.existing&&report.files===paths.length&&approval.until>Date.now()){
+            if(dryRun){
+              // Inspect the isolated replay without a Telegram message, actionable draft or student usage charge.
+              report.dryRun=true;
+              report.preview=approval?.text;
+              report.matchesCurrent=!!approval?.existing;
+              report.parsed=parsed;
+            }else if(approval?.existing&&report.files===paths.length&&approval.until>Date.now()){
               const {key,text,until}=approval;
               STATS.raw.prepare("INSERT INTO intake_drafts(id,payload,expires) VALUES(?,?,?)")
                 .run(key,JSON.stringify({existing:true,silent:true,title:"Тест сверки фото",until}),until);

@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {openDatabase} from "./d1.mjs";
 import {beginIntake,preview,useDraftStore} from "./study-intake.mjs";
 
-const {uid,owner,paths,groups}=workerData;
+const {uid,owner,paths,groups,profile}=workerData;
 const db=openDatabase(":memory:");
 db.raw.exec(readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8"));
 useDraftStore(db.raw);
@@ -51,7 +51,7 @@ globalThis.SCHEDULE_SAVE_FILE=async(doc,from,caption)=>{
   return preview(uid,caption||"",path,readFileSync(path),send,owner,null,beginIntake(uid,caption));
 };
 for(const [i,path] of paths.entries()){
-  const message={message_id:i+1,date:Math.floor(Date.now()/1000),from:{id:uid,first_name:"Test"},chat:{id:uid,type:"private"},
+  const message={message_id:i+1,date:Math.floor(Date.now()/1000),from:{id:uid,first_name:profile?.name||"Тест",username:profile?.username},chat:{id:uid,type:"private"},
     media_group_id:String(started),photo:[{file_id:String(i),file_unique_id:"test"+i,file_size:readFileSync(path).length,width:1000,height:2000}]};
   const res=await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:i+1,message})}),env);
   if(!res.ok)throw Error("webhook failed");
