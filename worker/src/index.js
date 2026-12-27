@@ -5641,7 +5641,7 @@ export default {
         else if(/^(Опубликовано · |График магистратуры ФГП обновлён)|\nПодключён весь факультет/.test(result))await mark("✅ Подключено");
         else await mark("⚠️ Нужна проверка",!result.includes("Перезапись отменена"));
       }
-      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result+"\n\n— Команда :Расписания"});
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:uid,text:result.endsWith("— Команда :Расписания")?result:result+"\n\n— Команда :Расписания"});
       return new Response("ok");
     }
     const wc=update.callback_query?.data?.match(/^wc:(today|\d{4}-\d\d-\d\d)$/);
@@ -6222,7 +6222,7 @@ ${invite}`,
       if(upload)await metric(env.STATS,"",upload,"получено",false,"Подключение расписания").catch(()=>{});
       if (photo) {
         void Promise.resolve(
-          globalThis.SCHEDULE_SAVE_FILE?.({ ...photo, file_name: "photo.jpg", directSubmission:!human }, message.from, message.caption || "")
+          globalThis.SCHEDULE_SAVE_FILE?.({ ...photo, file_name: "photo.jpg", media_group_id:message.media_group_id, directSubmission:!human }, message.from, message.caption || "")
         ).catch(() => {});
         const last = PHOTO_ACK.get(message.from.id) || 0;
         if (!message.media_group_id || last!==message.media_group_id) {
@@ -6302,7 +6302,7 @@ ${invite}`,
         && globalThis.SCHEDULE_SAVE_FILE && (message.photo?.length || (/\.pdf$/i.test(message.document?.file_name||"") && /курс|групп/i.test(message.caption||"") && !/фгп|глобальных процессов/i.test(message.caption)) || /\.(?:docx|xlsx|txt|csv|tsv|png|jpe?g)$/i.test(message.document?.file_name||""))) {
       const file=message.document||{...message.photo.at(-1),file_name:"photo.jpg"};
       try {
-        await globalThis.SCHEDULE_SAVE_FILE({...file,directSubmission:true},message.from,message.caption||"");
+        await globalThis.SCHEDULE_SAVE_FILE({...file,media_group_id:message.media_group_id,directSubmission:true},message.from,message.caption||"");
         await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Файл принят на разбор. Публикация только после подтверждения.\n\n— Команда :Расписания"}).catch(()=>{});
       } catch {
         await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Не удалось сохранить файл. Проверь размер и пришли ещё раз.\n\n— Команда :Расписания"}).catch(()=>{});
@@ -6376,7 +6376,7 @@ ${invite}`,
         if (!owner && env.OWNER_ID) {
           // На своём сервере файл ещё и сохраняется — чтобы подключить
           // факультет, не пересылая файл вручную.
-          await Promise.resolve(globalThis.SCHEDULE_SAVE_FILE?.({ ...document, directSubmission:!human }, message.from, message.caption || "")).catch(() => {});
+          await Promise.resolve(globalThis.SCHEDULE_SAVE_FILE?.({ ...document, media_group_id:message.media_group_id, directSubmission:!human }, message.from, message.caption || "")).catch(() => {});
           // И сразу на разбор (ветка inbox на GitHub) — пересылать вручную не нужно.
           await sendToInbox(env, document.file_id, document.file_name, `${clickerName(message.from || {})}${message.from?.username ? ` @${message.from.username}` : ""}${message.caption ? ` · ${message.caption}` : ""}`).catch(() => {});
           await callTelegram(env.BOT_TOKEN, "forwardMessage", {

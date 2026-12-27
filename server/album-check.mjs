@@ -38,6 +38,7 @@ function report(){
 setTimeout(report,68000);
 async function send(id,text,key){
   events.push([String(id)===String(owner)?"owner":"sender",text.slice(0,130)]);
+  if(!key&&events.length>=2&&!approval&&events.some(([who])=>who==="sender"))setImmediate(report);
   if(String(id)===String(owner)&&key){
     const draft=JSON.parse(db.raw.prepare("SELECT payload FROM intake_drafts WHERE id=?").get(key).payload);
     approval={key,text,until:draft.until,existing:!!draft.existing};
@@ -48,7 +49,7 @@ globalThis.SCHEDULE_SAVE_FILE=async(doc,from,caption)=>{
   if(!doc.directSubmission||from.id!==uid)throw Error("unexpected upload");
   const path=paths[Number(doc.file_id)];
   seen.add(path);
-  return preview(uid,caption||"",path,readFileSync(path),send,owner,null,beginIntake(uid,caption));
+  return preview(uid,caption||"",path,readFileSync(path),send,owner,null,beginIntake(uid,caption,doc.media_group_id));
 };
 for(const [i,path] of paths.entries()){
   const message={message_id:i+1,date:Math.floor(Date.now()/1000),from:{id:uid,first_name:profile?.name||"Тест",username:profile?.username},chat:{id:uid,type:"private"},
