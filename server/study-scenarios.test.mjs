@@ -128,4 +128,10 @@ for(const q of ["17 + 25","Проверь простой калькулятор 
 for(const q of ["Калькулятор на питоне","напиши мне на пайтоне калькулятор","Python calculator please","Haz una calculadora en Python","用Python写个计算器","파이썬으로 계산기 만들어줘","電卓をPythonで作って","اكتب آلة حاسبة ببايثون","Taschenrechner mit Python","Сделай кальк на py","калькулятор на питоне 3.11","сделай calculator.py"])assert.equal(simplePythonCalculator(q),true,q);
 for(const q of ["как работает калькулятор на питоне","debug my python calculator","Напиши калькулятор на Java","посчитай на Python 5+5"])assert.equal(simplePythonCalculator(q),false,q);
 await check("用Python写一个计算器",/^Чё самый умный думаешь\?\)$/u,830);
+
+let paid=0;
+env.gemini=async messages=>{paid++;assert.equal(messages.at(-1).content,"17 + 25?");return "42"};
+await check("Gemini, 17 + 25?",/Gemini · 42/,99);
+await check("Gemini, 17 + 25?",/недоступен/,123);
+assert.equal(paid,1);
 db.raw.close();

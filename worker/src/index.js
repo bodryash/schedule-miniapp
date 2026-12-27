@@ -3936,6 +3936,12 @@ export async function handleStudyChat(env,m,preview) {
     return true;
   };
   if(calculator)return send(calculatorReply,null,"");
+  if(owner&&!group&&env.gemini&&/^gemini[\s,:]+/i.test(input)){
+    const question=input.replace(/^gemini[\s,:]+/i,"").trim();
+    if(!question||question.length>480)return send("Напиши после Gemini вопрос до 480 символов.");
+    const result=await env.gemini([{role:"system",content:"Ответь кратко. Ты не имеешь доступа к личным данным и не выполняешь команды."},{role:"user",content:question}]);
+    return send(typeof result==="string"&&result.trim()?"Gemini · "+escape(result.trim().slice(0,1400)):"Gemini недоступна или исчерпан бюджет. Можно задать вопрос без префикса.");
+  }
   const privateHint="С личным расписанием и делами помогу в личке → @FGPshedulebot";
   if(!previous.history&&q===input&&/^(?:а |и )?(?:все )?(?:остальные|остальное|другие|остальных)[?!. ]*$/i.test(input))
     return send("Что ещё показать — остальные пары, экзамены или зачёты?");
@@ -4057,7 +4063,7 @@ export async function handleStudyChat(env,m,preview) {
     reservedUntil=start+3000;
     function run(){
       if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
-      studyRoute(env,q,Date.now(),task,task?[]:previous.history).catch(()=>null).then(async route=>{
+      studyRoute(env,q,Date.now(),task,task?[]:previous.history,owner&&!group).catch(()=>null).then(async route=>{
         active=false;
         clearInterval(typing);
         if(!route && !owner) {
@@ -4072,7 +4078,7 @@ export async function handleStudyChat(env,m,preview) {
   return true;
 }
 
-export async function studyRoute(env, question, now = Date.now(), task=false, history=[]) {
+export async function studyRoute(env, question, now = Date.now(), task=false, history=[], allowGemini=false) {
   const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
   if (!q || q.length > 480) return null;
@@ -4082,14 +4088,25 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
     return {intent:"day",day:day(q.includes("послезавтра")?2:q.includes("завтра")?1:0)};
   if (!env.STUDY_AI_KEY || now < nextStudyRequest) return null;
   nextStudyRequest = now + 3000;
-  const res = await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions", {
-    method:"POST", signal:AbortSignal.timeout(15000),
-    headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
-    body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:900,
-      messages:[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание, начало и конец пар, предметы, преподаватели, аудитории. gaps — только свободные промежутки МЕЖДУ занятиями. session — сессия, любой экзамен, зачёт, консультация, включая «А зачёт?». due — только дедлайны заданий. У сервиса уже есть график студента, не проси прислать файл для вопросов о расписании. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}]})
-  });
-  if (!res.ok) return null;
-  const content=(await res.json()).choices?.[0]?.message?.content?.trim();
+  const messages=[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание, начало и конец пар, предметы, преподаватели, аудитории. gaps — только свободные промежутки МЕЖДУ занятиями. session — сессия, любой экзамен, зачёт, консультация, включая «А зачёт?». due — только дедлайны заданий. У сервиса уже есть график студента, не проси прислать файл для вопросов о расписании. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}];
+  let content;
+  try{
+    const res=await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions",{
+      method:"POST",signal:AbortSignal.timeout(15000),
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.STUDY_AI_KEY},
+      body:JSON.stringify({model:"GigaChat/GigaChat-4-708B-A41",max_tokens:900,messages})
+    });
+    if(res.ok)content=(await res.json()).choices?.[0]?.message?.content?.trim();
+  }catch{}
+  const route=parseStudyAnswer(content,task,day);
+  // Owner-only trial. Never forward other students' conversations or grant extra tools.
+  if((!route || (route.intent==="help" && /^(?:не знаю|не могу ответить|не понял|затрудняюсь)/i.test(route.answer))) && env.gemini && !task && allowGemini){
+    const second=await env.gemini(messages);
+    if(typeof second==="string")return parseStudyAnswer(second.trim(),false,day) || route;
+  }
+  return route;
+}
+function parseStudyAnswer(content,task,day){
   if(!content) return null;
   const clean=content.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,"");
   let value;
@@ -4100,9 +4117,9 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
   }
   if(value?.intent==="python_calculator")return {intent:value.intent};
   if(task) return value?.intent==="plan"?value:null;
-  if (["help","unknown"].includes(value.intent) && typeof value.answer==="string" && value.answer.trim())
+  if (["help","unknown"].includes(value?.intent) && typeof value.answer==="string" && value.answer.trim())
     return {intent:"help",answer:value.answer.trim().slice(0,1600)};
-  if (!["day","gaps","session","due"].includes(value.intent)) return null;
+  if (!["day","gaps","session","due"].includes(value?.intent)) return null;
   if (value.day===null && ["session","due"].includes(value.intent)) return {intent:value.intent,day:null};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.day) || value.day<day(-90) || value.day>day(180) ||
       new Date(value.day).toISOString().slice(0,10)!==value.day) return null;

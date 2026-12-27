@@ -8,6 +8,7 @@ import {publishReview} from "./mag-review.mjs";
 import {destination as pdfTarget} from "./intake-input.mjs";
 import {recheckAlbum,stageDates,startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
+import {gemini} from "./gemini.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
 import {recapRoute} from "./recap.mjs";
@@ -100,7 +101,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:19,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:19,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -589,6 +590,22 @@ async function checkTelegram() {
 
 if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
 const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
+env.gemini=gemini(STATS.raw,process.env.GEMINI_API_KEY||env.STUDY_AI_KEY);
+env.geminiStatus="disabled";
+if(env.gemini){
+  const probe="gemini-probe-v1";
+  STATS.raw.exec("CREATE TABLE IF NOT EXISTS model_probes(name TEXT PRIMARY KEY)");
+  if(STATS.raw.prepare("SELECT 1 FROM model_probes WHERE name=?").get(probe)){
+    env.geminiStatus="verified";
+  }else{
+    env.geminiStatus="checking";
+    env.gemini([{role:"user",content:"Сколько будет 17 + 25? Ответь только числом."}]).then(answer=>{
+      if(String(answer).trim()!=="42"){env.geminiStatus="failed";return}
+      STATS.raw.prepare("INSERT OR IGNORE INTO model_probes VALUES(?)").run(probe);
+      env.geminiStatus="verified";
+    }).catch(()=>{env.geminiStatus="failed"});
+  }
+}
 const serveRecap=recapRoute(join(dirname(DB_PATH),"recap-temp"),raw=>verifyInitData(raw,env.BOT_TOKEN),readBody);
 const server = createServer(async (req, res) => {
   if(req.url.startsWith("/recap/")){
