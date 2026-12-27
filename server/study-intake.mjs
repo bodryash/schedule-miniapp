@@ -1,5 +1,5 @@
 import {sender} from "../worker/src/sender.js";
-import {reconcile} from "./gemini-cards.mjs";
+import {reconcile,normCode} from "./gemini-cards.mjs";
 import {csvHeader,datedPlan,csvDetails} from "./dated-csv.mjs";
 import {sourceLink,collect,audit,root as psyRoot} from "./psy-calendar.mjs";
 import {pdfGrid,interpretMany} from "./pdf-session.mjs";
@@ -87,6 +87,8 @@ function applicant(id){
 // Expire owner approvals after a day, including across service restarts.
 export function useDraftStore(db){
   store=db;
+  db.exec("CREATE TABLE IF NOT EXISTS intake_unreadable (uid TEXT,album TEXT,expires INTEGER NOT NULL,PRIMARY KEY(uid,album))");
+  db.prepare("DELETE FROM intake_unreadable WHERE expires<=?").run(Date.now());
   db.exec("CREATE TABLE IF NOT EXISTS intake_drafts (id TEXT PRIMARY KEY, payload TEXT NOT NULL, expires INTEGER NOT NULL)");
   const prune=()=>db.prepare("DELETE FROM intake_drafts WHERE expires<=?").run(Date.now());
   drafts={
@@ -110,11 +112,22 @@ export function useDraftStore(db){
   };
 }
 const reviewing=new Set();
-let queue=Promise.resolve();
-let busy=false;
+const jobs=new Map();
+let imageQueue=Promise.resolve();
+let busy=0;
 const team="\n\n— Команда :Расписания";
 let waiting=new Map();
 const detailed=s=>(s?.match(/\|/g)||[]).length>=3;
+const photoDetails=s=>typeof s==="string"&&s.length<=250&&!/https?:|\n|[?]/i.test(s)&&
+  (detailed(s)||/\d/.test(s)&&/курс/i.test(s)&&/групп/i.test(s));
+export function missedPhoto(uid,album){
+  if(!store||!uid||!album)return;
+  store.prepare("DELETE FROM intake_unreadable WHERE expires<=?").run(Date.now());
+  store.prepare("INSERT OR REPLACE INTO intake_unreadable VALUES(?,?,?)").run(String(uid),String(album),Date.now()+86400000);
+}
+function albumIncomplete(uid,item){
+  return item.photos&&item.album&&store?.prepare("SELECT 1 FROM intake_unreadable WHERE uid=? AND album=? AND expires>?").get(String(uid),String(item.album),Date.now());
+}
 const instructions="Для нового факультета или сетки по дням пришли одной строкой по образцу\n"+example+
   "\nДля сессии достаточно первых четырёх полей. Для обычной таблицы без времени вместо «верх первая» укажи интервалы с первой пары через запятую, например 09:00-10:30,10:40-12:10.";
 async function stageFaculty(uid,text,item,send){
@@ -236,11 +249,23 @@ async function mobileCards(path){
   return JSON.parse(stdout);
 }
 const photoTimers=new Map();
-const normCode=s=>String(s||"").toLowerCase().replace(/[оo]/g,"0").replace(/[^а-яa-z0-9]/g,"");
+
 export function matchAlbum(item,refs,read=globalThis.SCHEDULE_READ_DATA){
   if(!item.parts?.length||!read)return;
   const tenants=read("data/tenants.json")||[],matches=[];
-  for(const ref of new Set(refs)){
+  const headers=[...new Set((item.headers||[]).map(normCode).filter(Boolean))];
+  const candidates=new Set(refs);
+  // A full distinctive group code can identify a first-time sender's imported group.
+  // Do not infer a group from an unqualified number or a prefix.
+  if(headers.length===1&&headers[0].length>=7&&/[а-яa-z]/.test(headers[0])&&/\d/.test(headers[0])){
+    for(const t of tenants){
+      if(!/^uni-[a-f0-9]{12}$/.test(t.id)||t.path!==t.id)continue;
+      const groups=read("data/"+t.id+"/groups.json");
+      if(!Array.isArray(groups))continue;
+      for(const g of groups)if(normCode(g.title||g.id)===headers[0])candidates.add(t.id+"/"+g.id);
+    }
+  }
+  for(const ref of candidates){
     const [id,g]=ref.split("/");
     const tenant=tenants.find(t=>t.id===id&&t.path===id&&/^uni-[a-f0-9]{12}$/.test(id));
     if(!tenant||!g)continue;
@@ -248,9 +273,10 @@ export function matchAlbum(item,refs,read=globalThis.SCHEDULE_READ_DATA){
     const group=schedule?.groups.find(x=>x.id===g);
     if(!group)continue;
     const code=normCode(group.title||g);
-    const headers=item.headers||[];
-    const exact=headers.length&&headers.every(h=>normCode(h)===code);
-    if(headers.some(h=>normCode(h).length>=6&&normCode(h).slice(0,6)!==code.slice(0,6)))continue;
+    const exact=headers.length===1&&headers[0]===code;
+    if(headers.some(h=>h!==code&&(
+      h.length>=6&&h.slice(0,6)!==code.slice(0,6) ||
+      h.length>=3&&/\d$/.test(h)&&/\d$/.test(code))))continue;
     const metadata=[tenant.university,tenant.faculty,group.course,group.title||g].join(" | ");
     const old=schedule.lessons.filter(l=>l.group===g);
     for(const year of new Set(old.flatMap(l=>l.dates||[]).map(d=>Number(d.slice(0,4))))){
@@ -264,14 +290,37 @@ export function matchAlbum(item,refs,read=globalThis.SCHEDULE_READ_DATA){
   }
   return matches.length===1?matches[0]:null;
 }
-async function finishAlbum(uid,send,replay=null){
+function conflictNote(item){
+  if(!item?.differences)return "";
+  return "Распознавание требует проверки · "+item.differences+"\n"+(item.diff||[]).join("\n").slice(0,2600);
+}
+async function checkConflicts(uid,item,send){
+  const note=albumIncomplete(uid,item)?"Часть альбома не прочиталась. Сверь все файлы перед публикацией.":conflictNote(item);
+  if(!note)return false;
+  await send(item.owner,["⚠️ Сверка снимков · "+applicant(uid),note,
+    "Остановил подготовку к публикации. Оригиналы сохранены, проверь отмеченные строки."].join("\n")+team);
+  if(waiting.get(uid)?.revision===item.revision)waiting.delete(uid);
+  await send(uid,"На снимках есть неоднозначные строки. Передал их команде на проверку. Если есть исходная таблица, пришли её, пожалуйста."+team);
+  return true;
+}
+export async function finishAlbum(uid,send,replay=null,aiKey){
   const notify=!replay,item=replay||waiting.get(uid);
   if(!item?.photos||!store||!item.owner)return;
+  if(notify){
+    if(await checkConflicts(uid,item,send))return {matched:false,conflicts:item.differences};
+    if(photoDetails(item.caption)&&await complete(uid,item.caption,send,aiKey))return {metadata:true};
+  }
   const refs=store.prepare("SELECT prefs FROM shares WHERE owner=? ORDER BY created DESC LIMIT 25").all(uid)
     .flatMap(({prefs})=>{try{return [JSON.parse(prefs).group].filter(x=>typeof x==="string")}catch{return []}});
   const match=matchAlbum(item,refs);
   if(!match){
-    if(notify)await send(uid,"Снимки у меня. Не получилось точно определить группу. Напиши одной строкой вуз, факультет, курс, полный код группы и год. Фото повторять не нужно."+team);
+    if(notify){
+      if(item.dueAt)waiting.set(uid,{...item,dueAt:0});
+      const title=(item.headers||[]).join(" / ").slice(0,120);
+      await send(uid,"Снимки у меня. Уточни данные одной строкой, например «МГУ | История | 1 | 101 | 2027». Укажи свой вуз, факультет, курс, полный код группы и год занятий. Фото повторять не нужно."+team);
+      await send(item.owner,"🕓 Жду уточнение группы · "+applicant(uid)+"\nПринято файлов: "+item.parts.length+(title?" · на снимке "+title:"")+
+        "\nЗапросил вуз, факультет, курс, группу и год. После ответа продолжу разбор."+team);
+    }
     return {matched:false};
   }
   if(!replay)waiting.delete(uid);
@@ -280,7 +329,8 @@ async function finishAlbum(uid,send,replay=null){
   try{
     sent=await stageDates(uid,item.owner,item.parts,match.metadata,match.year,send,summary+
       (item.scans?.some(Boolean)?"\nGemini · файлов "+item.scans.filter(Boolean).length+" из "+item.scans.length+
-        (item.differences?" · расхождений с OCR: "+item.differences+". Проверь оригиналы "+item.diff.join(", "):""):"")+
+        (item.matched?" · сверено с OCR: "+item.matched+" строк":" · дополнительная сверка недоступна"):"")+
+
       (item.cuts?.length?"\nПроверь края снимков за "+item.cuts.join(", "):""));
   }catch(e){if(!replay&&!waiting.get(uid))waiting.set(uid,item);throw e}
   if(notify)await send(uid,"Проверил расписание группы "+match.title+". "+(match.changes?
@@ -288,14 +338,31 @@ async function finishAlbum(uid,send,replay=null){
     "Все распознанные занятия уже есть в расписании. Отправил на контрольную сверку.")+team);
   return {matched:true,summary,mid:sent?.message_id,at:sent?.date};
 }
-function deferAlbum(uid,send){
+function deferAlbum(uid,send,delay,aiKey){
   clearTimeout(photoTimers.get(uid));
   photoTimers.set(uid,setTimeout(async()=>{
     photoTimers.delete(uid);
-    if(active.has(String(uid)))return deferAlbum(uid,send);
-    try{await finishAlbum(uid,send)}
-    catch{await send(uid,"Не удалось завершить сверку. Снимки сохранены, повторно присылать их не нужно."+team).catch(()=>{})}
-  },20000).unref());
+    const item=waiting.get(uid);
+    if(!item?.photos||!item.dueAt)return;
+    if(active.has(String(uid))||globalThis.SCHEDULE_PENDING_UPLOADS?.(uid,item.album))return deferAlbum(uid,send,Date.now()-item.dueAt>10000?5000:800,aiKey);
+    if(item.dueAt>Date.now())return deferAlbum(uid,send,item.dueAt-Date.now(),aiKey);
+    try{await finishAlbum(uid,send,null,aiKey)}
+    catch{
+      const current=waiting.get(uid);
+      if(current?.revision===item.revision){
+        waiting.set(uid,{...current,dueAt:0});
+        await send(item.owner,"⚠️ Не удалось завершить сверку фото · "+applicant(uid)+". Проверь сохранённые оригиналы."+team).catch(()=>{});
+        await send(uid,"Не удалось завершить сверку. Снимки сохранены, повторно присылать их не нужно."+team).catch(()=>{});
+      }
+    }
+  },Math.max(1,delay)).unref());
+}
+// Recover only active debounces. Never re-send a past request for clarification.
+export function resumeAlbums(send,aiKey){
+  if(!store)return 0;
+  const rows=store.prepare("SELECT uid, json_extract(payload,'$.dueAt') AS dueAt FROM intake_waiting WHERE expires>? AND json_extract(payload,'$.photos')=1 AND json_extract(payload,'$.dueAt')>0").all(Date.now());
+  for(const {uid,dueAt} of rows)deferAlbum(Number(uid),send,Math.max(1200,dueAt-Date.now()),aiKey);
+  return rows.length;
 }
 // Recheck saved photos through the same parser, without contacting the sender.
 export async function recheckAlbum(uid,paths,owner,send){
@@ -312,19 +379,40 @@ export async function recheckAlbum(uid,paths,owner,send){
   const result=await finishAlbum(uid,send,album);
   return {...result,rows:cards.map(c=>c.rows.length)};
 }
-export async function collectCards(uid,card,send,owner){
-  const prev=waiting.get(uid);
+export async function collectCards(uid,card,send,owner,ticket={},aiKey){
+  let prev=waiting.get(uid);
+  if(!card.rows?.length)return;
+  if(ticket.album&&prev?.album&&ticket.album!==prev.album){
+    if(prev.dueAt&&!globalThis.SCHEDULE_PENDING_UPLOADS?.(uid,prev.album))await finishAlbum(uid,send,null,aiKey);
+    if(waiting.get(uid)?.revision===prev.revision){
+      await send(owner,"📎 Новый альбом · "+applicant(uid)+"\nПредыдущий набор требует отдельной проверки. Снимки двух альбомов не объединял."+team);
+      waiting.delete(uid);
+    }
+    prev=null;
+  }
   const parts=prev?.parts||[];
   const data=card.rows.map(csvRow).join("\n");
   if(parts.length>=80)return send(uid,"Лимит 80 частей. Заверши сбор перед следующим файлом."+team);
+  const caption=[ticket.reply,ticket.caption,prev?.caption].find(photoDetails);
+  if(parts.includes(data)&&!card.conflicts&&prev?.photos&&(!card.group||prev.headers?.includes(card.group))){
+    if(caption&&caption!==prev.caption)waiting.set(uid,{...prev,caption});
+    if(prev.dueAt&&store)deferAlbum(uid,send,Math.max(100,prev.dueAt-Date.now()),aiKey);
+    return;
+  }
   if(data&&!parts.includes(data))parts.push(data);
   const cuts=[...new Set([...(prev?.cuts||[]),...(card.incomplete||!data?[card.date]:[])])];
   const headers=[...new Set([...(prev?.headers||[]),card.group].filter(Boolean))];
   const scans=[...(prev?.scans||[]),card.vision?card.rows.length:0];
   const diff=[...new Set([...(prev?.diff||[]),...(card.diff||[])])].slice(0,5);
   const differences=(prev?.differences||0)+(card.conflicts||0);
-  waiting.set(uid,{parts,cuts,headers,scans,diff,differences,photos:true,owner,until:Date.now()+86400000});
-  if(store)deferAlbum(uid,send);
+  const codes=headers.map(normCode).filter(x=>x.length>=3);
+  const disagreement=codes.some(x=>x!==codes[0]&&(/\d$/.test(x)&&/\d$/.test(codes[0])||x.slice(0,6)!==codes[0].slice(0,6)));
+  if(disagreement)diff.unshift("В одном наборе разные группы: "+headers.join(", ").slice(0,160));
+  const delay=ticket.album?2400:7500;
+  waiting.set(uid,{parts,cuts,headers,scans,diff,differences:differences+Number(disagreement),photos:true,owner,
+    revision:randomUUID(),album:ticket.album||prev?.album,matched:(prev?.matched||0)+(card.matched||0),
+    caption:caption?.slice(0,250),dueAt:Date.now()+delay,until:Date.now()+86400000});
+  if(store)deferAlbum(uid,send,delay,aiKey);
 
 }
 async function csvPart(uid,text,send,owner,aiKey){
@@ -333,7 +421,7 @@ async function csvPart(uid,text,send,owner,aiKey){
   if(parts.includes(text))return send(uid,"Эта часть уже сохранена."+team);
   if(parts.length>=80||text.length>120000)return send(uid,"Пришли расписание одним CSV до 120 000 символов."+team);
   clearTimeout(photoTimers.get(uid));photoTimers.delete(uid);
-  waiting.set(uid,{photos:previous?.photos,cuts:previous?.cuts,parts:[...parts,text],owner,until:Date.now()+86400000});
+  waiting.set(uid,{...(previous?.parts?previous:{}),dueAt:0,parts:[...parts,text],owner,until:Date.now()+86400000});
   return send(uid,"Сохранено частей: "+(parts.length+1)+". Присылай следующие. В конце напиши вуз | факультет | курс | группа | год, например МГУ | История | 1 | 101 | 2027."+team);
 }
 export async function complete(uid,text,send,aiKey){
@@ -342,17 +430,36 @@ export async function complete(uid,text,send,aiKey){
   if(item.parts){
     if(/^сбросить заявку$/i.test(text)){waiting.delete(uid);await send(uid,"Сбор заявки сброшен."+team);return true}
     if(text.length>250||!/\d/.test(text)||!/[|]|курс|групп/i.test(text)||/^(?:напиши|отправь|забань|поставь|разбань)/i.test(text))return false;
+    if(item.photos&&globalThis.SCHEDULE_PENDING_UPLOADS?.(uid,item.album)&&!active.has(String(uid))){
+      waiting.set(uid,{...item,caption:text,dueAt:Date.now()+2400});
+      deferAlbum(uid,send,2400,aiKey);
+      await send(uid,"Запомнил данные. Дождусь оставшихся снимков и проверю их вместе."+team);
+      return true;
+    }
+    if(await checkConflicts(uid,item,send))return true;
     const input=text.replace(/\s*\|\s*20\d\d\s*$/,"");
     const info=await csvDetails(input,uid,aiKey).catch(()=>null);
-    if(!info){await send(uid,"Напиши одной строкой вуз | факультет | курс | группа | год."+team);return true}
-    const now=new Date(),year=Number(text.match(/\|\s*(20\d\d)\s*$/)?.[1])||now.getUTCFullYear()+Number(now.getUTCMonth()>=10&&/\d\d\.0[1-4]"?,/.test(item.parts[0]));
+    if(!info||info.split("|").filter(p=>p.trim()).length!==4){
+      if(item.photos&&waiting.get(uid)?.revision===item.revision)waiting.set(uid,{...item,dueAt:0});
+      await send(uid,"Напиши одной строкой вуз | факультет | курс | группа | год."+team);return true
+    }
+    const code=normCode(info.split("|")[3]);
+    if(item.photos&&item.headers?.some(h=>{
+      const label=normCode(h);
+      return label.length>=3&&code.length>=3&&label!==code&&/\d$/.test(label)&&/\d$/.test(code);
+    })){
+      waiting.set(uid,{...item,dueAt:0});
+      await send(uid,"Код группы не совпадает с заголовком снимка. Проверь полный код и пришли данные ещё раз. Начать заново — «Сбросить заявку»."+team);
+      return true;
+    }
+    const now=new Date(),year=Number(text.match(/(?:\||\s)\s*(20\d\d)\s*(?:г(?:од)?\.?)?$/i)?.[1])||now.getUTCFullYear()+Number(now.getUTCMonth()>=10&&/\d\d\.0[1-4]"?,/.test(item.parts[0]));
     if(JSON.stringify(waiting.get(uid))!==JSON.stringify(item)){
       await send(uid,"Пришли новые данные. После последней части повтори группу."+team);return true;
     }
     waiting.delete(uid);
     try{await stageDates(uid,item.owner,item.parts,info,year,send,item.photos?"Распознано по фото. Сверь группу и записи с оригиналами. Обрезанные снимки: "+(item.cuts?.join(", ")||"нет"):"")}
     catch(e){
-      if(!waiting.get(uid))waiting.set(uid,item);
+      if(!waiting.get(uid))waiting.set(uid,{...item,dueAt:0});
       await send(item.owner,"Нужна сверка CSV · "+applicant(uid)+" · "+info+"\n"+e.message.slice(0,100)+team);
       await send(uid,"Не удалось собрать таблицу. "+e.message.slice(0,100)+". Данные сохранены для проверки."+team);
       return true;
@@ -412,8 +519,8 @@ export async function complete(uid,text,send,aiKey){
 const reading=new Map();
 const active=new Map();
 const deferred=new Map();
-export function beginIntake(uid,caption=""){
-  const ticket={caption,until:Date.now()+120000};
+export function beginIntake(uid,caption="",album=""){
+  const ticket={caption,album,until:Date.now()+120000};
   reading.set(String(uid),ticket);
   for(const [key,r] of reading)if(r.until<Date.now())reading.delete(key);
   return ticket;
@@ -425,7 +532,11 @@ export function preview(...args){
   active.set(id,(active.get(id)||0)+1);
   const vision=globalThis.SCHEDULE_VISION&&/\.(png|jpe?g)$/i.test(args[2])&&args[3]?.length<=5000000
     ? Promise.resolve().then(()=>globalThis.SCHEDULE_VISION(args[0],args[2],args[3])).catch(()=>null):null;
-  const task=queue.then(()=>processUpload(...args.slice(0,8),vision)).finally(async()=>{
+  // OCR is CPU-bound on a small VPS. Keep it serial but overlap it with model I/O.
+  const scan=/\.(png|jpe?g)$/i.test(args[2])&&args[3]?.length<=5000000
+    ? (imageQueue=imageQueue.then(()=>mobileCards(args[2])).catch(()=>null)):null;
+  const previous=jobs.get(id)||Promise.resolve();
+  const task=previous.catch(()=>{}).then(()=>processUpload(...args.slice(0,8),vision,scan)).finally(async()=>{
     const n=active.get(id)-1;
     if(n)active.set(id,n);
     else{
@@ -436,19 +547,26 @@ export function preview(...args){
     }
     if(reading.get(id)===ticket)reading.delete(id);
   });
-  queue=task.catch(()=>{});
+  jobs.set(id,task);
+  const release=()=>{if(jobs.get(id)===task)jobs.delete(id)};
+  task.then(release,release);
   return task;
 }
-async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,vision){
+async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,vision,scan){
   if(!uid)return;
-  if(data.length>5000000)return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
+  if(data.length>5000000){
+    missedPhoto(uid,ticket.album);
+    if(owner)await send(owner,"📎 Файл больше 5 МБ · "+applicant(uid)+"\nСохранён во входящих. Запросил только страницы группы."+team);
+    return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
+  }
   if(/\.(csv|txt)$/i.test(path)&&csvHeader.test(data.toString("utf8").split(/\r?\n/)[0]))return csvPart(uid,data.toString("utf8"),send,owner,aiKey);
-  const cards=reconcile(await mobileCards(path).catch(()=>null),await vision);
-  if(cards)return collectCards(uid,cards,send,owner);
+  const cards=reconcile(await scan,await vision);
+  if(cards)return collectCards(uid,cards,send,owner,ticket,aiKey);
   const prior=waiting.get(uid);
   if(prior?.parts){
     const extra=datedSheet(await read(path,data).catch(()=>""));
     if(extra)return csvPart(uid,extra,send,owner,aiKey);
+    missedPhoto(uid,ticket.album);
     await send(owner,"Отдельный файл у заявки "+applicant(uid)+" не удалось объединить. Проверь оригинал."+team);
     return send(uid,"Прошлые части сохранены. Этот файл передан на сверку отдельно. Чтобы начать заново, напиши «Сбросить заявку»."+team);
   }
@@ -458,7 +576,7 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,visio
   let csv,matrix;
   if(!hint){
 
-    busy=true;
+    busy++;
     try{
       if(owner&&aiKey&&/\.pdf$/i.test(path)){
         const pdf=await pdfGrid(path).catch(()=>null);
@@ -497,12 +615,13 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,visio
       if(!csv&&!matrix&&owner){
         if(globalThis.SCHEDULE_DATED_DOCUMENT&&/\.(pdf|docx|xlsx|txt|csv|tsv)$/i.test(path)){
           const card=await globalThis.SCHEDULE_DATED_DOCUMENT(uid,text).catch(()=>null);
-          if(card)return collectCards(uid,card,send,owner);
+          if(card)return collectCards(uid,card,send,owner,ticket,aiKey);
         }
         const organized=await organize(text,uid,aiKey).catch(()=>null);
         if(organized)csv=sessionTable(organized)||table(organized);
       }
       if(!csv&&!matrix){
+        missedPhoto(uid,ticket.album);
         const {times,dates}=extractClues(text);
         const cells=grid;
         if(owner){
@@ -518,7 +637,7 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,visio
         await send(uid,"Не удалось уверенно разобрать таблицу. Оригинал у команды для ручной проверки."+team);
         return;
       }
-    }finally{busy=false;}
+    }finally{busy--;}
   }
 
   const info=detailed(ticket.reply)?ticket.reply:caption;
@@ -587,7 +706,7 @@ export async function stageChecked(uid,owner,item,send){
     const key=randomUUID();
     drafts.set(key,{uid,faculty,course,group,title,csv:"",cutoff:"2026-12-20",until:Date.now()+86400000});
     try{
-      return await send(owner,title+"\nСтудент просит убрать обычные занятия с 20 декабря. Номер группы не указан. По его файлам предлагаю применить к 1-му курсу ВМК (22 группы)."+
+      return await send(owner,title+"\n"+applicant(uid)+"\nСтудент просит убрать обычные занятия с 20 декабря. Номер группы не указан. По его файлам предлагаю применить к 1-му курсу ВМК (22 группы)."+
         "\nПосле подтверждения обычные пары останутся по 19.12.2026 включительно. Уйдут 524 записи пар за 21–26 декабря. Зачёты, экзамены и другие курсы останутся без изменений."+
         "\nПодтверждай, только если срок общий для курса. Кнопка действует сутки."+team,key);
     }catch(e){drafts.delete(key);throw e}
@@ -621,6 +740,15 @@ export async function stageReview(owner,name,send){
   try{return await send(owner,proposals[name]+"\n\nПодтверждение действует сутки."+team,key)}
   catch(e){drafts.delete(key);throw e}
 }
+async function notifyApplicant(d,send,body,withLink=true){
+  const recipient=applicant(d.uid);
+  const target=withLink?{faculty:d.faculty,group:d.group,title:d.title}:undefined;
+  try{
+    const result=await send(d.uid,body+team,null,target);
+    const time=result?.date?new Date(result.date*1000).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК":"";
+    return ["Уведомление отправлено · "+recipient,time,result?.text||((target?d.title+"\n":"")+body+team)].filter(Boolean).join("\n");
+  }catch{return "Не удалось уведомить отправителя · "+recipient+". Проверь доставку."}
+}
 export async function review(uid,owner,key,yes,send,publish,approve,onStart){
   if(!owner||String(uid)!==String(owner)||reviewing.has(key))return "Черновик недоступен.";
   const d=drafts.get(key);
@@ -629,8 +757,7 @@ export async function review(uid,owner,key,yes,send,publish,approve,onStart){
     if(d.faculty==="msu-psy")psyJob={state:"idle"};
     drafts.delete(key);
     if(!d.silent&&d.uid&&String(d.uid)!==String(owner)&&!d.reviewName&&!d.existing){
-      try{await send(d.uid,"Черновик не опубликован. Пришли актуальную таблицу с вузом, факультетом, курсом и группой."+team)}
-      catch{return "Отменено. Не удалось уведомить отправителя."}
+      return "Публикация отменена. Оригинал сохранён.\n"+await notifyApplicant(d,send,"Черновик не опубликован. Пришли актуальную таблицу с вузом, факультетом, курсом и группой.",false);
     }
     return "Публикация отменена. Оригинал сохранён.";
   }
@@ -643,10 +770,11 @@ export async function review(uid,owner,key,yes,send,publish,approve,onStart){
       return status;
     }
     if(d.existing){
-      if(d.proposal?.update?.existing)await send(d.uid,"Сверили присланные занятия. Они уже есть в расписании. Спасибо! Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
-      if(d.sports)await send(d.uid,"Спасибо за уточнение! Вот расписание именно для «Менеджмента в спорте». Подскажи, пожалуйста, дату зачёта у II группы Мишиной в 10:45, ауд. Е629, если знаешь. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
+      let status="";
+      if(!d.silent&&d.proposal?.update?.existing)status=await notifyApplicant(d,send,"Сверили присланные занятия. Они уже есть в расписании. Спасибо! Поделись ботом с одногруппниками.");
+      if(!d.silent&&d.sports)status=await notifyApplicant(d,send,"Спасибо за уточнение! Вот расписание именно для «Менеджмента в спорте». Подскажи, пожалуйста, дату зачёта у II группы Мишиной в 10:45, ауд. Е629, если знаешь. Поделись ботом с одногруппниками.");
       drafts.delete(key);
-      return "Сверка подтверждена · "+d.title+(d.sports?". Ссылка отправлена.":". Дубли не добавлены.");
+      return "Сверка подтверждена · "+d.title+". Дубли не добавлены."+(status?"\n"+status:"");
     }
     if(!d.proposal&&!d.dated&&!d.cutoff){
       const clean=d.csv.startsWith(sessionHeader)?sessionTable(d.csv):table(d.csv);
@@ -660,11 +788,9 @@ export async function review(uid,owner,key,yes,send,publish,approve,onStart){
     const scope=schedule?.groups.length>1
       ? "Подключён весь факультет. Групп в каталоге — "+schedule.groups.length+", с занятиями — "+new Set(schedule.lessons.map(l=>l.group)).size+"."
       : "";
-    let status="Уведомление отправлено.";
-    try{
-      if(d.cutoff)await send(d.uid,"Спасибо за уточнение! Убрали обычные пары с 20 декабря у первого курса ВМК. Сессия осталась. Поделись, пожалуйста, ботом с одногруппниками."+team);
-      else await send(d.uid,"Спасибо! "+(scope||"Расписание опубликовано.")+" Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками."+team,null,{faculty:d.faculty,group:d.group,title:d.title});
-    }catch{status="Не удалось уведомить отправителя."}
+    const status=await notifyApplicant(d,send,d.cutoff?
+      "Спасибо за уточнение! Убрали обычные пары с 20 декабря у первого курса ВМК. Сессия осталась. Поделись, пожалуйста, ботом с одногруппниками.":
+      "Спасибо! "+(scope||"Расписание опубликовано.")+" Сайт обновится в течение нескольких минут. Поделись ботом с одногруппниками.",!d.cutoff);
     return (scope?d.proposal.tenant.university+" · "+d.proposal.tenant.faculty+"\n"+scope+"\nГруппа отправителя — "+d.group:"Опубликовано · "+d.title)+"\n"+status+"\nhttps://github.com/bodryash/schedule-miniapp/commit/"+sha;
   }catch(e){
     return "Публикация не подтверждена. "+(["collision","duplicate","unknown group","unsafe row","row"].includes(e.message)?
@@ -675,7 +801,7 @@ export async function review(uid,owner,key,yes,send,publish,approve,onStart){
 // Owner diagnostics only. Never publish or acknowledge a historical upload.
 export async function inspectAttachment(path){
   if(busy)return {busy:true};
-  busy=true;
+  busy++;
   try{
     const text=await read(path,null);
     const {times,dates,slots}=extractClues(text);
@@ -684,7 +810,7 @@ export async function inspectAttachment(path){
       times:[...new Set(times)].slice(0,12),dates:[...new Set(dates)].slice(0,12),
       keywords:[...new Set(text.toLowerCase().match(/экзамен|зач[её]т|консультаци[яи]|группа|психологи[яи]|педагогика|практикум|язык|лекция|семинар/g)||[])],
       ready:Boolean(sessionTable(text)||table(text)||gridCSV(grid))};
-  }catch{return {failed:true};}finally{busy=false;}
+  }catch{return {failed:true};}finally{busy--;}
 }
 
 export function extractClues(text){

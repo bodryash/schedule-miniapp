@@ -1,3 +1,4 @@
+import {sender} from "../worker/src/sender.js";
 import {modeKeyboard,humanMode} from "../worker/src/study-dialog.js";
 import {extractCards,extractDocument} from "./gemini-cards.mjs";
 // Бот расписания на своём сервере. Тот же код, что в Cloudflare
@@ -8,7 +9,7 @@ import {extractCards,extractDocument} from "./gemini-cards.mjs";
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
 import {destination as pdfTarget} from "./intake-input.mjs";
-import {recheckAlbum,stageDates,startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
+import {missedPhoto,resumeAlbums,recheckAlbum,stageDates,startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import {gemini} from "./gemini.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
@@ -103,7 +104,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {gemini:env.geminiStatus,intakeVersion:22,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:23,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -187,26 +188,50 @@ const INBOX = join(dirname(DB_PATH), "inbox");
 // Save Telegram's file reference before network I/O, outside the admin inbox.
 const pendingDir = join(dirname(DB_PATH), "pending-attachments");
 const inFlight = new Set();
+const pendingUploads=new Map();
+function trackUpload(path,task){
+  if(task.file?.directSubmission&&task.from?.id&&/\.(png|jpe?g)$/i.test(task.file.file_name||""))
+    pendingUploads.set(path,{uid:Number(task.from.id),album:task.file.media_group_id||""});
+}
+globalThis.SCHEDULE_PENDING_UPLOADS=(uid,album)=>{
+  for(const pending of pendingUploads.values())if(pending.uid===Number(uid)&&pending.album===(album||""))return true;
+  return false;
+};
 async function retrieveAttachment(path, task) {
   if (inFlight.has(path)) return;
   inFlight.add(path);
+  trackUpload(path,task);
   try {
-    await saveFile(task.file, task.from, task.caption, task.created);
-    unlinkSync(path);
-  } finally {
+    const result=await saveFile(task.file, task.from, task.caption, task.created);
+    // A download is not a completed intake. Keep its recovery record until
+    // the parser has written the pending clarification/draft to SQLite.
+    const done=()=>{
+      pendingUploads.delete(path);
+      inFlight.delete(path);
+      try{unlinkSync(path)}catch{console.warn("Attachment cleanup failed")}
+    };
+    if(result?.processing)void result.processing.then(done,()=>inFlight.delete(path));
+    else done();
+  } catch(error) {
     inFlight.delete(path);
+    throw error;
   }
 }
 globalThis.SCHEDULE_SAVE_FILE = async (document, from, caption) => {
   const { file_id, file_unique_id, file_name, file_size } = document;
   if (!file_id || file_size > 20 * 1024 * 1024) throw new Error("Invalid attachment or over 20 MB");
-  const task = { file: { file_id, file_unique_id, file_name, file_size, directSubmission:document.directSubmission }, caption,
+  const task = { file: { file_id, file_unique_id, file_name, file_size, media_group_id:document.media_group_id,directSubmission:document.directSubmission }, caption,
     created: Date.now(), from: { id: from?.id, first_name: from?.first_name, last_name: from?.last_name, username: from?.username } };
   mkdirSync(pendingDir, { recursive: true, mode: 0o700 });
   const path = join(pendingDir, randomUUID() + ".json");
   writeFileSync(path, JSON.stringify(task), { mode: 0o600 });
   try { await retrieveAttachment(path, task); }
-  catch { console.warn("Attachment queued for retry"); throw new Error("Attachment queued"); }
+  catch {
+    console.warn("Attachment queued for retry");
+    if(document.directSubmission&&env.OWNER_ID)
+      void sendIntake(env.OWNER_ID,"⏳ Загрузка вложения задерживается · "+sender(from)+"\nПовторю загрузку автоматически. Неполный альбом не опубликую.").catch(()=>{});
+    throw new Error("Attachment queued");
+  }
 };
 
 async function retryAttachments() {
@@ -221,6 +246,10 @@ async function retryAttachments() {
       const age = Date.now() - task.created;
       if (age > 86400000) {
         unlinkSync(path);
+        pendingUploads.delete(path);
+        if(task.file?.directSubmission)missedPhoto(task.from?.id,task.file.media_group_id);
+        if(task.file?.directSubmission&&env.OWNER_ID)void sendIntake(env.OWNER_ID,
+          "⚠️ Не удалось получить вложение за сутки · "+sender(task.from)+"\nНужна повторная отправка.").catch(()=>{});
         console.warn("Expired attachment", task.from.id);
         continue;
       }
@@ -387,7 +416,9 @@ async function sendIntake(chat_id,text,key,target) {
       reply_markup:{inline_keyboard:[[{text:"📅 Открыть моё расписание",web_app:{url}}],
       [{text:"↗️ Поделиться с одногруппниками",url:"https://t.me/share/url?url="+encodeURIComponent(url)}]]}})});
     if(!result.ok)throw Error("group link");
-    return;
+    const posted=await result.json();
+    if(!posted.ok)throw Error("group link");
+    return posted.result;
   }
   const reply_markup=key?{inline_keyboard:[[
     {text:"Подтвердить",callback_data:"intake:yes:"+key},
@@ -398,7 +429,9 @@ async function sendIntake(chat_id,text,key,target) {
     body:JSON.stringify({chat_id,text,reply_markup})
   });
   if(!res.ok)throw Error("intake message");
-  return (await res.json()).result;
+  const posted=await res.json();
+  if(!posted.ok)throw Error("intake message");
+  return posted.result;
 }
 env.finishIntake=(id,text)=>intakeText(id,text,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY);
 import {sendCard,serveCard} from "./widget-card.mjs";
@@ -407,7 +440,7 @@ env.reviewIntake=(uid,key,yes,publish,onStart)=>review(uid,env.OWNER_ID,key,yes,
 
 async function saveFile(document, from, caption, created = Date.now()) {
   if (!document?.file_id || (document.file_size || 0) > 20 * 1024 * 1024) return;
-  const ticket=document.directSubmission&&from?.id?beginIntake(from.id,caption):null;
+  const ticket=document.directSubmission&&from?.id?beginIntake(from.id,caption,document.media_group_id):null;
   const t0 = Date.now();
   let info;
   try {
@@ -432,9 +465,12 @@ async function saveFile(document, from, caption, created = Date.now()) {
   const mark = String(document.file_unique_id || Math.random().toString(36).slice(2, 8)).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
   const stamp = `${new Date(created).toISOString().replace(/[:.]/g, "-").slice(0, 19)}_${mark}`;
   writeFileSync(join(INBOX, `${stamp}_${safe}`), data);
+  let processing;
   if(env.OWNER_ID && from?.id && document.directSubmission) {
-    void preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY,ticket).catch(async()=>{
+    processing=preview(from.id,caption||"",join(INBOX,stamp+"_"+safe),data,sendIntake,env.OWNER_ID,env.STUDY_AI_KEY,ticket).catch(async()=>{
+      missedPhoto(from.id,document.media_group_id);
       console.warn("Preview unavailable");
+      await sendIntake(env.OWNER_ID,"⚠️ Не завершён разбор · "+sender(from)+"\n"+safe+" · файл сохранён, нужна проверка.").catch(()=>{});
       await sendIntake(from.id,"Файл сохранён, но автоматический разбор не завершился. Передал на проверку.\n\n— Команда :Расписания").catch(()=>{});
     });
   }
@@ -443,6 +479,7 @@ async function saveFile(document, from, caption, created = Date.now()) {
     join(INBOX, `${stamp}_${safe}.json`),
     JSON.stringify({ at: new Date(created).toISOString(), from: { id: from?.id, name: [from?.first_name, from?.last_name].filter(Boolean).join(" "), username: from?.username || "" }, caption, name: document.file_name, size: document.file_size }, null, 2)
   );
+  return {processing};
 }
 
 // Слова, которые студенты пишут боту: одной строкой на сообщение.
@@ -1419,8 +1456,17 @@ async function pollTelegram() {
 }
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Бот слушает 127.0.0.1:${PORT}, база ${DB_PATH}`);
+  const {port}=server.address();
+  if(!PORT&&process.send)process.send({ready:port});
+  console.log(`Бот слушает 127.0.0.1:${port}, база ${DB_PATH}`);
   if (process.env.NO_CRON !== "1") {
+    if(existsSync(pendingDir))for(const name of readdirSync(pendingDir)){
+      if(!name.endsWith(".json"))continue;
+      const path=join(pendingDir,name);
+      try{trackUpload(path,JSON.parse(readFileSync(path,"utf8")))}catch{}
+    }
+    resumeAlbums(sendIntake,env.STUDY_AI_KEY);
+    void retryAttachments().catch(()=>console.warn("Attachment recovery unavailable"));
     scheduleTick();
     pollTelegram().catch(() => { polling.error = "Polling startup failed"; });
   }
