@@ -19,7 +19,7 @@ export function parseCards(raw){
 export async function extractCards(ask,data){
   const mime=data[0]===255&&data[1]===216?"jpeg":data.subarray(0,8).toString("hex")==="89504e470d0a1a0a"?"png":null;
   if(!mime||data.length>5000000)return null;
-  return parseCards(await ask([{role:"user",content:[{type:"text",text:instruction},{type:"image_url",image_url:{url:"data:image/"+mime+";base64,"+data.toString("base64")}}]}],true));
+  try{return parseCards(await ask([{role:"user",content:[{type:"text",text:instruction},{type:"image_url",image_url:{url:"data:image/"+mime+";base64,"+data.toString("base64")}}]}],true))}catch{return null} // OCR can still provide a reviewable draft.
 }
 const letters={a:"а",b:"в",c:"с",e:"е",h:"н",k:"к",m:"м",o:"о",p:"р",t:"т",x:"х",y:"у"};
 const lookalikes=s=>s.toLowerCase().replace(/[abcehkmoptxy]/g,c=>letters[c]);

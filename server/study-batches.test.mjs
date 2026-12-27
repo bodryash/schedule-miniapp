@@ -45,6 +45,15 @@ test("GigaChat proposal must retain exact recipient and message",async()=>{
  assert.equal((await ask("Гидычи")).body,"завтра встреча");
  assert.equal(await ask("Другие"),undefined);
 });
+test("model cannot invert access, invent a theme or target multiple people",async()=>{
+ const ask=(text,action,theme)=>interpretOwner(text,{океан:"ocean"},"test",async()=>Response.json({choices:[{message:{content:JSON.stringify({action,who:"@student",theme})}}]}));
+ assert.equal(await ask("Разбань @student","ban"),undefined);
+ assert.equal(await ask("Заблокируй @student","unban"),undefined);
+ assert.equal(await ask("Не заблокируй @student","ban"),undefined);
+ assert.equal(await ask("Забань @student и @other","ban"),undefined);
+ assert.equal(await ask("Поменяй тему @student","theme","океан"),undefined);
+ assert.equal((await ask("Включи тему Океан для @student","theme","океан")).theme,"океан");
+});
 
 import {rangeQuestion} from "../worker/src/study-range.js";
 test("weekly summary, next class after day off, teacher substitution and subject search",async()=>{

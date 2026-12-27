@@ -1,3 +1,4 @@
+import {telegramInbox} from "./telegram-inbox.mjs";
 import {sender} from "../worker/src/sender.js";
 import {modeKeyboard,humanMode} from "../worker/src/study-dialog.js";
 import {extractCards,extractDocument} from "./gemini-cards.mjs";
@@ -150,6 +151,7 @@ if (fresh) console.log(`Создана новая база: ${DB_PATH}`);
 
 import {electiveService} from "./electives.mjs";
 const env = {
+  orderedStudy:true,
   electives:electiveService(STATS),
   STATS,
   BOT_TOKEN: process.env.BOT_TOKEN,
@@ -1422,11 +1424,20 @@ async function telegramPollApi(method, payload) {
   return data.result;
 }
 
+let inbox;
+async function handleTelegram(update){
+  const pending=[];
+  const request=new Request("https://api.bodryash.ru/",{
+    method:"POST",
+    headers:{"content-type":"application/json","x-telegram-bot-api-secret-token":env.WEBHOOK_SECRET},
+    body:JSON.stringify(update)
+  });
+  const response=await worker.fetch(request,env,{...ctx,waitUntil:task=>pending.push(Promise.resolve(task))});
+  const settled=await Promise.allSettled(pending);
+  if(!response.ok||settled.some(t=>t.status==="rejected"))throw Error("handler failed");
+}
 async function pollTelegram() {
-  STATS.raw.exec("CREATE TABLE IF NOT EXISTS telegram_cursor (id INTEGER PRIMARY KEY, next_id INTEGER, saved INTEGER)");
-  const saved = STATS.raw.prepare("SELECT next_id, saved FROM telegram_cursor WHERE id = 1").get();
-  const checkpoint = STATS.raw.prepare("INSERT OR REPLACE INTO telegram_cursor VALUES (1, ?, ?)");
-  let offset = saved && Date.now() - saved.saved < 6 * 86400000 ? saved.next_id : 0;
+  inbox=telegramInbox(STATS.raw,env.OWNER_ID,handleTelegram,polling);
   let delay = 1000;
   while (!stopping) {
     try {
@@ -1436,23 +1447,12 @@ async function pollTelegram() {
         polling.active = true;
       }
       // Omitting allowed_updates preserves the bot's existing Telegram subscriptions.
-      const updates = await telegramPollApi("getUpdates", { offset, limit: 1, timeout: 18 });
-      polling.lastPoll = new Date().toISOString();
-      for (const update of updates) {
-        const pending = [];
-        const request = new Request("https://api.bodryash.ru/", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": env.WEBHOOK_SECRET },
-          body: JSON.stringify(update),
-        });
-        const response = await worker.fetch(request, env, { ...ctx, waitUntil: task => pending.push(Promise.resolve(task)) });
-        await Promise.all(pending);
-        if (!response.ok) throw new Error(`handler HTTP ${response.status}`);
-        checkpoint.run(update.update_id + 1, Date.now());
-        offset = update.update_id + 1;
-        polling.processed++;
-        polling.lastHandled = new Date().toISOString();
-      }
+      const limit=await inbox.capacity();
+      if(stopping)return;
+      const updates=await telegramPollApi("getUpdates",{offset:inbox.offset,limit,timeout:18});
+      if(stopping)return;
+      polling.lastPoll=new Date().toISOString();
+      inbox.enqueue(updates);
       polling.error = null;
       delay = 1000;
     } catch (error) {
@@ -1484,7 +1484,9 @@ server.listen(PORT, "127.0.0.1", () => {
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
     stopping = true;
-    server.close(() => {
+    const drained=inbox?.close();
+    server.close(async () => {
+      await drained;
       STATS.raw.close();
       process.exit(0);
     });
