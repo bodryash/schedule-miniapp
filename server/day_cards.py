@@ -29,9 +29,22 @@ def scan(path, ocr):
     if not day.isdecimal() or len(mm)!=1 or not 1<=int(day)<=31:
         return
     date='пн вт ср чт пт сб'.split()[k]+' %02d.%02d'%(int(day),mm[0])
+    group=part((204,220,746,300))
+    # The left edge and the lesson badge share the same colour in this layout.
+    bands=[]
+    for y in range(535,2260):
+        r,g,b=im.getpixel((55,y))
+        label='Лек' if g>95 and r<55 and b<55 else 'Пр' if r>180 and 90<g<190 and b<60 else 'Лаб' if r>90 and g<50 and b>95 else ''
+        if label:
+            if not bands or y-bands[-1][1]>12 or bands[-1][2]!=label:
+                bands.append([y,y,label])
+            bands[-1][1]=y
+    badges=[v for a,b,v in bands if b-a>100 and a>540]
     content=ocr(ImageOps.invert(im.crop((85,535,1120,2260)).convert('L')))
     blocks=re.split(r'(?m)^.{0,5}?(\d\d:\d\d)\s*[-–—]\s*(\d\d:\d\d)[^\n]*\n',content)
     rows=[]
+    if len(badges)!=(len(blocks)-1)//3:
+        badges=[]
     incomplete=bool(re.search('[А-Яа-я]{3}',blocks[0]))
     for i in range(1,len(blocks),3):
         a,b,body=blocks[i:i+3]
@@ -51,8 +64,8 @@ def scan(path, ocr):
         if kind:
             title=title[:kind.start()]
         title=re.sub(r'п/[гГ]\s*(\d)',r'п/г \1',title)
-        rows.append([date,a+'-'+b,title,kind[1] if kind else 'Занятие','%s %s.%s.'%name.groups(),room[1]])
-    return dict(date=date,rows=rows,incomplete=incomplete)
+        rows.append([date,a+'-'+b,title,kind[1] if kind else (badges[(i-1)//3] if badges else 'Занятие'),'%s %s.%s.'%name.groups(),room[1]])
+    return dict(date=date,group=group,rows=rows,incomplete=incomplete)
 
 def recognize(pic):
     buf=io.BytesIO()

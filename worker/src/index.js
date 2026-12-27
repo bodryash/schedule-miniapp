@@ -3937,6 +3937,8 @@ export async function handleStudyChat(env,m,preview) {
   };
   if(calculator)return send(calculatorReply,null,"");
   const privateHint="С личным расписанием и делами помогу в личке → @FGPshedulebot";
+  if(!previous.history&&q===input&&/^(?:а |и )?(?:все )?(?:остальные|остальное|другие|остальных)[?!. ]*$/i.test(input))
+    return send("Что ещё показать — остальные пары, экзамены или зачёты?");
   const choice=env.electives?.parse(input);
   if(choice){
     if(group)return send(privateHint);
@@ -3959,7 +3961,7 @@ export async function handleStudyChat(env,m,preview) {
   if(!task){
     const rooms=await roomQuestion(env.STATS,input,group?null:id,groupOfUser,moscowNow)
       .catch(()=>"Не удалось сверить занятость аудиторий. Попробуй позже.");
-    if(rooms)return send(escape(rooms));
+    if(rooms){remember(m,null);return send(escape(rooms))}
     if(!group&&!wantsDates(q)){
       const getDay=day=>dayPayload(env,id,day,groupTitle,true);
       const getFile=async()=>{
@@ -3972,7 +3974,10 @@ export async function handleStudyChat(env,m,preview) {
       };
       const classes=await rangeQuestion(input,moscowNow(),getDay,getFile).catch(()=>null)||
         await classQuestion(input,moscowNow(),getDay);
-      if(classes)return send(escape(classes.slice(0,3200)));
+      if(classes){
+        remember(m,{day:true,when:input.toLowerCase().match(/послезавтра|завтра|сегодня/)?.[0]});
+        return send(escape(classes.slice(0,3200)));
+      }
     }
   }
   if(!task&&wantsDates(q)) return group?send(privateHint):answerDates();
@@ -3991,7 +3996,7 @@ export async function handleStudyChat(env,m,preview) {
     }
     if(task) return send("Уточни название, дату и время. Например, «Добавь тренировку завтра с 18:00 до 19:00». Изменений нет.");
     if(r?.intent==="day") {
-      remember(m,{day:true});
+      remember(m,{day:true,when:q.toLowerCase().match(/послезавтра|завтра|сегодня/)?.[0]});
       if(!owner)await metric(env.STATS,q,channel,"",false,"Пары и аудитории").catch(()=>{});
       const sent=await deliverDay(env,id,r.day);
       if(!sent.ok)return send("Не получилось отправить расписание. Попробуй ещё раз через минуту.");
@@ -4004,7 +4009,7 @@ export async function handleStudyChat(env,m,preview) {
     if(r?.intent==="session" || r?.intent==="due") return answerDates();
 
     if(r?.intent==="gaps")return send(escape(await classQuestion("окна "+r.day.split("-").reverse().join("."),moscowNow(),day=>dayPayload(env,id,day,groupTitle,true))));
-    return send("Не получилось ответить. Переформулируй вопрос или напиши «Поддержка» и опиши ситуацию.");
+    return send("Не понял, что именно проверить. Напиши, например, «Когда следующая пара?» или «Где завтра история?». Если хочешь поговорить с командой, нажми «Написать человеку».");
   };
   if(listOnly){
     const list=await planner.propose(env.STATS,id,{action:"list"});
@@ -6181,7 +6186,7 @@ ${invite}`,
         const last = PHOTO_ACK.get(message.from.id) || 0;
         if (!message.media_group_id || last!==message.media_group_id) {
           PHOTO_ACK.set(message.from.id, message.media_group_id || "");
-          await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: "Получили ✅ Если ещё не указали, напишите вуз, факультет, курс и группу. Сообщим, когда подключим.\n\n— Команда :Расписания" }).catch(() => {});
+          await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text:human?"Фото передано команде.\n\n— Команда :Расписания":"Фото получил. Соберу снимки вместе и сверю с расписанием. Если не узнаю группу, уточню у тебя.\n\n— Команда :Расписания" }).catch(() => {});
         }
       }
       const words = message.text && !message.text.startsWith("/") && !["📅 Мои пары", "☀️ Сегодня", "🌙 Завтра"].includes(message.text) ? message.text : message.caption || "";
@@ -6206,9 +6211,10 @@ ${invite}`,
           !["📅 Мои пары","☀️ Сегодня","🌙 Завтра"].includes(message.text)&&
           !/я\s+староста|https?:\/\/|[\w-]+\.(?:ru|рф|su|com|org)\//i.test(words)&&!asksSchedule.test(words)){
         const hint=unsupported?"Для вопроса пришли текст или отдельное голосовое до 30 секунд. Для расписания подойдут фото, PDF или ссылка.":
+          /^\d{2,5}$/.test(words)?"Это номер группы или аудитории? Если уточняешь группу для расписания, напиши ещё вуз и курс.":
           words&&(/поддержк|ошибк|не работает|не открыва|неверн|групп|курс|подключ|присылаю|исправьте/i.test(words)?
             "Сообщение получил. Если речь о расписании, укажи вуз, факультет, курс и группу, если ещё не писал.":
-            "Получил сообщение. Если нужен ответ помощника, задай вопрос целиком, например «Когда у меня последний экзамен?»");
+            "Что ты хочешь узнать или изменить? Можешь написать своими словами.");
         if(hint)await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:hint+"\n\n— Команда :Расписания"}).catch(()=>{});
       }
       if (!photo && !message.document && asksSchedule.test(words)) {

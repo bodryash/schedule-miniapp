@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {datedPlan} from "./dated-csv.mjs";
-import {collectCards,datedSheet,intakeText,review} from "./study-intake.mjs";
+import {matchAlbum,collectCards,datedSheet,intakeText,review} from "./study-intake.mjs";
 import {importStudyGroup} from "../worker/src/index.js";
 import {interpretOwner} from "../worker/src/owner-actions.js";
 const meta="Тестовый институт | Экономика | 1 | 123-А";
@@ -58,4 +58,18 @@ test("weekly summary, next class after day off, teacher substitution and subject
  assert.match(await ask("когда следующая пара"),/11.01 · 08:30/);
  assert.match(await ask("кто ведет историю завтра"),/Петров/);
  assert.match(await ask("где история"),/404/);
+});
+
+test("album only uses a known group with strong evidence, removes overlapping badge variants",t=>{
+ const source=[card.join(","),card.join(",").replace("08:30-10:00","11:00-12:30")];
+ const {tenant,schedule}=datedPlan(source,meta,2027);
+ globalThis.SCHEDULE_READ_DATA=p=>p==="data/tenants.json"?[tenant]:schedule;
+ t.after(()=>delete globalThis.SCHEDULE_READ_DATA);
+ const refs=[tenant.id+"/123-А"];
+ const item={parts:[...source,source[0].replace("Пр","Занятие"),source[0].replace("11.01","18.01")]};
+ assert.equal(matchAlbum(item,[]),null);
+ assert.equal(matchAlbum({...item,headers:["987654"]},refs),null);
+ assert.equal(matchAlbum(item,refs).changes,1);
+ assert.equal(matchAlbum(item,refs).count,3);
+ assert.equal(matchAlbum({parts:[source[0]]},refs),null);
 });

@@ -18,6 +18,14 @@ export function remember(m,value,now=Date.now()){
 }
 export function followUp(previous,input){
   const q=input.toLowerCase().replace(/[?!.]+$/,"").trim().replace(/^(?:а|и)\s+/,"");
+  if(/^(?:все )?(?:остальные|остальное|другие|ещ[её]|все|остальных|все остальные пары)$/.test(q)){
+    if(previous.dates){
+      const type=previous.dates.match(/экзамен|зач[её]т|консультаци|дедлайн/i)?.[0];
+      return (type?{экзамен:"экзамены",зачет:"зачеты",зачёт:"зачёты",консультаци:"консультации",дедлайн:"дедлайны"}[type]:"сессия")+
+        (previous.dates.match(/ (?:послезавтра|завтра|сегодня)/)?.[0]||"");
+    }
+    if(previous.day)return "пары "+(previous.when||"сегодня");
+  }
   if(previous.dates){
     const type=previous.dates.match(/экзамен|зач[её]т|сесси|консультаци|дедлайн/i)?.[0];
     const when=/последн|заканч|конец/.test(previous.dates)?"последний":/перв/.test(previous.dates)?"первый":
