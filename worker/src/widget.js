@@ -190,7 +190,7 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
   // Вечером виджет открывается на завтра — завтра и кладём, чтобы не ждать запроса.
   if (forceDay) {
     const data = await dayPayload(env, tgId, forceDay, groupTitle, true);
-    const keyboard = modeKeyboard(await humanMode(env.STATS, tgId));
+    const keyboard = modeKeyboard(await humanMode(env.STATS, tgId),String(env.OWNER_ID)===String(chatId));
     let chunk = "", sent;
     for (const line of dayText(data).split("\n")) {
       if (chunk.length + line.length > 4000) {
@@ -215,7 +215,7 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     chatData = await dayPayload(env, tgId, day, groupTitle);
   }
   const widget={chat_id:chatId,html:WIDGET_HTML,chat_data:chatData,allow_queries:true};
-  const keyboard=modeKeyboard(await humanMode(env.STATS,tgId));
+  const keyboard=modeKeyboard(await humanMode(env.STATS,tgId),String(env.OWNER_ID)===String(chatId));
   const post=async payload=>{
     const res=await callTelegram(env.BOT_TOKEN,"sendWidget",payload);
     return res.json().catch(()=>({ok:false,description:"Telegram did not return JSON"}));

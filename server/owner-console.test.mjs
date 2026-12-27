@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import {ownerConsole,consoleLabel} from "../worker/src/owner-console.js";
+import {modeKeyboard} from "../worker/src/study-dialog.js";
+const owner={id:99},chat={id:99,type:"private"},env={OWNER_ID:"99"};
+const sent=[];
+const call=async(_,method,payload)=>{if(method!=="answerCallbackQuery")sent.push(payload);return {ok:true}};
+async function handle(input,id=99,type="private"){
+  const message={message_id:1,chat:{...chat,type},from:{id}};
+  const update=typeof input==="string"?{message:{...message,text:input}}:{callback_query:{id:"a",message,from:{id},data:input.callback_data}};
+  if(!await ownerConsole(env,update,call))return update.message?.text;
+}
+const buttons=()=>sent.at(-1).reply_markup.inline_keyboard.flat();
+const button=text=>{const b=buttons().find(x=>x.text===text);assert.ok(b,text+" missing");return b};
+const hit=text=>handle(button(text));
+assert.ok(!JSON.stringify(modeKeyboard(false)).includes(consoleLabel));
+assert.ok(JSON.stringify(modeKeyboard(false,true)).includes(consoleLabel));
+await handle(consoleLabel,100);
+await handle(consoleLabel,99,"group");
+assert.equal(sent.length,0);
+await handle(consoleLabel);
+const root=buttons();
+for(const b of root){
+  await handle(b);
+  for(const item of buttons())assert.ok(Buffer.byteLength(item.callback_data)<=64);
+  await hit("⌂ Консоль");
+}
+await hit("📊 Аналитика");
+assert.equal(await hit("Новые"),"/whonew");
+await handle(consoleLabel);
+await hit("🎨 Оформление");
+await hit("Сменить тему");
+await handle("@somebody");
+await hit("океан");
+const ok=button("Подтвердить");
+await handle(ok,100);
+assert.equal(await handle(ok),"/theme @somebody океан");
+assert.equal(await handle(ok),undefined);
+await handle(consoleLabel);
+await hit("📣 Рассылки");
+await hit("Курсу");
+await handle("фгп");
+await hit("3");
+assert.equal(await handle("Экзамен в 10"),"/broadcast #фгп курс:3 Экзамен в 10");
+await handle(consoleLabel);
+await hit("✉️ Сообщения");
+await hit("В личку");
+await handle("@test");
+await handle("Проба");
+const stale=button("Подтвердить");
+await hit("‹ Отмена");
+assert.equal(await handle(stale),undefined);
+await handle(consoleLabel);
+await hit("⚙️ Сервис");
+await hit("Ключ чтения");
+assert.match(sent.at(-1).text,/Прежний ключ/);
+await hit("‹ Отмена");
+assert.equal(await handle("Привет"),"Привет");
