@@ -75,9 +75,10 @@ async function read(path,data){
   })).stdout;
 }
 
-let drafts=new Map();
+let drafts=new Map(),store;
 // Expire owner approvals after a day, including across service restarts.
 export function useDraftStore(db){
+  store=db;
   db.exec("CREATE TABLE IF NOT EXISTS intake_drafts (id TEXT PRIMARY KEY, payload TEXT NOT NULL, expires INTEGER NOT NULL)");
   const prune=()=>db.prepare("DELETE FROM intake_drafts WHERE expires<=?").run(Date.now());
   drafts={
@@ -226,6 +227,81 @@ async function mobileCards(path){
     timeout:18000,maxBuffer:32000,env:{PATH:"/usr/bin:/bin",OMP_THREAD_LIMIT:"1",PYTHONUTF8:"1"}});
   return JSON.parse(stdout);
 }
+const photoTimers=new Map();
+const normCode=s=>String(s||"").toLowerCase().replace(/[оo]/g,"0").replace(/[^а-яa-z0-9]/g,"");
+export function matchAlbum(item,refs,read=globalThis.SCHEDULE_READ_DATA){
+  if(!item.parts?.length||!read)return;
+  const tenants=read("data/tenants.json")||[],matches=[];
+  for(const ref of new Set(refs)){
+    const [id,g]=ref.split("/");
+    const tenant=tenants.find(t=>t.id===id&&t.path===id&&/^uni-[a-f0-9]{12}$/.test(id));
+    if(!tenant||!g)continue;
+    const schedule=read("data/"+id+"/schedule.json");
+    const group=schedule?.groups.find(x=>x.id===g);
+    if(!group)continue;
+    const code=normCode(group.title||g);
+    const headers=item.headers||[];
+    const exact=headers.length&&headers.every(h=>normCode(h)===code);
+    if(headers.some(h=>normCode(h).length>=6&&normCode(h).slice(0,6)!==code.slice(0,6)))continue;
+    const metadata=[tenant.university,tenant.faculty,group.course,group.title||g].join(" | ");
+    const old=schedule.lessons.filter(l=>l.group===g);
+    for(const year of new Set(old.flatMap(l=>l.dates||[]).map(d=>Number(d.slice(0,4))))){
+      let plan;
+      try{plan=datedPlan(item.parts,metadata,year)}catch{continue}
+      if(!plan.update||plan.update.addGroup)continue;
+      const count=plan.schedule.lessons.length,known=count-plan.update.changes.length;
+      if(!exact&&known<2)continue;
+      matches.push({metadata,year,known,count,title:group.title||g,changes:plan.update.changes.length});
+    }
+  }
+  return matches.length===1?matches[0]:null;
+}
+async function finishAlbum(uid,send,replay=null){
+  const notify=!replay,item=replay||waiting.get(uid);
+  if(!item?.photos||!store||!item.owner)return;
+  const refs=store.prepare("SELECT prefs FROM shares WHERE owner=? ORDER BY created DESC LIMIT 25").all(uid)
+    .flatMap(({prefs})=>{try{return [JSON.parse(prefs).group].filter(x=>typeof x==="string")}catch{return []}});
+  const match=matchAlbum(item,refs);
+  if(!match){
+    if(notify)await send(uid,"Снимки у меня. Не получилось точно определить группу. Напиши одной строкой вуз, факультет, курс, полный код группы и год. Фото повторять не нужно."+team);
+    return {matched:false};
+  }
+  if(!replay)waiting.delete(uid);
+  const summary="По фото · "+match.title+" · занятий "+match.count+", уже есть "+match.known+", изменений "+match.changes;
+  let sent;
+  try{
+    sent=await stageDates(uid,item.owner,item.parts,match.metadata,match.year,send,summary+
+      (item.cuts?.length?"\nПроверь края снимков за "+item.cuts.join(", "):""));
+  }catch(e){if(!replay&&!waiting.get(uid))waiting.set(uid,item);throw e}
+  if(notify)await send(uid,"Проверил расписание группы "+match.title+". "+(match.changes?
+    "Занятий на снимках — "+match.count+". Уже есть "+match.known+". На подтверждение отправил изменения ("+match.changes+"). Напишу, когда они появятся.":
+    "Все распознанные занятия уже есть в расписании. Отправил на контрольную сверку.")+team);
+  return {matched:true,summary,mid:sent?.message_id,at:sent?.date};
+}
+function deferAlbum(uid,send){
+  clearTimeout(photoTimers.get(uid));
+  photoTimers.set(uid,setTimeout(async()=>{
+    photoTimers.delete(uid);
+    if(active.has(String(uid)))return deferAlbum(uid,send);
+    try{await finishAlbum(uid,send)}
+    catch{await send(uid,"Не удалось завершить сверку. Снимки сохранены, повторно присылать их не нужно."+team).catch(()=>{})}
+  },20000).unref());
+}
+// Recheck saved photos through the same parser, without contacting the sender.
+export async function recheckAlbum(uid,paths,owner,send){
+  if(active.has(String(uid))||photoTimers.has(uid))throw Error("busy");
+  const cards=[];
+  for(const path of paths){
+    const card=await mobileCards(path);
+    if(!card?.rows.length)return {matched:false,failed:cards.length};
+    cards.push(card);
+  }
+  if(active.has(String(uid))||photoTimers.has(uid))throw Error("busy");
+  const album={owner,photos:true,parts:cards.map(c=>c.rows.map(csvRow).join("\n")),
+    headers:cards.map(c=>c.group),cuts:[...new Set(cards.filter(c=>c.incomplete).map(c=>c.date))]};
+  const result=await finishAlbum(uid,send,album);
+  return {...result,rows:cards.map(c=>c.rows.length)};
+}
 export async function collectCards(uid,card,send,owner){
   const prev=waiting.get(uid);
   const parts=prev?.parts||[];
@@ -233,16 +309,17 @@ export async function collectCards(uid,card,send,owner){
   if(parts.length>=80)return send(uid,"Лимит 80 частей. Заверши сбор перед следующим файлом."+team);
   if(data&&!parts.includes(data))parts.push(data);
   const cuts=[...new Set([...(prev?.cuts||[]),...(card.incomplete||!data?[card.date]:[])])];
-  waiting.set(uid,{parts,cuts,photos:true,owner,until:Date.now()+86400000});
-  if(!prev?.photos||card.incomplete||!data)await send(uid,(card.incomplete||!data?
-    "На снимке за "+card.date+" не всё видно. Пришли обрезанные пары целиком или текстом.":
-    "Собираю снимки. Пришли остальные дни этой группы, затем напиши вуз | факультет | курс | полная группа | год.")+team);
+  const headers=[...new Set([...(prev?.headers||[]),card.group].filter(Boolean))];
+  waiting.set(uid,{parts,cuts,headers,photos:true,owner,until:Date.now()+86400000});
+  if(store)deferAlbum(uid,send);
+
 }
 async function csvPart(uid,text,send,owner,aiKey){
   const previous=waiting.get(uid);
   const parts=previous?.parts||[];
   if(parts.includes(text))return send(uid,"Эта часть уже сохранена."+team);
   if(parts.length>=80||text.length>120000)return send(uid,"Пришли расписание одним CSV до 120 000 символов."+team);
+  clearTimeout(photoTimers.get(uid));photoTimers.delete(uid);
   waiting.set(uid,{photos:previous?.photos,cuts:previous?.cuts,parts:[...parts,text],owner,until:Date.now()+86400000});
   return send(uid,"Сохранено частей: "+(parts.length+1)+". Присылай следующие. В конце напиши вуз | факультет | курс | группа | год, например МГУ | История | 1 | 101 | 2027."+team);
 }

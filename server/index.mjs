@@ -6,7 +6,7 @@
 import {DAY_LIMIT,saveSession,datesReply} from "../worker/src/study-tools.js";
 import {publishReview} from "./mag-review.mjs";
 import {destination as pdfTarget} from "./intake-input.mjs";
-import {stageDates,startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
+import {recheckAlbum,stageDates,startPsychology,psychologyJob,autoSession,stageMatrix,stageReview,stageChecked,useDraftStore,preview,review,inspectAttachment,intakeText,beginIntake} from "./study-intake.mjs";
 import {voiceService} from "./voice/service.mjs";
 import { studyKeyHandler } from "./study-key.mjs";
 import { randomUUID } from "node:crypto";
@@ -99,7 +99,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:17,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:18,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -890,6 +890,19 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
+      if(req.url==="/admin/say/recheck-photos"){
+        if(String(data.id)!==String(env.OWNER_ID)||!Number.isSafeInteger(data.sender)||!Array.isArray(data.files)||
+          !data.files.length||data.files.length>10||data.files.some(name=>typeof name!=="string"||!/^[\dT-]+_[a-zA-Z0-9_-]+_photo\.jpg$/.test(name))){
+          res.writeHead(400);res.end("{}");return;
+        }
+        const paths=data.files.map(name=>join(INBOX,name));
+        if(paths.some(p=>!existsSync(p+".json")||JSON.parse(readFileSync(p+".json","utf8")).from?.id!==data.sender)){
+          res.writeHead(404);res.end("{}");return;
+        }
+        const result=await recheckAlbum(data.sender,paths,env.OWNER_ID,sendIntake);
+        res.writeHead(200,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
+        res.end(JSON.stringify(result));return;
+      }
       if(req.url==="/admin/say/dated"){
         if(String(data.id)!==String(env.OWNER_ID)){res.writeHead(403);res.end("{}");return}
         const source=globalThis.SCHEDULE_READ_NOTES(10000).find(m=>m.id===data.sender&&m.text?.startsWith("День,Время,Предмет,"));

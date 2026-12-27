@@ -115,7 +115,7 @@ export async function datesReply(db,uid,input,clock){
     const words=subject.replace(/сегодня|завтра|у меня|будет/g,"").trim().split(/\s+/).filter(w=>w.length>=2);
     all=all.filter(e=>words.every(w=>e.subject.toLowerCase().replaceAll("ё","е").includes(w.replaceAll("ё","е").slice(0,w.length>6?-2:w.length>=4?-1:w.length))));
   }
-  if(!all.length)return "В твоём графике на этот период нет записей"+(kind?" типа «"+names[kind]+"»":"")+".";
+  if(!all.length)return "На этот период в расписании нет "+({exam:"экзаменов",credit:"зачётов",consult:"консультаций"}[kind]||"событий сессии")+".";
   const upcoming=all.filter(e=>e.day>now.day||(e.day===now.day&&(!e.end||e.end>now.hhmm)));
   const list=last||/прош[её]л|был|прошедш/.test(q)?all:upcoming;
   if(!list.length)return "Все события по этому запросу уже прошли.";
@@ -124,6 +124,6 @@ export async function datesReply(db,uid,input,clock){
   const same=list.filter(e=>e.day===target.day);
   const show=single?(same.some(e=>!e.start)?same:[target]):list;
   const left=Math.round((Date.parse(target.day)-Date.parse(now.day))/86400000);
-  const lead=single?(last?"Последняя дата":"Ближайшая дата")+(left<0?" · уже прошла":left===0?" · сегодня":left===1?" · завтра":" · через "+left+" д."):"Твой график";
-  return lead+"\n"+show.slice(0,10).map(e=>names[e.kind]+" · "+fmt(e.day)+" · "+(e.start||"время пока неизвестно")+"\n"+e.subject+(e.room?" · ауд. "+e.room:"")).join("\n\n")+(show.length>10?"\nПоказаны первые 10 из "+show.length:"");
+  const lead=single?(kind==="exam"||kind==="credit"?(last?"Последний ":"Ближайший ")+names[kind].toLowerCase():(last?"Последняя дата":"Ближайшая дата"))+(left<0?" · уже прошла":left===0?" · сегодня":left===1?" · завтра":" · через "+left+" д."):"Твой график";
+  return lead+"\n"+show.slice(0,10).map(e=>(single&&show.length===1&&["exam","credit"].includes(kind)?"":names[e.kind]+" · ")+fmt(e.day)+" · "+(e.start||"время пока неизвестно")+"\n"+e.subject+(e.room?" · ауд. "+e.room:"")).join("\n\n")+(show.length>10?"\nПоказаны первые 10 из "+show.length:"");
 }

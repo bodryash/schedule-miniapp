@@ -45,7 +45,11 @@ export function datedPlan(parts,details,year){
   const id="uni-"+createHash("sha256").update(clean(university)+"|"+clean(faculty)).digest("hex").slice(0,12);
   const {rows,missing}=datedCSV(parts.join("\n"),year);
   if(!rows.length||rows.length>600)throw Error("Нужно от 1 до 600 строк");
-  const lessons=[...new Map(rows.map(l=>[JSON.stringify(l),{...l,group}])).values()].sort((a,b)=>(a.dates[0]+a.start).localeCompare(b.dates[0]+b.start));
+  // Two overlapping screenshots may show the same lesson with one unreadable badge.
+  const identity=l=>JSON.stringify([l.dates,l.start,l.end,l.subject,l.teacher,l.room]);
+  const typed=new Set(rows.filter(l=>l.type!=="Занятие").map(identity));
+  const unique=rows.filter(l=>l.type!=="Занятие"||!typed.has(identity(l)));
+  const lessons=[...new Map(unique.map(l=>[JSON.stringify(l),{...l,group}])).values()].sort((a,b)=>(a.dates[0]+a.start).localeCompare(b.dates[0]+b.start));
   const from=lessons[0].dates[0],to=lessons.at(-1).dates[0],weeks=[];
   if(Date.parse(to)-Date.parse(from)>210*86400000)throw Error("Проверь период");
   for(let d=new Date(from);d<=new Date(to);d.setUTCDate(d.getUTCDate()+1)){
