@@ -29,7 +29,23 @@ function t(text, vars) {
 let SUBJECTS = {};
 
 function tr(subject) {
-  return (LANG !== "ru" && SUBJECTS[subject]?.[LANG]) || subject;
+  if (LANG === "ru" || !subject) return subject;
+  if (SUBJECTS[subject]?.[LANG]) return SUBJECTS[subject][LANG];
+  const draft = " · " + t("Проект");
+  if (subject.endsWith(draft)) return tr(subject.slice(0, -draft.length)) + draft;
+  const attempt = subject.match(/^(.+?)\s*[-–—]\s*(первая попытка|вторая попытка)$/i);
+  if (attempt) return tr(attempt[1]) + " — " + t(attempt[2].toLowerCase());
+  const taught = subject.match(/^(.+?)\s+\(((?:проф\.|доц\.|ст\.\s*пр|пр\.|преп\.|зав\.|акад\.)[^()]+)\)$/i);
+  if (taught) return tr(taught[1]) + " (" + teacherTitle(taught[2]) + ")";
+  const part = subject.match(/^(.+) \((письменная часть|устная часть)\)$/i);
+  if (part) return tr(part[1]) + " (" + t(part[2].toLowerCase()) + ")";
+  return t(subject);
+}
+
+function teacherTitle(field) {
+  if (LANG === "ru" || !field) return field;
+  return field.replace(/(^|,\s*)(ст\.\s*преп\.|зав\.\s*каф\.|доц\.|проф\.|преп\.|пр\.|акад\.)\s*/gi,
+    (_, sep, rank) => sep + t(rank.toLowerCase().replace(/\s/g, "")) + " ");
 }
 
 const MONTHS_GENITIVE = [
@@ -59,6 +75,7 @@ function trNote(note) {
 
 /** Статичные тексты из index.html: помечены data-i18n, ключ — сам текст. */
 function translatePage() {
+  document.title = t(":Расписание");
   if (LANG === "ru") return;
   for (const node of document.querySelectorAll("[data-i18n]")) {
     node.textContent = t(node.textContent.replace(/\s+/g, " ").trim());
@@ -1683,6 +1700,10 @@ async function sendReminderSettings() {
     wake: prefs?.remindWake ? wakeLead() : 0,
     // Отмены, замены и изменения на сайте вуза — по умолчанию включены.
     changes: prefs?.remindChanges !== false,
+    session: group.planner ? [] : sessionExams(true).map(({day,start,end,kind,subject,room}) => ({
+      day,start,end,subject,room,
+      kind: kind === t("Экзамен") ? "exam" : kind === t("Зачёт") ? "credit" : kind === t("Консультация") ? "consult" : "other"
+    })),
     plan: prefs?.remindMorning || prefs?.remindBefore || prefs?.remindWake ? reminderPlan() : [],
   };
   fetch(REMIND_URL, { method: "POST", body: JSON.stringify(body) }).catch(() => {
@@ -1948,7 +1969,7 @@ function fillOwnerThemes() {
   const current = ownerTheme();
   const chips = [["auto", "Как выдано"], ...Object.entries(THEME_TITLES)].map(([id, title]) => {
     const on = id === "auto" ? current === null : current === id;
-    const chip = el("button", on ? "chip chip--on" : "chip", title);
+    const chip = el("button", on ? "chip chip--on" : "chip", t(title));
     chip.type = "button";
     chip.addEventListener("click", () => {
       haptic("light");
@@ -2501,10 +2522,10 @@ function showHypeIntro(name, party) {
   box.append(
     el("div", "hype-intro-photo"),
     el("div", "hype-intro-flash"),
-    el("div", "hype-intro-kicker", copy.kicker),
-    el("div", "hype-intro-title", copy.title),
-    el("div", "hype-intro-sub", user.username ? `@${user.username} · ${copy.sub}` : copy.sub),
-    el("div", "hype-intro-tap", "нажмите, чтобы войти")
+    el("div", "hype-intro-kicker", t(copy.kicker)),
+    el("div", "hype-intro-title", t(copy.title)),
+    el("div", "hype-intro-sub", user.username ? `@${user.username} · ${t(copy.sub)}` : t(copy.sub)),
+    el("div", "hype-intro-tap", t("нажмите, чтобы войти"))
   );
   let gone = false;
   const close = () => {
@@ -2644,7 +2665,7 @@ function renderGlamPick() {
   const on = ownGlam();
   const chip = el("button", on ? "q-pick q-pick--on q-pick--glam" : "q-pick q-pick--glam");
   chip.type = "button";
-  chip.append(el("span", "q-pick-name", on ? "💅 Гламур включён" : "💅 Гламур"));
+  chip.append(el("span", "q-pick-name", t(on ? "💅 Гламур включён" : "💅 Гламур")));
   chip.append(el("span", "q-pick-who", on ? t("Нажмите, чтобы вернуть обычный вид") : t("Секретная тема оформления")));
   chip.addEventListener("click", () => {
     setOwnGlam(!ownGlam());
@@ -3898,37 +3919,6 @@ function renderOwnStrip(date) {
   }
   box.append(bar, scale);
   return box;
-}
-
-function openAiBot(question = "") {
-  const url = BOT_LINK + (question ? "?text=" + encodeURIComponent(question) : "");
-  if (tg?.openTelegramLink) tg.openTelegramLink(url);
-  else window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function aiShortcut(subject = "") {
-  const action = el("button", "ai-shortcut " + (subject ? "ai-study" : "ai-voice"));
-  action.type = "button";
-  const label = subject
-    ? dashboardCopy("План подготовки с ИИ", "AI study plan", "AI 备考计划", "AI 학습 계획")
-    : dashboardCopy("Добавить голосом", "Add by voice", "语音添加", "음성으로 추가");
-  const copy = el("span", "ai-shortcut-copy");
-  copy.append(el("strong", "", label));
-  if (subject) copy.append(el("small", "", subject));
-  action.append(scheduleControlIcon(subject
-    ? "M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3 M19 2v6 M16 5h6"
-    : "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v3 M9 21h6"),
-    copy, el("span", "ai-dest", "Telegram ↗"));
-  action.onclick = () => {
-    haptic("select");
-    openAiBot(subject ? dashboardCopy(
-      "Составь план изучения темы «" + subject + "» на три дня с вопросами для самопроверки.",
-      "Help me study " + subject + " with a three-day plan and practice questions.",
-      "能为《" + subject + "》制定三天的学习计划并附上自测题吗？",
-      subject + " 주제로 3일 학습 계획과 복습 문제를 만들어 줄 수 있나요?"
-    ) : "");
-  };
-  return action;
 }
 
 function renderOwnAdd() {
@@ -7059,7 +7049,7 @@ function projectSessionLessons(group, day) {
         group: group.id, subgroup: event.subgroup, subject: details ? details[1] : full, type: event.kind,
         elective: SESSION_ELECTIVE.test(event.subject) ? ELECTIVE : null,
         dates: [event.day], start: event.start || "", end: event.end || "", slot: event.start ? bell?.n || 1 : null,
-        room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true,
+        room: event.room || details?.[3] || "", teacher: event.teacher || details?.[2] || "", sessionProject: true, sessionFinal: !!event.confirmed,
       };
       return event.timeForListedTeacherOnly ? sessionWithTeacherTime(lesson) : studentLanguageLesson(lesson);
     }).filter(Boolean);
@@ -7108,7 +7098,7 @@ function sessionExams(includePast = false) {
       const key = [day, time?.start, time?.end, lesson.subject, kind, lesson.room, lesson.teacher].join("|");
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ day, past, target: sessionTargetKey(lesson), start: time?.start || "", end: time?.end || "", subject: (effective.languageTitle || lesson.subject) + (lesson.sessionProject ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
+      out.push({ day, past, target: sessionTargetKey(lesson), start: time?.start || "", end: time?.end || "", subject: (effective.languageTitle || lesson.subject) + (lesson.sessionProject && !lesson.sessionFinal ? " · " + t("Проект") : ""), kind, room: effective.room || "", teacher: effective.teacher || "" });
     }
   }
   return out.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
@@ -7244,7 +7234,7 @@ function sessionCard(exam, featured) {
   detail.append(el("span", "session-kind", featured ? `${exam.kind} · ${tillLabel(daysTill(exam.day))}` : exam.kind), el("strong", "session-subject", tr(exam.subject)));
   const timing = [featured && FULL_DAY.format(date), [exam.start, exam.end].filter(Boolean).join("–") || "?"].filter(Boolean).join(" · ");
   if (timing) detail.append(el("span", "session-time", timing));
-  const location = [exam.room, exam.teacher].filter(Boolean).join(" · ");
+  const location = [exam.room, teacherTitle(exam.teacher)].filter(Boolean).join(" · ");
   if (location) detail.append(el("span", "session-location", location));
   card.append(detail);
   const arrow = el("span", "session-arrow", "›");
@@ -7328,7 +7318,13 @@ function renderExams() {
       el("span", "", t("Регламенты и билеты")), scheduleControlIcon("M9 6l6 6-6 6"));
     materials.type = "button";
     materials.addEventListener("click", () => openExamMaterials(body));
+    materials.hidden = true;
     body.append(materials);
+    fetch(new URL("data/fgp-exam-materials.json", document.baseURI), { signal: requestTimeout(5000) })
+      .then(response => response.ok ? response.json() : [])
+      .then(subjects => {
+        if (subjects.some(subject => subject.documents?.length)) materials.hidden = false;
+      }).catch(() => {});
   }
   if (!exams.length) {
     body.append(el("h3", "session-empty-title", t("Экзаменов в расписании пока нет")),
@@ -7356,10 +7352,6 @@ function renderExams() {
     if (!list.length) {
       panel.append(el("p", "session-empty-copy", t(history ? "Ещё нет прошедших событий" : "Предстоящих событий пока нет")));
       return;
-    }
-    if (!history) {
-      const subject = String(list[0].subject || "").split(/[(·]/)[0].trim().slice(0, 100);
-      if (subject) panel.append(aiShortcut(subject));
     }
     const exams = list.filter((event) => event.kind === t("Экзамен"));
     const other = list.filter((event) => event.kind !== t("Экзамен"));
@@ -8298,7 +8290,7 @@ function renderRibbon() {
     c.append(el("span", "chip-dot"), document.createTextNode(text));
     return c;
   };
-  const pairs = (n) => LANG === "en" ? `${n} ${n === 1 ? "class" : "classes"}` : t(n % 10 === 1 && n % 100 !== 11 ? "{n} пара" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "{n} пары" : "{n} пар", { n });
+  const pairs = classCount;
   const chips = [...examChips].map(([label, kind]) => chip(label, kind));
   const [nextEvent] = sessionExams();
   if (nextEvent) {
@@ -8919,7 +8911,7 @@ function initFlash() {
           : (await file.text()).split(/\r?\n/);
       const cards = parseCards(lines);
       if (!cards.length) throw new Error("empty");
-      const title = images.length ? t("Скрины · {d}", { d: new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) }) : file.name.replace(/\.(docx|xlsx|txt|pdf)$/i, "");
+      const title = images.length ? t("Скрины · {d}", { d: new Date().toLocaleDateString(LOCALE, { day: "numeric", month: "long" }) }) : file.name.replace(/\.(docx|xlsx|txt|pdf)$/i, "");
       const deck = { id: `my-${Date.now()}`, title, cards };
       writeLocal(FLASH_MINE_KEY, [...myDecks(), deck]);
       haptic("success");
@@ -10344,6 +10336,17 @@ function fillElectives() {
     ),
   ].sort();
 
+  if (tenantId() === "msu-fgp") {
+    const seen = new Set(subjects.map(sessionCourseKey));
+    for (const event of window.fgpWinterSession || []) {
+      if (!event.groups.includes(els.group.value) || !SESSION_ELECTIVE.test(event.subject)) continue;
+      const key = sessionCourseKey(event.subject);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      subjects.push(event.subject.replace(SESSION_ELECTIVE, "").replace(/\s*\((?:акад\.|проф\.|доц\.|ст\.\s*пр|пр\.|преп\.).*/i, "").trim());
+    }
+    subjects.sort();
+  }
   els.electivesRow.hidden = subjects.length === 0;
   if (!subjects.length) return;
 
@@ -11170,16 +11173,13 @@ function renderPcAside() {
     .slice(0, 4);
   // Неделя одним взглядом: сколько пар, самый тяжёлый день, выходные.
   if (!group.planner) {
-    const names = ["пн", "вт", "ср", "чт", "пт", "сб"];
+    const names = LANG === "ru" ? ["пн", "вт", "ср", "чт", "пт", "сб"] : DAYS.slice(0, 6);
     const counts = names.map((_, i) => new Set(ownLessonsForDay(group, i + 1, selectedWeek).map((l) => l.slot)).size);
     const total = counts.reduce((a, b) => a + b, 0);
     const max = Math.max(1, ...counts);
     const box = el("section", "pc-card pc-week");
     box.append(el("div", "pc-kicker", selectedWeek ? t("Та неделя") : t("Эта неделя")));
-    const n10 = total % 10;
-    const n100 = total % 100;
-    const word = n10 === 1 && n100 !== 11 ? "пара" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "пары" : "пар";
-    box.append(el("h3", "pc-title", `${total} ${word}`));
+    box.append(el("h3", "pc-title", classCount(total)));
     const bars = el("div", "pc-bars");
     counts.forEach((c, i) => {
       const col = el("button", "pc-bar" + (i + 1 === selectedDay ? " pc-bar--on" : ""));
@@ -11199,11 +11199,17 @@ function renderPcAside() {
     const top = Math.max(...counts);
     const full = ["понедельник", "вторник", "среду", "четверг", "пятницу", "субботу"];
     const heavy = counts.indexOf(top);
-    const tw = top % 10 === 1 && top % 100 !== 11 ? "пара" : top % 10 >= 2 && top % 10 <= 4 && (top % 100 < 12 || top % 100 > 14) ? "пары" : "пар";
     const lines = [];
-    if (total) lines.push(`${t("Больше всего пар в")} ${t(full[heavy])} — ${top} ${tw}`);
+    const peakDays = names.filter((_, i) => counts[i] === top);
+    if (total && peakDays.length > 1) {
+      const days = peakDays.join(LANG === "zh" ? "、" : ", ");
+      lines.push(t("Максимум за день — {count} ({days})", { count: classCount(top), days }));
+    } else if (total) {
+      const day = LANG === "ru" ? full[heavy] : FULL_DAY.format(dateOfDay(heavy + 1, selectedWeek));
+      lines.push(t("Больше всего пар в") + (LANG === "ru" ? " " : LANG === "zh" ? "：" : ": ") + day + " — " + classCount(top));
+    }
     else lines.push(t("На этой неделе пар нет"));
-    if (total && free.length) lines.push(`${t("Свободны")}: ${free.join(", ")}`);
+    if (total && free.length) lines.push(`${t("Свободны")}${LANG === "zh" ? "：" : ": "}${free.join(LANG === "zh" ? "、" : ", ")}`);
     box.append(el("p", "pc-note", lines.join(" · ")));
     blocks.push(box);
   }
@@ -11652,7 +11658,7 @@ function renderDays() {
       const events = exams.get(isoDate(date));
       if (events) {
         btn.classList.add("day--assessment");
-        btn.title = events.map((event) => [event.start, event.kind, event.subject].filter(Boolean).join(" · ")).join("\n");
+        btn.title = events.map((event) => [event.start, event.kind, tr(event.subject)].filter(Boolean).join(" · ")).join("\n");
         btn.setAttribute("aria-label", FULL_DATE.format(date) + ". " + btn.title);
       }
       if (!count && !events) btn.classList.add("day--off");
@@ -11867,8 +11873,28 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
   });
 }
 
+function pinPartnerOffer(){
+  if(document.getElementById("pvn-offer")) return;
+  const link=el("a","partner-offer");
+  link.id="pvn-offer";
+  link.href="https://t.me/pvnvpnnbot?start=ref0zuc5Ati";
+  link.target="_blank";
+  link.rel="sponsored noopener noreferrer";
+  link.append(scheduleControlIcon("M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"),
+    el("strong","","PVN · VPN"),el("span","",dashboardCopy("5 устройств","5 devices","5 台设备","기기 5대")),
+    el("small","",dashboardCopy("Реклама","Ad","广告","광고")),scheduleControlIcon("M6 18L18 6 M6 6h12v12"));
+  link.onclick=event=>{
+    if(!tg?.openTelegramLink)return;
+    event.preventDefault();
+    haptic("select");
+    tg.openTelegramLink(link.href);
+  };
+  els.lessons.before(link);
+}
+
 function renderLessons(group, { quiet = false } = {}) {
   window.WinterRecap?.mount(group);
+  pinPartnerOffer();
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
@@ -11890,7 +11916,7 @@ function renderLessons(group, { quiet = false } = {}) {
     const prev = els.lessons.querySelector(":scope > .free-day");
     const head = own.length ? renderOwnStrip(dateOfDay(selectedDay)) : prev?.dataset.day === dayKey ? prev : renderFreeDay();
     if (head.classList.contains("free-day")) head.dataset.day = dayKey;
-    els.lessons.replaceChildren(head, ...own, ...(own.length ? [renderOwnAdd(), aiShortcut()] : []), ...[renderStarostaAsk()].filter(Boolean));
+    els.lessons.replaceChildren(head, ...own, ...(own.length ? [renderOwnAdd()] : []), ...[renderStarostaAsk()].filter(Boolean));
     refreshNext();
     return;
   }
@@ -11968,7 +11994,7 @@ function renderLessons(group, { quiet = false } = {}) {
   });
 
   // Кнопка своего дела — сразу после пар, перед «на сегодня всё».
-  nodes.push(renderOwnAdd(), aiShortcut());
+  nodes.push(renderOwnAdd());
   const ask = renderStarostaAsk();
   if (ask) nodes.push(ask);
 
@@ -12271,7 +12297,16 @@ function teachersOf(field) {
 const searchKey = (text) => String(text).toLowerCase().replace(/ё/g, "е");
 
 /** «12 пар», «3 пары» — по-русски склоняем, у переводов своё. */
+function classCount(n) {
+  if (LANG === "en") return n + (n === 1 ? " class" : " classes");
+  if (LANG === "zh") return n + " 节课";
+  if (LANG === "ko") return "수업 " + n + "개";
+  const last = n % 10, teen = n % 100;
+  return n + " " + (teen >= 11 && teen <= 14 ? "пар" : last === 1 ? "пара" : last >= 2 && last <= 4 ? "пары" : "пар");
+}
+
 function lessonsCount(n) {
+  if (LANG === "en" && n === 1) return "1 class in the schedule";
   if (LANG !== "ru") return t("{n} пар в расписании", { n });
   const tens = n % 100;
   const ones = n % 10;
@@ -12371,8 +12406,8 @@ function renderCreatorCard() {
   const card = el("article", "teacher-card");
   card.append(el("div", "teacher-avatar", "Б"));
   const body = el("div", "teacher-body");
-  body.append(el("div", "teacher-name", "Бодрин Фёдор Михайлович"));
-  body.append(el("div", "teacher-meta", "создатель расписания · 0 пар, зато все остальные ✨"));
+  body.append(el("div", "teacher-name", t("Бодрин Фёдор Михайлович")));
+  body.append(el("div", "teacher-meta", t("создатель расписания · 0 пар, зато все остальные ✨")));
   const link = el("a", "teacher-email", "✉️ hello@bodryash.ru");
   link.href = "mailto:hello@bodryash.ru";
   body.append(link);
@@ -13000,13 +13035,10 @@ function pcDaySummary(group) {
     const list = ownLessonsForDay(group, day, 0);
     const slots = new Set(list.map((l) => l.slot)).size;
     const bells = new Map((data.bells || []).map((b) => [b.n, b]));
-    const n10 = slots % 10;
-    const n100 = slots % 100;
-    const word = n10 === 1 && n100 !== 11 ? "пара" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "пары" : "пар";
     if (!slots) text = t("Сегодня пар нет — отдыхай");
     else {
       const first = timesOf(list.reduce((x, y) => (x.slot <= y.slot ? x : y)), bells);
-      text = `${t("Сегодня")} ${slots} ${word}${first?.start ? ` · ${t("с")} ${first.start}` : ""}`;
+      text = `${t("Сегодня")} ${classCount(slots)}${first?.start ? ` · ${t("с")} ${first.start}` : ""}`;
     }
   }
   let line = box.querySelector(".splash-today");
@@ -13021,11 +13053,16 @@ function initWebLogin() {
   if (els.tabs && !els.tabs.querySelector(".web-brand")) {
     const brand = el("a", "web-brand");
     brand.href = "/?app=1";
-    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", ":Расписание"));
+    brand.append(el("span", "web-brand-mark", ":P"), el("b", "", t(":Расписание")));
     els.tabs.prepend(brand);
+
   }
   const inTelegram = Boolean(tg?.initData) && !window.__webLogin;
   if (inTelegram || !els.tabs) return;
+  const actions=document.querySelector("#schedule .bar-actions");
+  if(actions && !actions.querySelector(".lang-trigger")) actions.prepend(window.languagePicker(true));
+  const settingsBar = document.querySelector("#picker header.bar");
+  if (settingsBar && !settingsBar.querySelector(".lang-trigger")) settingsBar.querySelector("h1").after(window.languagePicker(true));
   const box = el("div", "web-login");
   const login = window.__webLogin;
   if (login) {
@@ -13148,7 +13185,7 @@ async function openForum(opts) {
     css.onload = done;
     css.onerror = reject;
     const js = document.createElement("script");
-    js.src = `forum.js?v=${v}`;
+    js.src = `forum.js?lang=2&v=${v}`;
     js.onload = done;
     js.onerror = reject;
     document.head.append(css, js);
@@ -13260,8 +13297,6 @@ function initMenu() {
       pop.classList.remove("menu-pop--out");
     }, 200);
   };
-  const aiLabel = pop.querySelector('[data-menu="assistant"] span:last-child');
-  if (aiLabel) aiLabel.textContent = dashboardCopy("ИИ-помощник", "AI assistant", "AI 助手", "AI 도우미");
   els.menu.addEventListener("click", (event) => {
     event.stopPropagation();
     haptic("light");
@@ -13328,7 +13363,6 @@ function initMenu() {
     pop.hidden = true;
     if (item.dataset.menu === "invite") inviteGroup(item);
     if (item.dataset.menu === "ref") openRefFresh();
-    if (item.dataset.menu === "assistant") openAiBot();
     if (item.dataset.menu === "rooms") showFree();
     if (item.dataset.menu === "queues") openTab("queues");
     if (item.dataset.menu === "courses") {
@@ -14034,7 +14068,7 @@ function roomLabel(room) {
 }
 
 function describe(lesson) {
-  return [t(lesson.type), lesson.teacher, roomLabel(lesson.room)]
+  return [t(lesson.type), teacherTitle(lesson.teacher), roomLabel(lesson.room)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -14060,7 +14094,7 @@ function fullTeacherLine(field) {
 
 function metaLine(lesson, prefix = "", withRoom = true) {
   const line = el("div", "meta");
-  const before = [prefix, t(lesson.type), lesson.teacher].filter(Boolean).join(" · ");
+  const before = [prefix, t(lesson.type), teacherTitle(lesson.teacher)].filter(Boolean).join(" · ");
   if (before) line.append(document.createTextNode(before));
 
   const room = withRoom ? roomLabel(lesson.room) : "";
@@ -14270,7 +14304,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   if (single) {
     // В карточке — полное имя преподавателя, если оно известно: «доц.
     // Арсанова Татьяна Евгеньевна» говорит больше, чем инициалы.
-    body.append(metaLine({ ...first, type: first.sessionProject ? "Проект" : assessment ? "" : first.type, teacher: fullTeacherLine(first.teacher) }, "", false));
+    body.append(metaLine({ ...first, type: first.sessionProject && !first.sessionFinal ? "Проект" : assessment ? "" : first.type, teacher: fullTeacherLine(first.teacher) }, "", false));
   } else {
     const details = el("details", "subgroups");
     details.append(el("summary", null, subgroupsLabel(entries.length)));
@@ -15081,14 +15115,16 @@ async function canOpenTelegramApp() {
     const result = await fetch(`${API_URL}/app/subscription`, {
       method: "POST",
       body: JSON.stringify({ initData: tg.initData }),
-      signal: requestTimeout(8500),
+      signal: requestTimeout(location.hostname === "beta.bodryash.ru" ? 8500 : 4000),
     }).then((response) => response.json()).catch(() => null);
 
     if (result?.error === "schedule_unavailable") {
       fail(t("Не удалось загрузить расписание. Попробуйте позже."));
       return false;
     }
-    if (window.__webLogin) return true;
+    // Основное приложение сохраняет доступ при сбое проверки подписки.
+    // Проверка подписки на канал действует только на закрытой бете.
+    if (window.__webLogin || (location.hostname !== "beta.bodryash.ru" && !result?.error)) return true;
     if (result?.ok === true && result.subscribed === true) return true;
 
     const unauthorized = result?.error === "unauthorized";
@@ -15665,15 +15701,15 @@ function openDonor() {
   };
   const when = el("div", "donor-when");
   when.append(
-    el("div", "donor-chip", "📅 9–13 ноября"),
-    el("div", "donor-chip", "📅 16–17 ноября"),
-    el("div", "donor-chip donor-chip--wide", "📍 Ломоносовский проспект, 27к10")
+    el("div", "donor-chip", t("📅 9–13 ноября")),
+    el("div", "donor-chip", t("📅 16–17 ноября")),
+    el("div", "donor-chip donor-chip--wide", t("📍 Ломоносовский проспект, 27к10"))
   );
   const bonus = el("div", "donor-bonus");
   for (const [big, small] of [
     ["1736 ₽", t("компенсация питания на месте")],
     ["1500 ₽", t("премия от ректора студентам и аспирантам МГУ")],
-    ["2 выходных", t("в день сдачи и в любой другой день года")],
+    [t("2 выходных"), t("в день сдачи и в любой другой день года")],
   ]) {
     const card = el("div", "donor-bonus-card");
     card.append(el("b", "", big), el("span", "", small));

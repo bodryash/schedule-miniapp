@@ -292,5 +292,5 @@ ok(bad.status === 401, "без верной подписи Telegram — 401");
 
 console.log(fail ? `\nПРОВАЛОВ: ${fail}` : "\nВСЕ ПРОВЕРКИ ПРОШЛИ");
 if (fail) console.log(log.slice(-1500));
-srv.kill(); stub.close(); rmSync(dir, { recursive: true, force: true });
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); }); stub.close(); rmSync(dir, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

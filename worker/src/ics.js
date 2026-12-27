@@ -85,7 +85,7 @@ function matches(lesson, prefs, tenantId) {
     return !lesson.subgroup || prefs.mainGroup == null ? true : lesson.subgroup === prefs.mainGroup;
   }
   if (LANG2.test(subject)) {
-    if (!prefs.lang2) return true;
+    if (!prefs.lang2) return !(tenantId === "msu-vshp" && lesson.dates?.length && lesson.subgroup);
     if (subject !== prefs.lang2) return false;
     return !lesson.subgroup || prefs.lang2Group == null ? true : lesson.subgroup === prefs.lang2Group;
   }

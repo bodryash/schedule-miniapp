@@ -46,6 +46,6 @@ r = await ref(web({ id: 777, first_name: "Аня", auth_date: now }, "999:WRONG"
 ok(r.status === 401, "чужая подпись не принимается", JSON.stringify(r));
 r = await ref(web({ id: 777, first_name: "Аня", auth_date: now - 40 * 86400 }));
 ok(r.status === 401, "старый вход (40 дней) не принимается", JSON.stringify(r));
-srv.kill(); stub.close(); rmSync(dir, { recursive: true, force: true });
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); }); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) { console.log(log.slice(-1500)); process.exit(1); }
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

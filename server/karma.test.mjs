@@ -76,6 +76,6 @@ after = await api("list", {}, 777, "Б", "bblame");
 ok((after.me?.karma ?? 0) === k0 + 20, "чужая команда ничего не изменила", JSON.stringify(after.me));
 await tg("/karma @nobody_here 25"); await settle();
 ok(/Не нашёл/.test(lastSent()[0]?.text || ""), "незнакомый ник — понятный ответ", lastSent()[0]?.text);
-srv.kill(); stub.close(); rmSync(dir, { recursive: true, force: true });
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); }); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) process.exit(1);
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

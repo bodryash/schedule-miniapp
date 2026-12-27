@@ -68,6 +68,6 @@ ok(named?.level?.icon && anonP && anonP.level === undefined, "уровень у 
 ok(r.me.karma >= 2 * 2 + 5 * 3, "карма растёт за посты и плюсы", JSON.stringify(r.me));
 r = await api("post", { text: "Ответ на чужой день задания не засчитывается", anon: true, challenge: "2000-01-01" }, OWNER, "Владелец");
 ok(r.ok && !r.post.challenge, "задание за другой день не засчитывается");
-srv.kill(); stub.close(); rmSync(dir, { recursive: true, force: true });
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); }); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) { console.log(log.slice(-3000)); console.log(`\nПРОВАЛЕНО: ${fail}`); process.exit(1); }
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

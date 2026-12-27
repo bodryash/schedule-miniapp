@@ -332,3 +332,4 @@ article.card.card--assessment:not(.card--cancelled) :is(.subject, .card-start) {
   .exam-guide:active, #free-date > :active, .session-material summary:active { transform: scale(.96); opacity: .72; }
   .session-materials, .session-material[open] > p, .exam-guide, .room-picker span { animation: scheduleReveal .22s ease-out; }
 }
+.sheet--exams .exam-guide[hidden] { display: none; }

@@ -56,6 +56,6 @@ r = await sync({ initData: web({ id: 777, first_name: "Аня", auth_date: now }
 ok(r.status === 400 && !r.data, "без подписи — ничего", JSON.stringify(r));
 r = await sync({ initData: me, set: { updated: 2000, data: { big: "x".repeat(20000) } } });
 ok(!r.ok, "слишком большие настройки не принимаются", JSON.stringify(r));
-srv.kill(); stub.close(); rmSync(dir, { recursive: true, force: true });
+if (srv.exitCode === null && srv.signalCode === null) await new Promise(resolve => { srv.once("exit", resolve); srv.kill(); }); stub.close(); rmSync(dir, { recursive: true, force: true });
 if (fail) { console.log(log.slice(-1500)); process.exit(1); }
 console.log("\nВСЕ ПРОВЕРКИ ПРОШЛИ");

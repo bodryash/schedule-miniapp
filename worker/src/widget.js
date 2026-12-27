@@ -1,3 +1,4 @@
+import {modeKeyboard,humanMode} from "./study-dialog.js";
 /**
  * Виджет «Мои пары» (Bot API 10.4): живая карточка дня прямо в чате с ботом.
  *
@@ -91,7 +92,7 @@ function pack(payload) {
   let text = JSON.stringify(payload);
   for (let guard = 0; bytes(text) > 1000 && guard < 200; guard++) {
     const longest = payload.l.reduce((a, b) => (b[2].length > a[2].length ? b : a), payload.l[0]);
-    if (!longest || longest[2].length <= 12) {
+    if (!longest || longest[2].length <= 13) {
       payload.l.pop();
     } else {
       longest[2] = `${longest[2].slice(0, Math.max(12, longest[2].length - 8)).trimEnd()}…`;
@@ -101,7 +102,7 @@ function pack(payload) {
   return text;
 }
 
-async function scheduleOf(grp) {
+export async function scheduleOf(grp) {
   const slash = grp.indexOf("/");
   const tenantId = slash > 0 ? grp.slice(0, slash) : DEFAULT_TENANT;
   const raw = tenantId === DEFAULT_TENANT ? grp : grp.slice(tenantId.length + 1);
@@ -113,9 +114,10 @@ async function scheduleOf(grp) {
 }
 
 /** Пары человека на день: личный план из приложения или расписание его группы. */
-export async function dayPayload(env, tgId, day, groupTitle = (g) => g) {
+export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=false) {
   const reminder = await env.STATS.prepare("SELECT grp FROM reminders WHERE tg_id = ?").bind(tgId).first().catch(() => null);
   const grp = reminder?.grp || "";
+  if (!grp && full) return {d:day,e:'group',l:[]};
   if (!grp) return pack({ d: day, e: "group", l: [] });
   const found = await scheduleOf(grp);
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -179,12 +181,28 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g) {
     const off = r.off || cancelledAt(r.start, r.raw || r.subject);
     return [r.start, r.end, r.subject, moved || r.room, off ? 1 : moved || r.once ? 2 : 0];
   });
-  return pack({ d: day, g: groupTitle(grp), l });
+  const data={ d: day, g: groupTitle(grp), l };
+  return full ? data : pack(data);
 }
 
 /** /today — прислать виджет. */
 export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle, appUrl, forceDay = null) {
   // Вечером виджет открывается на завтра — завтра и кладём, чтобы не ждать запроса.
+  if (forceDay) {
+    const data = await dayPayload(env, tgId, forceDay, groupTitle, true);
+    const keyboard = modeKeyboard(await humanMode(env.STATS, tgId),String(env.OWNER_ID)===String(chatId));
+    let chunk = "", sent;
+    for (const line of dayText(data).split("\n")) {
+      if (chunk.length + line.length > 4000) {
+        sent = await (await callTelegram(env.BOT_TOKEN, "sendMessage", {chat_id:chatId,text:chunk,parse_mode:"HTML",reply_markup:keyboard})).json();
+        if (!sent.ok) return sent;
+        chunk = "";
+      }
+      chunk += line + "\n";
+    }
+    sent = await (await callTelegram(env.BOT_TOKEN, "sendMessage", {chat_id:chatId,text:chunk.trim(),parse_mode:"HTML",reply_markup:keyboard})).json();
+    return {...sent,viaText:true};
+  }
   const msk = new Date(Date.now() + 3 * 3600000);
   let day = iso(msk);
   let chatData = await dayPayload(env, tgId, day, groupTitle);
@@ -192,38 +210,30 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
   const live = (today.l || []).filter((r) => r[4] !== 1);
   const lastEnd = live.length ? live[live.length - 1][1] : "17:00";
   const nowHm = msk.toISOString().slice(11, 16);
-  if (forceDay) {
-    day = forceDay;
-    // «o» — открыть именно этот день, а не «сегодня».
-    const v = JSON.parse(await dayPayload(env, tgId, day, groupTitle));
-    chatData = JSON.stringify({ ...v, o: 1 });
-  } else if (!today.e && nowHm >= "15:00" && nowHm >= lastEnd) {
+  if (!today.e && nowHm >= "15:00" && nowHm >= lastEnd) {
     day = iso(new Date(msk.getTime() + 86400000));
     chatData = await dayPayload(env, tgId, day, groupTitle);
   }
-  const res = await callTelegram(env.BOT_TOKEN, "sendWidget", {
-    chat_id: chatId,
-    html: WIDGET_HTML,
-    chat_data: chatData,
-    allow_queries: true,
-    caption: "📅 Мои пары",
-    // Открыть приложение — обычной кнопкой под виджетом: ссылки t.me на
-    // мини-приложение у бота может не быть, а web_app-кнопка работает всегда.
-    // Кнопки «Сегодня / Завтра» над клавиатурой приходят вместе с виджетом —
-    // отдельного текстового сообщения не нужно. Приложение — кнопкой меню.
-    reply_markup: { keyboard: [[{ text: "☀️ Сегодня" }, { text: "🌙 Завтра" }]], resize_keyboard: true, is_persistent: true },
-  });
-  const body = await res.json().catch(() => ({}));
-  if (body.ok) return body;
-  // Telegram сейчас не пускает виджеты (INPUT_MEDIA_WIDGET_NOT_ALLOWED и т. п.) —
-  // те же пары обычным сообщением, с теми же кнопками «Сегодня / Завтра».
+  const widget={chat_id:chatId,html:WIDGET_HTML,chat_data:chatData,allow_queries:true};
+  const keyboard=modeKeyboard(await humanMode(env.STATS,tgId),String(env.OWNER_ID)===String(chatId));
+  const post=async payload=>{
+    const res=await callTelegram(env.BOT_TOKEN,"sendWidget",payload);
+    return res.json().catch(()=>({ok:false,description:"Telegram did not return JSON"}));
+  };
+  let body=await post({...widget,caption:"📅 Мои пары",reply_markup:keyboard});
+  if(body.ok)return body;
+  // A definite validation rejection cannot have produced a duplicate message.
+  if(body.error_code===400 && !/NOT_ALLOWED|FORBIDDEN|CHAT_NOT_FOUND/i.test(body.description||"")){
+    body=await post(widget);
+    if(body.ok)return body;
+  }
   const text = dayText(JSON.parse(chatData), appUrl);
   const fallback = await callTelegram(env.BOT_TOKEN, "sendMessage", {
     chat_id: chatId,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
-    reply_markup: { keyboard: [[{ text: "☀️ Сегодня" }, { text: "🌙 Завтра" }]], resize_keyboard: true, is_persistent: true },
+    reply_markup: keyboard,
   });
   const sent = await fallback.json().catch(() => ({}));
   return sent.ok ? { ...sent, viaText: true, widgetError: body.description || "" } : body;
@@ -238,9 +248,9 @@ function dayText(p) {
   if (p.e === "group") return "Сначала выберите группу в приложении — кнопка «Расписание» внизу слева.";
   const d = new Date(`${p.d}T12:00:00Z`);
   const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
-  const head = `${p.d === today ? "☀️ Сегодня" : "📅"} · <b>${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}</b>${p.g ? ` · ${esc(p.g)}` : ""}`;
+  const head = `${p.d === today ? "☀️ Сегодня" : p.d === iso(new Date(Date.now()+27*3600000)) ? "🌙 Завтра" : "📅"} · <b>${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}</b>${p.g ? ` · ${esc(p.g)}` : ""}`;
   const rows = (p.l || []).map(([start, end, subject, room, flag]) => {
-    const line = `<b>${start}–${end}</b>  ${esc(subject)}${room ? ` · <i>${esc(room)}</i>` : ""}`;
+    const line = `<b>${esc(start || "?")}${end ? "–"+esc(end) : ""}</b>  ${esc(subject)}${room ? ` · <i>${esc(room)}</i>` : ""}`;
     return flag === 1 ? `<s>${line}</s>  ❌ отменена` : flag === 2 ? `${line}  ✏️` : line;
   });
   return rows.length ? `${head}\n\n${rows.join("\n")}` : `${head}\n\nПар нет 🎉`;

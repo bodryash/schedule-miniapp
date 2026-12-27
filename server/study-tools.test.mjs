@@ -54,9 +54,9 @@ assert.equal(table(csv+"\n"+csv),null);
 assert.equal(table("пн;1;Физика"),null);
 assert.equal(table(csv+" чётная неделя"),null);
 let token,count=0;
-const send=async(uid,text,key)=>{token=key};
+const send=async(uid,text,key)=>{if(key){assert.equal(uid,99);token=key}};
 const publish=async()=>{count++;return "test"};
-await preview(123,"msu-hist 1 101","schedule.csv",Buffer.from(csv),send);
+await preview(123,"msu-hist 1 101","schedule.csv",Buffer.from(csv),send,99);
 assert.ok(token);
 const approve=uid=>review(uid,99,token,true,send,publish);
 await approve(222);
@@ -66,3 +66,89 @@ assert.equal(count,0);
 await Promise.all([approve(99),approve(99)]);
 assert.equal(count,1);
 db.raw.close();
+
+import {context,remember,followUp} from "../worker/src/study-dialog.js";
+import {extractClues} from "./study-intake.mjs";
+const remembered={dates:"когда у меня последний экзамен"};
+remember(m,remembered,1000);
+assert.equal(followUp(context(m,1050),"А зачет?"),"последний зачет");
+assert.equal(followUp(context(m,1050),"А где?"),remembered.dates);
+assert.equal(context({...m,from:{id:5}},1100).dates,undefined);
+assert.equal(context({...m,message_thread_id:8},1100).dates,undefined);
+assert.equal(context({...m,chat:{id:123}},1100).dates,undefined);
+assert.equal(context(m,601000).dates,undefined);
+assert.deepEqual(extractClues("9:27 4G\n23.01.2027\n09:00 — 10:30"),{times:["09:00","10:30"],dates:["23.01.2027"],slots:["09:00–10:30"]});
+
+import {sessionTable,identify} from "./intake-match.mjs";
+import {complete} from "./study-intake.mjs";
+import {importStudyGroup} from "../worker/src/index.js";
+const testRow="21.12.2026;12:40;Психология;Зачёт;Иванов;428";
+const session=sessionTable(testRow);
+assert.ok(session.includes("2026-12-21"));
+assert.equal(sessionTable("31.02.2027;11:00;Наука;Экзамен;;"),null);
+assert.equal(sessionTable(testRow+"\n"+testRow),null);
+assert.equal(identify("101, 102 группы",["msu-fgp",1,"ФГП","101 102"]),null);
+const log=[];
+const ack=async(...args)=>log.push(args);
+await preview(444,"","in.csv",Buffer.from(testRow),ack,99);
+assert.equal(await complete(445,"МПГУ ФНО 2 курс 204 группа",ack),false);
+assert.ok(await complete(444,"МПГУ, факультет начального образования, 2 курс, 204 группа",ack));
+assert.match(log.at(-2)[1],/Сессия по датам/);
+assert.match(log.at(-2)[1],/204/);
+let tree;
+globalThis.fetch=async (url,options)=>{
+  if(url.endsWith("commits/main"))return Response.json({sha:"test",commit:{tree:{sha:"base"}}});
+  if(url.includes("schedule.json"))return Response.json({groups:[{id:"204",course:2}],lessons:[],bells:[{n:3,start:"12:40"}]});
+  if(url.includes("groups.json"))return Response.json([{id:"204",course:2}]);
+  if(url.endsWith("/git/trees"))tree=JSON.parse(options.body).tree;
+  return Response.json({sha:"draft",html_url:"test-url"});
+};
+assert.equal(await importStudyGroup({GITHUB_TOKEN:"fake"},"mpgu-fno",2,"204",session,true),"test-url");
+assert.equal(tree.length,1);
+assert.deepEqual(JSON.parse(tree[0].content).lessons[0].dates,["2026-12-21"]);
+
+// Only the owner may approve a table submitted by any student.
+const previousFetch=globalThis.fetch;
+let pushes=0;
+globalThis.fetch=async (url,options)=>{
+  if(url.endsWith("/git/refs/heads/main")){
+    assert.equal(options.method,"PATCH");
+    assert.deepEqual(JSON.parse(options.body),{sha:"draft",force:false});
+    pushes++;
+    return Response.json({object:{sha:"draft"}});
+  }
+  return previousFetch(url,options);
+};
+const direct=(...args)=>importStudyGroup({GITHUB_TOKEN:"fake"},...args.slice(0,4),true,args[4]);
+import {useDraftStore} from "./study-intake.mjs";
+const storage=openDatabase(":memory:");
+useDraftStore(storage.raw);
+for(const id of [552,553,554]){
+  log.length=0;
+  await preview(id,"mpgu-fno 2 204","table.csv",Buffer.from(id===553?testRow.replace("12:40","?"):testRow),ack,99);
+  assert.equal(log[0][0],99);
+  assert.equal(log[1][0],id);
+  assert.equal(log[1][2],undefined);
+  const draft=log[0][2];
+  if(id===553){assert.equal(draft,undefined);continue}
+  assert.ok(draft);
+  useDraftStore(storage.raw);
+  for(const user of [id,555]){
+    assert.match(await review(user,99,draft,true,ack,direct),/недоступен/);
+    assert.match(await review(user,99,draft,false,ack,direct),/недоступен/);
+  }
+  assert.equal(pushes,0);
+  const result=await review(99,99,draft,id===554,ack,direct);
+  assert.match(result,id===554?/Опубликовано/:/отменена/);
+  assert.equal(pushes,id===554?1:0);
+  assert.match(await review(99,99,draft,true,ack,direct),/недоступен/);
+}
+storage.raw.close();
+const clues=extractClues("05.01.27 10.00 История России\n06.01.27 Алгебра");
+assert.deepEqual(clues.dates,["05.01.2027","06.01.2027"]);
+assert.deepEqual(clues.times,["10:00"]);
+await assert.rejects(direct("mpgu-fno",2,"204",session+"\n2026-12-21;12:40;Другой;Зачёт;Иванов;428",true),/collision|duplicate/);
+assert.equal(pushes,1);
+
+assert.equal(followUp({room:"Свободна 612 на ФГП завтра в 12:00?"},"а все остальные"),"свободные аудитории на ФГП завтра в 12:00?");
+assert.equal(followUp({day:true,when:"завтра"},"А покажи  все остальные? "),"пары завтра");
