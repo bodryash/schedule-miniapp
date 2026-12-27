@@ -134,4 +134,24 @@ env.gemini=async messages=>{paid++;assert.equal(messages.at(-1).content,"17 + 25
 await check("Gemini, 17 + 25?",/Gemini · 42/,99);
 await check("Gemini, 17 + 25?",/Gemini · 42/,123);
 assert.equal(paid,2);
+await check("🎛 Консоль",/Консоль владельца/,99);
+assert.equal(sent.at(-1).reply_markup.inline_keyboard.flat().length,11);
+async function tap(data,uid=99){
+  sent.length=0;
+  const callback_query={id:"q"+(++i),from:{id:uid},message:{chat:{id:uid,type:"private"},message_id:22},data};
+  await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:i,callback_query})}),env);
+}
+await tap("oc:stats.8");
+assert.ok(sent.some(m=>m.chat_id===99&&m.text.includes("Сессия")));
+await tap("oc:mail.3");
+assert.match(sent.at(-1).text,/ID/);
+await check("123456",/текст сообщения/,99);
+await check("Тест передачи",/подтвердить/,99);
+const token=sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data;
+await tap(token,555);
+assert.ok(!sent.some(m=>String(m.chat_id)==="123456"));
+await tap(token);
+assert.equal(sent.filter(m=>String(m.chat_id)==="123456").length,1);
+await tap(token);
+assert.ok(!sent.some(m=>String(m.chat_id)==="123456"));
 db.raw.close();

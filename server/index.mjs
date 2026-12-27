@@ -1,3 +1,4 @@
+import {modeKeyboard,humanMode} from "../worker/src/study-dialog.js";
 import {extractCards,extractDocument} from "./gemini-cards.mjs";
 // Бот расписания на своём сервере. Тот же код, что в Cloudflare
 // (worker/src/index.js), только вокруг него — обычный HTTP-сервер, файл
@@ -102,7 +103,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {gemini:env.geminiStatus,intakeVersion:20,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:21,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -1138,7 +1139,9 @@ const server = createServer(async (req, res) => {
       }
       const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: data.id, text: String(data.text || "").slice(0, 4000) }), signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ chat_id: data.id, text: String(data.text || "").slice(0, 4000),
+          ...(data.console===true&&String(data.id)===String(env.OWNER_ID)?
+            {reply_markup:modeKeyboard(await humanMode(STATS,data.id),true)}:{}) }), signal: AbortSignal.timeout(10000),
       }).then((x) => x.json()).catch((e) => ({ ok: false, description: String(e) }));
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ ok: !!r.ok, at:r.result?.date, error: r.ok ? undefined : r.description }));

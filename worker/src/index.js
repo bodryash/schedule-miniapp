@@ -1,3 +1,4 @@
+import {ownerConsole} from "./owner-console.js";
 import {ownerDraft,ownerClick} from "./owner-actions.js";
 import {roomQuestion,classQuestion} from "./room-question.js";
 function ownerTools(env){
@@ -3872,7 +3873,7 @@ export async function handleStudyChat(env,m,preview) {
   const id=m.from.id, owner=isOwner(env,id), raw=group ? "/ai "+addressed : m.text.trim();
   const prefix=/^(?:\/ai(?:@FGPshedulebot)?|ии[,:])(?:\s|$)/i;
   const explicit=prefix.test(raw), input=raw.replace(prefix,"").trim();
-  if(!preview && owner && !group && await ownerDraft(env,m,input,ownerTools(env)))return true;
+  if(!preview && owner && !group && !/^gemini[\s,:]+/i.test(input) && await ownerDraft(env,m,input,ownerTools(env)))return true;
   if(!group && owner && id===m.chat.id && !m.forward_from && !m.is_automatic_forward &&
       !input.startsWith("/") && /рассылк|разошли|рассылай|оповести|уведом[ьи]|отправь.{0,70}курс|напиши.{0,70}курс/i.test(input)){
     if(preview) return ownerAnnouncement(env,id,input,preview);
@@ -3925,7 +3926,7 @@ export async function handleStudyChat(env,m,preview) {
     const keyboard=key?[[{text:"Подтвердить",callback_data:action+":yes:"+token},{text:"Отмена",callback_data:action+":no:"+token}]]:
       [[{text:"📅 Открыть расписание",web_app:{url:WEB_APP_URL}}]];
     const sent=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,parse_mode:"HTML",text:(m.heard&&suffix?"🎙 "+escape(input)+"\n\n":"")+answer+suffix,
-      reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false)});
+      reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false,owner)});
     if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
       const name=[m.from.first_name,m.from.last_name].filter(Boolean).join(" ").replace(/\s+/g," ").trim();
@@ -5581,6 +5582,21 @@ export default {
       return new Response("ok");
     }
 
+    if(await ownerConsole(env,update,callTelegram,async(cmd,id,show)=>{
+      const res=await callTelegram(env.BOT_TOKEN,"getChat",{chat_id:id});
+      const chat=(await res.json()).result;
+      const back=[[{text:"⌂ Консоль",callback_data:"oc:home"}]];
+      if(!chat||!["group","supergroup"].includes(chat.type)||String(chat.id)!==id)
+        return show("Не удалось проверить группу.",back);
+      if(cmd!=="pairs"){
+        await watchCommand(env,{chat},cmd==="watch");
+        return true;
+      }
+      const posted=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text:"📅 Мои пары · ответ виден только тебе",
+        reply_markup:{inline_keyboard:[[{text:"Сегодня",callback_data:"my:0"},{text:"Завтра",callback_data:"my:1"}]]}});
+      return show(posted.ok?"Кнопки опубликованы в группе "+chat.title:"Не удалось отправить кнопки.",back);
+    }))return new Response("ok");
+
     if(update.callback_query?.data?.startsWith("ownerop:")){
       await ownerClick(env,update.callback_query,ownerTools(env));
       return new Response("ok");
@@ -6159,10 +6175,10 @@ ${invite}`,
         return new Response("ok");
       }
       if(!message.forward_origin && await switchMode(env.STATS,message,(text,reply_markup)=>
-        callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text,reply_markup}))) return new Response("ok");
+        callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text,reply_markup}),isOwner(env,message.from.id))) return new Response("ok");
       if(/^\/start$/.test(text))await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,
         text:human?"💬 Сейчас ты пишешь команде.":"🤖 Режим ИИ включён. Для связи с командой нажми «Написать человеку».",
-        reply_markup:modeKeyboard(human)});
+        reply_markup:modeKeyboard(human,isOwner(env,message.from.id))});
       if(human && !isOwner(env,message.chat.id) && !message.document && !message.photo &&
         !text.startsWith("/") && !["📅 Мои пары","☀️ Сегодня","🌙 Завтра"].includes(text)){
         const note=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,
@@ -6782,9 +6798,10 @@ ${invite}`,
 
     // Написать студенту от имени бота: /say <id> текст. id — из сообщения
     // «📥 Расписание … · id 123». Ответ студента приходит владельцу сюда же.
-    if (message && /^\/say(?:@\w+)?(?:\s|$)/.test(text)) {
+    if (message && /^\/say(?:@\w+)?\s+\d{3,}(?:\s|$)/.test(text)) {
       const reply = isOwner(env, message.chat.id) ? await sayCommand(env, text) : "Команда недоступна.";
       await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply, parse_mode: "HTML" });
+      return new Response("ok");
     }
     // Владелец ответил (reply) на пересланный ответ студента — отправляем ему.
     if (

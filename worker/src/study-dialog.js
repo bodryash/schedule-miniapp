@@ -1,3 +1,4 @@
+import {consoleLabel} from "./owner-console.js";
 // Context belongs to one participant in one topic. Never feed personal schedules to the model.
 const threads=new Map();
 const ttl=10*60*1000;
@@ -78,20 +79,20 @@ export async function report(db){
     "Нужны данные или повтор — "+clarify,"",...lines(topics),"",...lines(channels)].join("\n");
 }
 
-export function modeKeyboard(human){
+export function modeKeyboard(human,owner=false){
   return {keyboard:[[{text:"☀️ Сегодня"},{text:"🌙 Завтра"}],
-    [{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}]],resize_keyboard:true,is_persistent:true};
+    [{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}],...(owner?[[{text:consoleLabel}]]:[])],resize_keyboard:true,is_persistent:true};
 }
 export async function humanMode(db,id){
   await db.prepare("CREATE TABLE IF NOT EXISTS human_mode(uid INTEGER PRIMARY KEY)").run();
   return Boolean(await db.prepare("SELECT uid FROM human_mode WHERE uid=?").bind(id).first());
 }
-export async function switchMode(db,m,channel){
+export async function switchMode(db,m,channel,owner=false){
   const cmd=m.text?.trim().toLowerCase().replace(/[?!.]+$/,"");
   const human=/^(?:💬 написать человеку|\/human|выключить ии|отключить ии|отключи ии|хочу (?:написать|поговорить с) (?:человеку|человеком)|позови оператора|оператор|как тебя отключить)$/.test(cmd);
   if(!human&&!/^(?:🤖 включить ии|\/ai_on|включить ии|включи ии)$/.test(cmd))return false;
   await db.prepare(human?"INSERT OR IGNORE INTO human_mode VALUES(?)":"DELETE FROM human_mode WHERE uid=?").bind(m.from.id).run();
   remember(m,null);
-  await channel((human?"💬 ИИ выключен. Теперь твои сообщения пойдут команде. Напиши вопрос здесь, человек ответит, когда будет на связи.":"🤖 Режим ИИ включён. Задавай вопросы текстом или голосом. Чтобы связаться с командой, нажми «Написать человеку».")+"\n\n— Команда :Расписания",modeKeyboard(human));
+  await channel((human?"💬 ИИ выключен. Теперь твои сообщения пойдут команде. Напиши вопрос здесь, человек ответит, когда будет на связи.":"🤖 Режим ИИ включён. Задавай вопросы текстом или голосом. Чтобы связаться с командой, нажми «Написать человеку».")+"\n\n— Команда :Расписания",modeKeyboard(human,owner));
   return true;
 }
