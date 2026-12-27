@@ -13,7 +13,9 @@ import {modeKeyboard,humanMode} from "./study-dialog.js";
  * другая аудитория. "e":"group" — группа не выбрана.
  */
 
-import { classPeriodEnd, loadJson, DEFAULT_TENANT } from "./inline.js";
+import { loadJson, DEFAULT_TENANT } from "./inline.js";
+import { weeklyAllowed } from "./academic-period.js";
+import { compileCalendar, filterPlan, sessionForDay, titledLesson } from "./reminder-calendar.js";
 import { shownSubject } from "./subjects.js";
 
 // Без комментариев и лишних пробелов: лимит — 4096 байт после сжатия.
@@ -120,7 +122,7 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
   if (!grp && full) return {d:day,e:'group',l:[]};
   if (!grp) return pack({ d: day, e: "group", l: [] });
   const found = await scheduleOf(grp);
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
   const bells = new Map((found?.schedule.bells || []).map((b) => [b.n, b]));
   const startOf = (slot) => bells.get(slot)?.start || "";
 
@@ -150,15 +152,17 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
     : Boolean(await env.STATS.prepare("SELECT 1 FROM reminder_plan WHERE tg_id = ? AND day >= ? LIMIT 1").bind(tgId, iso(new Date())).first().catch(() => null));
 
   let rows = [];
+  const session = await sessionForDay(env.STATS, tgId, grp, day);
+  const weekly = found && weeklyAllowed(found.schedule, day);
   if (hasPlan) {
-    rows = plan.map((p) => ({ start: p.start, end: p.end, subject: p.subject, room: p.room }));
-  } else if (found) {
-    const termEnd = classPeriodEnd(found.schedule, found.tenantId);
+    const calendar = plan.length && found ? compileCalendar(found.schedule, found.tenantId) : null;
+    rows = filterPlan(calendar, grp, day, plan, session).map(p => ({...p, subject:titledLesson(p)}));
+  } else if (found && (weekly || !session.length)) {
     const parity = (found.schedule.weeks || []).find((w) => w.from <= day && day <= w.to)?.parity || null;
     const seen = new Set();
     for (const l of found.schedule.lessons || []) {
       if (l.group !== found.raw) continue;
-      const on = l.dates ? l.dates.includes(day) : (!termEnd || day <= termEnd) && l.day === weekday && (l.week === "all" || !parity || l.week === parity);
+      const on = l.dates ? l.dates.includes(day) : weekly && l.day === weekday && (l.week === "all" || !parity || l.week === parity);
       if (!on) continue;
       const subject = shownSubject(l, found.tenantId);
       const key = `${l.slot}|${subject}`;
@@ -173,6 +177,12 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
         off: Boolean(l.cancelOn?.includes(day)),
         raw: l.subject,
       });
+    }
+  }
+  // Untimed session events are visible on request, never timed as a normal lesson.
+  for (const event of session) {
+    if (!rows.some(r => r.start === event.start && (r.kind === event.kind || r.subject === event.subject))) {
+      rows.push({...event, subject:titledLesson(event)});
     }
   }
   rows.sort((a, b) => a.start.localeCompare(b.start));

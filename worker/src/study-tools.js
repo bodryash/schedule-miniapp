@@ -64,7 +64,7 @@ export async function morningNotes(db,uid,grp,day,lessons,escape) {
 }
 
 // Keep the same filtered assessments as the student's session screen.
-export async function saveSession(db,uid,grp,rows){
+export function sessionRecords(rows){
   if(!Array.isArray(rows)||rows.length>300)return;
   const events=[];
   for(const e of rows){
@@ -74,10 +74,16 @@ export async function saveSession(db,uid,grp,rows){
     events.push({day:e.day,kind:e.kind,start:time(e.start),end:time(e.end),
       subject:e.subject.slice(0,170),room:String(e.room||"").slice(0,45)});
   }
-  events.sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
+  return events.sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
+}
+export async function sessionWrite(db,uid,grp,events){
   await db.prepare("CREATE TABLE IF NOT EXISTS study_session(uid INTEGER PRIMARY KEY,grp TEXT,updated INTEGER,events TEXT)").run();
-  await db.prepare("INSERT OR REPLACE INTO study_session VALUES(?,?,?,?)")
-    .bind(uid,grp,Date.now(),JSON.stringify(events)).run();
+  return db.prepare("INSERT OR REPLACE INTO study_session VALUES(?,?,?,?)")
+    .bind(uid,grp,Date.now(),JSON.stringify(events));
+}
+export async function saveSession(db,uid,grp,rows){
+  const events=sessionRecords(rows);
+  if(events)await (await sessionWrite(db,uid,grp,events)).run();
 }
 
 export function wantsDates(q){
