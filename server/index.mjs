@@ -78,6 +78,7 @@ for (const name of ["BOT_TOKEN", "OWNER_ID"]) {
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const fresh = !existsSync(DB_PATH);
 const STATS = openDatabase(DB_PATH);
+let albumCheckBusy=false;
 useDraftStore(STATS.raw);
 const groupResults=new Map();
 globalThis.SCHEDULE_GROUP_RESULT=(id,ok,answer)=>{
@@ -99,7 +100,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {intakeVersion:18,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {intakeVersion:19,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -890,7 +891,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const data = JSON.parse(Buffer.from((await readBody(req)) || "{}").toString("utf8"));
-      if(req.url==="/admin/say/recheck-photos"){
+      if(req.url==="/admin/say/recheck-photos"||req.url==="/admin/say/simulate-album"){
         if(String(data.id)!==String(env.OWNER_ID)||!Number.isSafeInteger(data.sender)||!Array.isArray(data.files)||
           !data.files.length||data.files.length>10||data.files.some(name=>typeof name!=="string"||!/^[\dT-]+_[a-zA-Z0-9_-]+_photo\.jpg$/.test(name))){
           res.writeHead(400);res.end("{}");return;
@@ -898,6 +899,33 @@ const server = createServer(async (req, res) => {
         const paths=data.files.map(name=>join(INBOX,name));
         if(paths.some(p=>!existsSync(p+".json")||JSON.parse(readFileSync(p+".json","utf8")).from?.id!==data.sender)){
           res.writeHead(404);res.end("{}");return;
+        }
+        if(req.url==="/admin/say/simulate-album"){
+          if(albumCheckBusy){res.writeHead(409);res.end("{}");return}
+          albumCheckBusy=true;
+          try{
+            const {Worker}=await import("node:worker_threads");
+            const groups=STATS.raw.prepare("SELECT prefs FROM shares WHERE owner=? ORDER BY created DESC LIMIT 25").all(data.sender)
+              .flatMap(({prefs})=>{try{return [JSON.parse(prefs).group].filter(g=>typeof g==="string")}catch{return []}});
+            const job=new Worker(new URL("./album-check.mjs",import.meta.url),{
+              env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8"},workerData:{paths,groups,uid:data.sender,owner:env.OWNER_ID}});
+            const timer=setTimeout(()=>job.terminate(),75000);
+            const {approval,...report}=await new Promise((resolve,reject)=>{
+              job.once("message",resolve);
+              job.once("error",reject);
+              job.once("exit",()=>reject(Error("album test ended")));
+            }).finally(()=>{clearTimeout(timer);return job.terminate()});
+            // Only forward a real, already-matched no-change review. No student or publishing payload.
+            if(approval?.existing&&report.files===paths.length&&approval.until>Date.now()){
+              const {key,text,until}=approval;
+              STATS.raw.prepare("INSERT INTO intake_drafts(id,payload,expires) VALUES(?,?,?)")
+                .run(key,JSON.stringify({existing:true,silent:true,title:"Тест сверки фото",until}),until);
+              const sent=await sendIntake(env.OWNER_ID,"🧪 Тест приёма фото. Подтверждение только для сверки. Студент не получит дубль.\n\n"+text,key);
+              report.at=sent.date;report.mid=sent.message_id;report.text=sent.text;
+            }
+            res.writeHead(200,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
+            res.end(JSON.stringify(report));return;
+          }finally{albumCheckBusy=false}
         }
         const result=await recheckAlbum(data.sender,paths,env.OWNER_ID,sendIntake);
         res.writeHead(200,{"content-type":"application/json; charset=utf-8","cache-control":"no-store"});
