@@ -1,3 +1,5 @@
+import { calendarFor, filterPlan, groupCode, validTime, readEvents, titledLesson } from "./reminder-calendar.js";
+import { weeklyAllowed, calendarDate } from "./academic-period.js";
 import {sender, handle as userHandle, replyRecipient} from "./sender.js";
 import {ownerConsole} from "./owner-console.js";
 import {ownerDraft,ownerClick} from "./owner-actions.js";
@@ -6,7 +8,7 @@ function ownerTools(env){
   return {themes:THEME_NAMES,resolveTargets,findPerson,escape,broadcast:draftBroadcast,
     telegram:(method,payload)=>callTelegram(env.BOT_TOKEN,method,payload)};
 }
-import {groupQuestion, preference, morningNotes, DAY_LIMIT, saveSession, datesReply, wantsDates} from "./study-tools.js";
+import {groupQuestion, preference, morningNotes, DAY_LIMIT, sessionRecords, sessionWrite, datesReply, wantsDates} from "./study-tools.js";
 import {context,remember,followUp,metric,report,humanMode,switchMode,modeKeyboard} from "./study-dialog.js";
 import * as planner from "./planner.js";
 /**
@@ -21,7 +23,6 @@ import * as planner from "./planner.js";
 import { handleIcs } from "./ics.js";
 import {
   addDays,
-  classPeriodEnd,
   answerInline,
   dateLabel,
   iso,
@@ -2110,15 +2111,15 @@ function dayParity(weeks, day) {
 
 function dayLessons(schedule, group, day, tenantId = "") {
   const date = new Date(`${day}T00:00:00Z`);
-  const weekday = date.getUTCDay();
-  const termEnd = classPeriodEnd(schedule, tenantId);
+  const weekday = date.getUTCDay() || 7;
+  const weekly = weeklyAllowed(schedule, day);
   const parity = dayParity(schedule.weeks, day);
   const bells = new Map((schedule.bells || []).map((b) => [b.n, b]));
   const seen = new Set();
   const out = [];
   for (const l of schedule.lessons || []) {
     if (l.group !== group) continue;
-    const on = l.dates ? l.dates.includes(day) : (!termEnd || day <= termEnd) && l.day === weekday && (l.week === "all" || !parity || l.week === parity);
+    const on = l.dates ? l.dates.includes(day) : weekly && l.day === weekday && (l.week === "all" || !parity || l.week === parity);
     if (!on) continue;
     const start = l.start || bells.get(l.slot)?.start || "";
     // В строке — то же название, что в приложении («Мир Франции: история»).
@@ -2178,7 +2179,9 @@ async function watchSchedules(env) {
         )
           .bind(grp, day, hash)
           .run();
-        if (!old) continue;
+        // A previously cached out-of-term weekly pattern disappearing is
+        // housekeeping. It must not generate an "all classes cancelled" push.
+        if (!old || (!list.length && !weeklyAllowed(schedule, day))) continue;
         groupChanged = true;
         if (days.indexOf(day) < WATCH_TELL) pending.push({ grp, day, list });
       }
@@ -2267,37 +2270,44 @@ async function saveReminders(env, body) {
   const wake = Math.min(240, Math.max(0, Math.round(Number(body.wake) || 0)));
   // Уведомления об изменениях: старые версии приложения поля не шлют — включены.
   const changes = body.changes === false || body.changes === 0 ? 0 : 1;
-  await env.STATS.prepare(
+  const grp = String(body.group || "");
+  const config = env.STATS.prepare(
     `INSERT INTO reminders (tg_id, grp, morning, before, updated, shift, wake, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(tg_id) DO UPDATE SET grp = excluded.grp, morning = excluded.morning,
        before = excluded.before, updated = excluded.updated, shift = excluded.shift, wake = excluded.wake,
        changes = excluded.changes`
   )
-    .bind(user.id, String(body.group || ""), morning, before, new Date().toISOString(), shift, wake, changes)
-    .run();
+    .bind(user.id, grp, morning, before, new Date().toISOString(), shift, wake, changes);
 
-  await saveSession(env.STATS,user.id,String(body.group||""),body.session).catch(()=>console.warn("Session sync failed"));
+  const events = sessionRecords(body.session);
   const plan = Array.isArray(body.plan) ? body.plan.slice(0, 240) : [];
-  const from = iso(today());
+  const from = moscowNow(shift).day;
   const writes = [
-    env.STATS.prepare("DELETE FROM reminder_plan WHERE tg_id = ? OR day < ?").bind(user.id, from),
+    config,
+    env.STATS.prepare("DELETE FROM reminder_plan WHERE tg_id = ?").bind(user.id),
   ];
+  if (events) writes.push(await sessionWrite(env.STATS,user.id,grp,events));
+  const byDay = new Map();
   for (const item of plan) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.day || "") || !/^\d{2}:\d{2}$/.test(item.start || "")) continue;
-    writes.push(
-      env.STATS.prepare(
+    if (!item || typeof item.subject !== "string" || !item.subject.trim() ||
+        !calendarDate(item.day) || item.day < from || !validTime(item.start)) continue;
+    if (!byDay.has(item.day)) byDay.set(item.day, []);
+    byDay.get(item.day).push(item);
+  }
+  const calendar = byDay.size ? await calendarFor(grp) : null;
+  for (const [day, rows] of byDay) {
+    // If the calendar source is temporarily unavailable, retain the plan for
+    // the next tick. Dispatch always checks the current term independently.
+    const active = calendar ? filterPlan(calendar, grp, day, rows, events || []) : rows;
+    for (const item of active) {
+      writes.push(env.STATS.prepare(
         `INSERT OR REPLACE INTO reminder_plan (tg_id, day, start, end, subject, room)
          VALUES (?, ?, ?, ?, ?, ?)`
-      ).bind(
-        user.id,
-        item.day,
-        item.start,
-        String(item.end || "").slice(0, 5),
-        String(item.subject || "").slice(0, 120),
-        String(item.room || "").slice(0, 60)
-      )
-    );
+      ).bind(user.id, day, item.start, validTime(item.end) ? item.end : "",
+        item.subject.slice(0, 120), String(item.room || "").slice(0, 60)));
+    }
   }
+  // Never pair a newly selected group with the old group's reminder plan.
   await env.STATS.batch(writes);
   const message={chat:{id:user.id},from:{id:user.id}};
   const pending=context(message);
@@ -2390,129 +2400,125 @@ async function sendReminders(env) {
   return deliverReminders(env, outgoing, now);
 }
 
-/** Кому в этом часовом поясе пора написать: не больше limit сообщений. */
-/**
- * Отменённые пары дня: по группе — время начала и предмет. Нужны, чтобы
- * бот не писал «через 10 минут пара» про пару, которую уже отменили, и не
- * ставил её в утренний список рядом со строкой «отменено».
- */
-function cancelChecker(env, day) {
-  const cache = new Map();
-  let rows = null;
-  let groups = null;
-  return async (grp, start, subject) => {
-    if (!grp || !start) return false;
-    if (!cache.has(grp)) {
-      rows ||= await env.STATS.prepare("SELECT grp, slots, subject FROM cancels WHERE removed = 0 AND day = ?").bind(day).all().then((r) => r.results || []).catch(() => []);
-      if (!rows.length) {
-        cache.set(grp, []);
-      } else {
-        groups ||= new Map((await loadGroups().catch(() => [])).map((g) => [g.id, g]));
-        const group = groups.get(grp);
-        const mine = rows.filter((c) => c.grp === grp || c.grp === "*" || (group && c.grp === courseOf(group)));
-        let bells = new Map();
-        if (mine.length) {
-          const slash = grp.indexOf("/");
-          const tenantId = slash > 0 ? grp.slice(0, slash) : DEFAULT_TENANT;
-          const tenants = await loadJson("tenants.json").catch(() => []);
-          const tenant = tenants.find((t) => t.id === tenantId) || { path: "" };
-          const schedule = await loadJson(`${tenant.path ? `${tenant.path}/` : ""}schedule.json`).catch(() => null);
-          bells = new Map((schedule?.bells || []).map((b) => [b.n, b.start]));
-        }
-        cache.set(
-          grp,
-          mine.map((c) => ({ starts: String(c.slots || "").split(",").map(Number).filter(Boolean).map((n) => bells.get(n)), subject: c.subject || "" }))
-        );
-      }
+async function reminderSchedule(env, now, shift, morning) {
+  // Select only IDs with an actual time window. Apply the send limit after
+  // filtering the calendar, so stale records cannot starve the remaining IDs.
+  const { results: people = [] } = await env.STATS.prepare(
+    `SELECT DISTINCT r.tg_id,r.grp,r.updated,r.before,r.wake,r.morning
+     FROM reminder_plan p JOIN reminders r ON r.tg_id=p.tg_id
+     WHERE p.day=?1 AND r.shift=?2 AND (
+       (?3 AND r.morning=1 AND NOT EXISTS
+         (SELECT 1 FROM reminder_sent s WHERE s.tg_id=p.tg_id AND s.key=?1||'|morning'))
+       OR (${START_MINUTES}>?4 AND (
+         (r.before>0 AND ${START_MINUTES}-r.before<=?4+?5 AND NOT EXISTS
+           (SELECT 1 FROM reminder_sent s WHERE s.tg_id=p.tg_id AND s.key=?1||'|'||p.start))
+         OR (r.wake>0 AND ${START_MINUTES}-r.wake<=?4 AND NOT EXISTS
+           (SELECT 1 FROM reminder_sent s WHERE s.tg_id=p.tg_id AND s.key=?1||'|wake'))
+       ))
+     ) ORDER BY r.tg_id`
+  ).bind(now.day, shift, Number(morning), now.minutes, SOON_EARLY).all();
+  if (!people.length) return [];
+  const { results: cancels = [] } = await env.STATS.prepare(
+    "SELECT grp, slots, subject, subgroup, reason FROM cancels WHERE removed=0 AND day=?"
+  ).bind(now.day).all();
+  const result = [];
+  for (let start=0; start<people.length; start+=300) {
+    const batch=people.slice(start,start+300);
+    const ids=batch.map(p=>p.tg_id);
+    const placeholders=ids.map(()=>"?").join(",");
+    const { results: rows=[] }=await env.STATS.prepare(
+      `SELECT tg_id,day,start,end,subject,room FROM reminder_plan
+       WHERE day=? AND tg_id IN (${placeholders}) ORDER BY tg_id,start,subject`
+    ).bind(now.day,...ids).all();
+    const { results: marks=[] }=await env.STATS.prepare(
+      `SELECT tg_id,key FROM reminder_sent WHERE key LIKE ? AND tg_id IN (${placeholders})`
+    ).bind(now.day+"|%",...ids).all();
+    const { results: sessions=[] }=await env.STATS.prepare(
+      `SELECT uid,grp,events FROM study_session WHERE uid IN (${placeholders})`
+    ).bind(...ids).all().catch(()=>({results:[]}));
+    const plans=new Map(), sent=new Set(marks.map(m=>m.tg_id+"/"+m.key));
+    const byUser=new Map(sessions.map(s=>[s.uid,s]));
+    for (const row of rows) {
+      if (!plans.has(row.tg_id)) plans.set(row.tg_id,[]);
+      plans.get(row.tg_id).push(row);
     }
-    return cache.get(grp).some((c) => (!c.starts.length || c.starts.includes(start)) && (!c.subject || !subject || subject.includes(c.subject)));
-  };
+    const calendars=new Map();
+    for (const person of batch) {
+      const {tg_id:id,grp}=person;
+      if (!calendars.has(grp)) calendars.set(grp,await calendarFor(grp));
+      const calendar=calendars.get(grp);
+      const session=byUser.get(id);
+      const events=session?.grp===grp ? readEvents(session.events,now.day) : [];
+      const checked=filterPlan(calendar,grp,now.day,plans.get(id)||[],events);
+      if (!checked.length) continue;
+      const group=calendar?.groups.get(groupCode(grp));
+      const course=group&&courseOf(group);
+      const mine=cancels.filter(c=>c.grp===grp || c.grp==="*" || course && c.grp===course);
+      const dropped=new Set(), blocks=new Map();
+      for (const row of checked) {
+        // Compare individual rows before combining simultaneous subjects.
+        // Cancelling one elective must not cancel another at the same time.
+        const cancel=mine.find(c=>{
+          const starts=String(c.slots||"").split(",").map(Number).filter(Boolean).map(n=>calendar?.bells.get(n));
+          return (!starts.length||starts.includes(row.start)) && (!c.subject||row.subject.includes(c.subject));
+        });
+        if (cancel) { dropped.add(cancel); continue; }
+        if (!blocks.has(row.start)) blocks.set(row.start,{start:row.start,end:"",subjects:[],rooms:[],kind:row.kind});
+        const block=blocks.get(row.start);
+        block.subjects.push(titledLesson(row));
+        if (row.end > block.end && validTime(row.end)) block.end=row.end;
+        if (row.room && !block.rooms.includes(row.room)) block.rooms.push(row.room);
+      }
+      const lessons=[...blocks.values()];
+      if (!lessons.length) continue;
+      for (const lesson of lessons) {
+        lesson.room=lesson.rooms.join(" / ");
+        lesson.pairs=lesson.kind?1:pairsIn(lesson.start,lesson.end);
+        lesson.at=minutesOfDay(lesson.start);
+      }
+      result.push({ ...person, lessons, cancelled:[...dropped],
+        delivered:suffix=>sent.has(id+"/"+now.day+"|"+suffix) });
+    }
+  }
+  return result;
 }
 
 async function dueReminders(env, now, shift, limit) {
+  if (limit<=0) return [];
   const outgoing = [];
-  const isCancelled = cancelChecker(env, now.day);
-
-  // Сначала «скоро пара»: оно срочнее утреннего списка. Одно сообщение на
-  // время начала — если без выбранного языка в одну пару стоят несколько
-  // предметов, они идут одной строкой, а не пятью уведомлениями подряд.
-  const { results: soon = [] } = await env.STATS.prepare(
-    `SELECT p.tg_id, r.grp, p.start, group_concat(p.subject, ' / ') AS subjects,
-            max(p.room) AS room, max(p.end) AS end, ${START_MINUTES} AS at
-     FROM reminder_plan p JOIN reminders r ON r.tg_id = p.tg_id
-     WHERE p.day = ? AND r.before > 0 AND r.shift = ?
-       AND ${START_MINUTES} - r.before <= ? + ?
-       AND ${START_MINUTES} > ?
-       AND NOT EXISTS (SELECT 1 FROM reminder_sent s WHERE s.tg_id = p.tg_id AND s.key = ? || p.start)
-     GROUP BY p.tg_id, p.start
-     ORDER BY at
-     LIMIT ?`
-  )
-    .bind(now.day, shift, now.minutes, SOON_EARLY, now.minutes, `${now.day}|`, limit)
-    .all();
-  for (const row of soon) {
-    // Пару отменили — не зовём на неё. Отметку ставим, чтобы не проверять каждую минуту.
-    if (await isCancelled(row.grp, row.start, row.subjects)) {
-      await env.STATS.prepare("INSERT OR IGNORE INTO reminder_sent (tg_id, key) VALUES (?, ?)").bind(row.tg_id, `${now.day}|${row.start}`).run().catch(() => {});
-      continue;
+  const morning=now.minutes>=MORNING_FROM && now.minutes<MORNING_TO;
+  const people=await reminderSchedule(env,now,shift,morning);
+  const message=(person,suffix,at,text)=>({
+    tg_id:person.tg_id,key:now.day+"|"+suffix,text,
+    group:person.grp,updated:person.updated,shift,at
+  });
+  // One validated plan feeds all three reminders, including the "leave now" alarm.
+  for (const person of people) {
+    for (const row of person.lessons) {
+      const left=row.at-now.minutes;
+      if (!person.before || left<=0 || left>person.before+SOON_EARLY || person.delivered(row.start)) continue;
+      outgoing.push(message(person,row.start,row.at,[
+        `⏰ Через ${left} ${minutesWord(left)}: ${escape(row.subjects.join(" / "))}`,
+        row.room ? `📍 ${escape(row.room)}` : "",
+        row.pairs>1 ? `${row.pairs} ${pairsWord(row.pairs)} подряд: с ${row.start} до ${row.end}.`
+          : `Начало в ${row.start}${row.end ? ", до "+row.end : ""}.`
+      ].filter(Boolean).join("\n")));
     }
-    const left = Math.max(1, row.at - now.minutes);
-    outgoing.push({
-      tg_id: row.tg_id,
-      key: `${now.day}|${row.start}`,
-      text: (() => {
-        const pairs = pairsIn(row.start, row.end);
-        return [
-          `⏰ Через ${left} ${minutesWord(left)}: ${escape(row.subjects)}`,
-          row.room ? `📍 ${escape(row.room)}` : "",
-          pairs > 1
-            ? `${pairs} ${pairsWord(pairs)} подряд: с ${row.start} до ${row.end}.`
-            : `Начало в ${row.start}${row.end ? `, до ${row.end}` : ""}.`,
-        ]
-          .filter(Boolean)
-          .join("\n");
-      })(),
-    });
   }
+  outgoing.sort((a,b)=>a.at-b.at);
+  if (outgoing.length>=limit) return outgoing.slice(0,limit);
 
-  // «Будильник»: один раз в день, за выбранное время до первой пары. Пишем,
-  // пока пара не началась: если минута срока пропущена, сообщение не теряется.
-  const wakeRoom = limit - outgoing.length;
-  if (wakeRoom > 0) {
-    const { results: wakes = [] } = await env.STATS.prepare(
-      `SELECT r.tg_id, r.wake, f.start, f.at, f.pairs,
-              (SELECT group_concat(p2.subject, ' / ') FROM reminder_plan p2
-               WHERE p2.tg_id = r.tg_id AND p2.day = ?1 AND p2.start = f.start) AS subjects,
-              (SELECT max(p3.room) FROM reminder_plan p3
-               WHERE p3.tg_id = r.tg_id AND p3.day = ?1 AND p3.start = f.start) AS room
-       FROM reminders r
-       JOIN (SELECT p.tg_id, MIN(p.start) AS start, MIN(${START_MINUTES}) AS at, COUNT(DISTINCT p.start) AS pairs
-             FROM reminder_plan p WHERE p.day = ?1 GROUP BY p.tg_id) f ON f.tg_id = r.tg_id
-       WHERE r.wake > 0 AND r.shift = ?2
-         AND f.at - r.wake <= ?3 AND f.at > ?3
-         AND NOT EXISTS (SELECT 1 FROM reminder_sent s WHERE s.tg_id = r.tg_id AND s.key = ?4)
-       LIMIT ?5`
-    )
-      .bind(now.day, shift, now.minutes, `${now.day}|wake`, wakeRoom)
-      .all();
-    for (const row of wakes) {
-      const left = row.at - now.minutes;
-      const hours = Math.floor(left / 60);
-      const mins = left % 60;
-      const span = [hours ? `${hours} ч` : "", mins ? `${mins} мин` : ""].filter(Boolean).join(" ") || "меньше минуты";
-      outgoing.push({
-        tg_id: row.tg_id,
-        key: `${now.day}|wake`,
-        text: [
-          `🚶 Пора выходить: первая пара в ${row.start}, через ${span}`,
-          escape(row.subjects || ""),
-          row.room ? `📍 ${escape(row.room)}` : "",
-          row.pairs > 1 ? `Всего сегодня занятий: ${row.pairs}.` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      });
-    }
+  for (const person of people) {
+    const row=person.lessons[0], left=row.at-now.minutes;
+    if (!person.wake || left<=0 || left>person.wake || person.delivered("wake")) continue;
+    const span=[left>=60?Math.floor(left/60)+" ч":"",left%60?left%60+" мин":""].filter(Boolean).join(" ");
+    outgoing.push(message(person,"wake",row.at,[
+      `🚶 Пора выходить: ${row.kind?"начало":"первая пара"} в ${row.start}, через ${span}`,
+      escape(row.subjects.join(" / ")),
+      row.room ? `📍 ${escape(row.room)}` : "",
+      person.lessons.length>1 ? `Всего сегодня занятий: ${person.lessons.length}.` : ""
+    ].filter(Boolean).join("\n")));
+    if (outgoing.length>=limit) return outgoing;
   }
 
   // Дедлайны группы на завтра — вечером накануне, тем, у кого включены
@@ -2541,96 +2547,38 @@ async function dueReminders(env, now, shift, limit) {
     }
   }
 
-  // Утро: сколько осталось места в порции.
-  const room = limit - outgoing.length;
-  if (room > 0 && now.minutes >= MORNING_FROM && now.minutes < MORNING_TO) {
-    const { results: people = [] } = await env.STATS.prepare(
-      `SELECT r.tg_id, r.grp FROM reminders r WHERE r.morning = 1 AND r.shift = ?
-       AND EXISTS (SELECT 1 FROM reminder_plan p WHERE p.tg_id = r.tg_id AND p.day = ?)
-       AND NOT EXISTS (SELECT 1 FROM reminder_sent s WHERE s.tg_id = r.tg_id AND s.key = ?)
-       LIMIT ?`
-    )
-      .bind(shift, now.day, `${now.day}|morning`, room)
-      .all();
-
-    if (people.length) {
-      // Планы всей порции — одним запросом, а не по запросу на человека.
-      const ids = people.map((p) => p.tg_id);
-      const { results: plan = [] } = await env.STATS.prepare(
-        `SELECT tg_id, start, end, subject, room FROM reminder_plan
-         WHERE day = ? AND tg_id IN (${ids.map(() => "?").join(",")})
-         ORDER BY tg_id, start`
-      )
-        .bind(now.day, ...ids)
-        .all();
-      // Отмены на сегодня — строкой в утренней сводке: план их уже не
-      // содержит, но человек должен знать, что пару убрали, а не забыли.
-      const { results: cancelled = [] } = await env.STATS.prepare(
-        "SELECT grp, slots, subject, subgroup, reason FROM cancels WHERE removed = 0 AND day = ?"
-      )
-        .bind(now.day)
-        .all();
-      const groups = cancelled.length ? new Map((await loadGroups().catch(() => [])).map((g) => [g.id, g])) : new Map();
-      const grpOf = new Map(people.map((p) => [p.tg_id, p.grp]));
-
-      for (const id of ids) {
-        // Одно время — одна строка, даже если предметов в это время несколько.
-        const byStart = new Map();
-        for (const lesson of plan.filter((l) => l.tg_id === id)) {
-          if (!byStart.has(lesson.start)) byStart.set(lesson.start, { ...lesson, subjects: [] });
-          const block = byStart.get(lesson.start);
-          block.subjects.push(lesson.subject);
-          // Несколько предметов в одно время: блок кончается с самым длинным.
-          if ((lesson.end || "") > (block.end || "")) block.end = lesson.end;
+  if (morning) {
+    for (const person of people) {
+      if (outgoing.length>=limit) break;
+      if (!person.morning || person.delivered("morning")) continue;
+      const {tg_id:id,grp,lessons,cancelled}=person;
+      const total=lessons.reduce((sum,l)=>sum+l.pairs,0);
+      const lines=[];
+      const extras=ALERTS_LIVE || String(id)===String(env.OWNER_ID);
+      lessons.forEach((l,i)=>{
+        const prev=lessons[i-1];
+        if (extras && prev?.end) {
+          const gap=minutesOfDay(l.start)-minutesOfDay(prev.end);
+          if (gap>=80) lines.push(`☕ окно ${prev.end}–${l.start}`);
+          else if (gap>=40) lines.push(`🍽 обед ${prev.end}–${l.start}`);
         }
-        // Отменённые пары — не в списке, а строкой «отменено» ниже: иначе
-        // сводка противоречила себе (пара и в списке, и отменена).
-        const lessons = [];
-        for (const block of byStart.values()) {
-          if (!(await isCancelled(grpOf.get(id) || "", block.start, block.subjects.join(" / ")))) lessons.push(block);
-        }
-        for (const l of lessons) l.pairs = pairsIn(l.start, l.end);
-        const total = lessons.reduce((sum, l) => sum + l.pairs, 0);
-        const lines = [];
-        // Новое в сводке до публикации видит только владелец.
-        const extras = ALERTS_LIVE || String(id) === String(env.OWNER_ID);
-        lessons.forEach((l, i) => {
-          // Окно — только когда пропущена целая пара (от 80 минут). Перерыв
-          // 40–80 минут — это обед между парами, а не окно: так и пишем.
-          const prev = lessons[i - 1];
-          if (extras && prev?.end && l.start) {
-            const gap = minutesOfDay(l.start) - minutesOfDay(prev.end);
-            if (gap >= 80) lines.push(`☕ окно ${prev.end}–${l.start}`);
-            else if (gap >= 40) lines.push(`🍽 обед ${prev.end}–${l.start}`);
-          }
-          lines.push(
-            `${l.start}–${l.end || "?"} · ${escape(l.subjects.join(" / "))}` +
-              (l.pairs > 1 ? ` (${l.pairs} ${pairsWord(l.pairs)} подряд)` : "") +
-              (l.room ? `\n      📍 ${escape(l.room)}` : "")
-          );
-        });
-        const grp = grpOf.get(id) || "";
-        const group = groups.get(grp);
-        const mine = extras ? cancelled.filter((c) => c.grp === grp || (group && c.grp === courseOf(group))) : [];
-        const cancelLines = mine.map((c) => {
-          const slots = c.slots ? c.slots.split(",").map(Number) : [];
-          const what = c.subject ? ` — ${escape(c.subject)}${c.subgroup ? ` (подгруппа ${c.subgroup})` : ""}` : "";
-          return `❌ отменено: ${slotsLabel(slots)}${what}${c.reason ? ` · ${escape(c.reason)}` : ""}`;
-        });
-        outgoing.push({
-          tg_id: id,
-          key: `${now.day}|morning`,
-          text: [
-            `☀️ Сегодня ${total === 1 ? "одна пара" : `пар: ${total}`}`,
-            "",
-            ...lines,
-            ...(cancelLines.length ? ["", ...cancelLines] : []),
-            "",
-            ...(lessons.length ? [`Начало в ${lessons[0].start}, конец в ${lessons.at(-1).end || "?"}.`] : ["Проверь отмены в расписании."]),
-            ...await morningNotes(env.STATS,id,grp,now.day,lessons,escape).catch(()=>[]),
-          ].join("\n"),
-        });
-      }
+        lines.push(l.start+(l.end?"–"+l.end:"")+" · "+escape(l.subjects.join(" / "))+
+          (l.pairs>1?` (${l.pairs} ${pairsWord(l.pairs)} подряд)`:"")+
+          (l.room?"\n      📍 "+escape(l.room):""));
+      });
+      const cancelLines=extras?cancelled.map(c=>{
+        const slots=c.slots?c.slots.split(",").map(Number):[];
+        const what=c.subject?" — "+escape(c.subject)+(c.subgroup?" (подгруппа "+c.subgroup+")":""):"";
+        return "❌ отменено: "+slotsLabel(slots)+what+(c.reason?" · "+escape(c.reason):"");
+      }):[];
+      const header=lessons.some(l=>l.kind)?"☀️ Сегодня · расписание на день":
+        (total===1?"☀️ Сегодня одна пара":"☀️ Сегодня пар: "+total);
+      const end=lessons.at(-1).end;
+      outgoing.push(message(person,"morning",null,[
+        header,"",...lines,...(cancelLines.length?["",...cancelLines]:[]),"",
+        "Начало в "+lessons[0].start+(end?", конец в "+end:"")+".",
+        ...await morningNotes(env.STATS,id,grp,now.day,lessons,escape).catch(()=>[]),
+      ].join("\n")));
     }
   }
 
@@ -2652,17 +2600,36 @@ async function deliverReminders(env, outgoing, now) {
   const sent = [];
   let failedInRow = 0;
   for (const item of outgoing) {
-    const claim = await env.STATS.prepare("INSERT OR IGNORE INTO reminder_sent (tg_id, key) VALUES (?, ?)")
-      .bind(item.tg_id, item.key)
-      .run()
-      .catch(() => null);
+    // The queue can outlive a profile edit or the start of the class.
+    // Claim and check the exact plan revision in the same SQL statement.
+    if (item.group !== undefined) {
+      const local = moscowNow(item.shift);
+      if (!item.key.startsWith(local.day + "|") ||
+          (item.at != null && local.minutes >= item.at) ||
+          (item.key.endsWith("|morning") && local.minutes >= MORNING_TO)) continue;
+    }
+    const guard = item.group !== undefined
+      ? env.STATS.prepare("INSERT OR IGNORE INTO reminder_sent (tg_id, key) SELECT tg_id, ? FROM reminders WHERE tg_id=? AND grp=? AND updated=?")
+          .bind(item.key, item.tg_id, item.group, item.updated)
+      : env.STATS.prepare("INSERT OR IGNORE INTO reminder_sent (tg_id, key) VALUES (?, ?)").bind(item.tg_id,item.key);
+    const claim = await guard.run().catch(() => null);
     if (!claim?.meta?.changes) continue;
     try {
-      await callTelegram(env.BOT_TOKEN, "sendMessage", {
+      const response = await callTelegram(env.BOT_TOKEN, "sendMessage", {
         chat_id: item.tg_id,
         text: item.text,
         parse_mode: "HTML",
       });
+      const delivery = await response.json().catch(() => null);
+      if (!response.ok || !delivery?.ok) {
+        const code = delivery?.error_code || response.status;
+        if (code===403 || code===400) {
+          // A permanent refusal is neither a delivery nor a network outage.
+          failedInRow=0;
+          continue;
+        }
+        throw new Error("Telegram reminder HTTP " + code);
+      }
       sent.push(item);
       failedInRow = 0;
     } catch (error) {
@@ -2687,6 +2654,7 @@ async function deliverReminders(env, outgoing, now) {
   if (now.minutes === MORNING_FROM) {
     const yesterday = new Date(Date.now() + 3 * 3600000 - 86400000).toISOString().slice(0, 10);
     await env.STATS.prepare("DELETE FROM reminder_sent WHERE key < ?").bind(yesterday).run();
+    await env.STATS.prepare("DELETE FROM reminder_plan WHERE day < ?").bind(yesterday).run();
   }
   return sent.length;
 }

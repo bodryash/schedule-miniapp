@@ -1,4 +1,4 @@
-import { classPeriodEnd } from "./inline.js";
+import { classPeriod, teachingDay } from "./academic-period.js";
 // Подписка на расписание в календаре телефона (Google, Apple, Яндекс).
 //
 // Календарь сам раз в несколько часов скачивает ссылку
@@ -96,7 +96,7 @@ function matches(lesson, prefs, tenantId) {
 const iso = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 
 /** Даты занятия: явные (расписание по датам) или по чётности недель семестра. */
-function datesOf(lesson, weeks, end) {
+function datesOf(lesson, weeks, period) {
   if (Array.isArray(lesson.dates)) return lesson.dates;
   const out = [];
   for (const week of weeks || []) {
@@ -107,7 +107,7 @@ function datesOf(lesson, weeks, end) {
     const day = new Date(monday);
     day.setUTCDate(monday.getUTCDate() + lesson.day - 1);
     const value = iso(day);
-    if (value >= week.from && value <= week.to && (!end || value <= end)) out.push(value);
+    if (value >= week.from && value <= week.to && teachingDay(period, value)) out.push(value);
   }
   return out;
 }
@@ -359,7 +359,7 @@ export async function handleIcs(url, request, extras = {}) {
     }
   }
   for (const course of mfk) {
-    for (const date of datesOf({ day: course.day, week: "all" }, schedule.weeks, classPeriodEnd(schedule, tenantId))) {
+    for (const date of datesOf({ day: course.day, week: "all" }, schedule.weeks, classPeriod(schedule))) {
       if (date < since) continue;
       lines.push(
         ...eventLines({
@@ -379,7 +379,7 @@ export async function handleIcs(url, request, extras = {}) {
     if (!start || !end) continue;
     const title = [lesson.subject, lesson.type].filter(Boolean).join(" · ");
     const details = [lesson.teacher, lesson.subgroup ? `Подгруппа ${lesson.subgroup}` : "", lesson.note].filter(Boolean).join("\n");
-    for (const date of datesOf(lesson, schedule.weeks, classPeriodEnd(schedule, tenantId))) {
+    for (const date of datesOf(lesson, schedule.weeks, classPeriod(schedule))) {
       if (date < since) continue;
       const uid = `${tenantId}-${group.id}-${date}-${start}-${title}-${lesson.subgroup || ""}`;
       if (seen.has(uid)) continue;
@@ -432,7 +432,7 @@ async function teacherCalendar(key, tenant, tenants, ctx) {
       const gid = ctx.scoped(other, lesson.group);
       const course = group && ctx.extras.courseOf && other.id === "msu-fgp" ? ctx.extras.courseOf(group) : "—";
       const title = [lesson.subject, lesson.type].filter(Boolean).join(" · ");
-      for (const date of datesOf(lesson, schedule.weeks, classPeriodEnd(schedule, other.id))) {
+      for (const date of datesOf(lesson, schedule.weeks, classPeriod(schedule))) {
         if (date < ctx.since) continue;
         // Одна пара у нескольких групп сразу — одно событие со списком групп.
         const uid = `${other.id}-${key}-${date}-${start}-${title}-${lesson.room || ""}`;

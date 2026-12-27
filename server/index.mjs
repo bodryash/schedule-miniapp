@@ -104,7 +104,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {gemini:env.geminiStatus,intakeVersion:23,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:23,reminderVersion:2,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -808,13 +808,21 @@ const server = createServer(async (req, res) => {
     }
 
     // Закрытый адрес: последние сообщения студентов боту. Только по ключу.
-    if (String(req.url).startsWith("/admin/messages")) {
+    if (String(req.url).startsWith("/admin/messages") || req.url === "/admin/reminder-audit") {
       let key = "";
       try { key = readFileSync(READ_KEY_FILE, "utf8").trim(); } catch {}
       const given = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
       if (!key || given.length !== key.length || !(await import("node:crypto")).timingSafeEqual(Buffer.from(given), Buffer.from(key))) {
         res.writeHead(404, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: false }));
+        return;
+      }
+      if (req.url === "/admin/reminder-audit") {
+        if (req.method !== "GET") { res.writeHead(405); res.end(); return; }
+        const {reminderAudit}=await import("./reminder-audit.mjs");
+        const report=await reminderAudit(STATS.raw);
+        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        res.end(JSON.stringify({ok:true,report}));
         return;
       }
       const limit = Math.min(500, Math.max(1, Number(new URL(req.url, "http://x").searchParams.get("limit")) || 100));

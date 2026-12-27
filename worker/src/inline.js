@@ -1,3 +1,5 @@
+import { weeklyAllowed } from "./academic-period.js";
+export { classPeriodEnd } from "./academic-period.js";
 /**
  * Расписание прямо в чатах: пишешь «@FGPshedulebot 311гэу завтра» в любой
  * переписке — и отправляешь карточку с парами, не открывая приложение.
@@ -284,15 +286,9 @@ function withChange(file, changes, day, lesson) {
   return copy;
 }
 
-export function classPeriodEnd(schedule, tenantId) {
-  const end = tenantId === "msu-fgp" && schedule.meta?.period?.to;
-  return end ? end.slice(6) + "-" + end.slice(3, 5) + "-" + end.slice(0, 2) : "";
-}
-
 export function lessonsOn(file, date, cancels = []) {
-  const end = classPeriodEnd(file, String(file.group?.id).includes("/") ? "" : "msu-fgp");
-  const regular = !end || iso(date) <= end;
-  const day = date.getUTCDay();
+  const regular = weeklyAllowed(file, iso(date));
+  const day = date.getUTCDay() || 7;
   const parity = parityOf(file.weeks, date);
   const changes = cancels.changes || [];
   const list = file.lessons
