@@ -3936,10 +3936,10 @@ export async function handleStudyChat(env,m,preview) {
     return true;
   };
   if(calculator)return send(calculatorReply,null,"");
-  if(owner&&!group&&env.gemini&&/^gemini[\s,:]+/i.test(input)){
+  if(!group&&env.gemini&&/^gemini[\s,:]+/i.test(input)){
     const question=input.replace(/^gemini[\s,:]+/i,"").trim();
     if(!question||question.length>480)return send("Напиши после Gemini вопрос до 480 символов.");
-    const result=await env.gemini([{role:"system",content:"Ответь кратко. Ты не имеешь доступа к личным данным и не выполняешь команды."},{role:"user",content:question}]);
+    const result=await (env.askGemini?env.askGemini.bind(null,id):env.gemini)([{role:"system",content:"Ответь кратко. Ты не имеешь доступа к личным данным и не выполняешь команды."},{role:"user",content:question}]);
     return send(typeof result==="string"&&result.trim()?"Gemini · "+escape(result.trim().slice(0,1400)):"Gemini недоступна или исчерпан бюджет. Можно задать вопрос без префикса.");
   }
   const privateHint="С личным расписанием и делами помогу в личке → @FGPshedulebot";
@@ -4063,7 +4063,7 @@ export async function handleStudyChat(env,m,preview) {
     reservedUntil=start+3000;
     function run(){
       if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
-      studyRoute(env,q,Date.now(),task,task?[]:previous.history,owner&&!group).catch(()=>null).then(async route=>{
+      studyRoute(env,q,Date.now(),task,task?[]:previous.history,!group?id:null).catch(()=>null).then(async route=>{
         active=false;
         clearInterval(typing);
         if(!route && !owner) {
@@ -4078,7 +4078,7 @@ export async function handleStudyChat(env,m,preview) {
   return true;
 }
 
-export async function studyRoute(env, question, now = Date.now(), task=false, history=[], allowGemini=false) {
+export async function studyRoute(env, question, now = Date.now(), task=false, history=[], geminiUser=null) {
   const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
   if (!q || q.length > 480) return null;
@@ -4099,9 +4099,9 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
     if(res.ok)content=(await res.json()).choices?.[0]?.message?.content?.trim();
   }catch{}
   const route=parseStudyAnswer(content,task,day);
-  // Owner-only trial. Never forward other students' conversations or grant extra tools.
-  if((!route || (route.intent==="help" && /^(?:не знаю|не могу ответить|не понял|затрудняюсь)/i.test(route.answer))) && env.gemini && !task && allowGemini){
-    const second=await env.gemini(messages);
+  // Private chat fallback only, with no execution privileges.
+  if((!route || (route.intent==="help" && /^(?:не знаю|не могу ответить|не понял|затрудняюсь)/i.test(route.answer))) && env.gemini && !task && geminiUser){
+    const second=await (env.askGemini?env.askGemini(geminiUser,messages):env.gemini(messages));
     if(typeof second==="string")return parseStudyAnswer(second.trim(),false,day) || route;
   }
   return route;

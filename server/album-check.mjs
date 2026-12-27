@@ -20,9 +20,20 @@ const {default:worker}=await import("../worker/src/index.js");
 const env={BOT_TOKEN:"777:test",OWNER_ID:owner,STATS:db,WEBHOOK_SECRET:"fake",STATS_SALT:"test"};
 const seen=new Set(),events=[];
 const started=Date.now();
+const callbacks=new Map(),vision=[];
+globalThis.SCHEDULE_VISION=(uid,path)=>new Promise(resolve=>{
+  const photo=paths.indexOf(path);
+  callbacks.set(photo,resolve);
+  parentPort.postMessage({photo});
+});
+parentPort.on("message",({i,card})=>{
+  vision[i]=card?.rows.length||0;
+  callbacks.get(i)?.(card);
+  callbacks.delete(i);
+});
 let approval;
 function report(){
-  parentPort.postMessage({files:seen.size,elapsed:Date.now()-started,events,approval});
+  parentPort.postMessage({vision,files:seen.size,elapsed:Date.now()-started,events,approval});
 }
 setTimeout(report,68000);
 async function send(id,text,key){

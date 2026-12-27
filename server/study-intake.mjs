@@ -1,3 +1,4 @@
+import {reconcile} from "./gemini-cards.mjs";
 import {csvHeader,datedPlan,csvDetails} from "./dated-csv.mjs";
 import {sourceLink,collect,audit,root as psyRoot} from "./psy-calendar.mjs";
 import {pdfGrid,interpretMany} from "./pdf-session.mjs";
@@ -271,6 +272,8 @@ async function finishAlbum(uid,send,replay=null){
   let sent;
   try{
     sent=await stageDates(uid,item.owner,item.parts,match.metadata,match.year,send,summary+
+      (item.scans?.some(Boolean)?"\nGemini · файлов "+item.scans.filter(Boolean).length+" из "+item.scans.length+
+        (item.differences?" · расхождений с OCR: "+item.differences+". Проверь оригиналы "+item.diff.join(", "):""):"")+
       (item.cuts?.length?"\nПроверь края снимков за "+item.cuts.join(", "):""));
   }catch(e){if(!replay&&!waiting.get(uid))waiting.set(uid,item);throw e}
   if(notify)await send(uid,"Проверил расписание группы "+match.title+". "+(match.changes?
@@ -310,7 +313,10 @@ export async function collectCards(uid,card,send,owner){
   if(data&&!parts.includes(data))parts.push(data);
   const cuts=[...new Set([...(prev?.cuts||[]),...(card.incomplete||!data?[card.date]:[])])];
   const headers=[...new Set([...(prev?.headers||[]),card.group].filter(Boolean))];
-  waiting.set(uid,{parts,cuts,headers,photos:true,owner,until:Date.now()+86400000});
+  const scans=[...(prev?.scans||[]),card.vision?card.rows.length:0];
+  const diff=[...new Set([...(prev?.diff||[]),...(card.diff||[])])].slice(0,5);
+  const differences=(prev?.differences||0)+(card.conflicts||0);
+  waiting.set(uid,{parts,cuts,headers,scans,diff,differences,photos:true,owner,until:Date.now()+86400000});
   if(store)deferAlbum(uid,send);
 
 }
@@ -410,7 +416,9 @@ export function preview(...args){
   const ticket=args[7]||beginIntake(id,args[1]);
   args[7]=ticket;
   active.set(id,(active.get(id)||0)+1);
-  const task=queue.then(()=>processUpload(...args)).finally(async()=>{
+  const vision=globalThis.SCHEDULE_VISION&&/\.(png|jpe?g)$/i.test(args[2])&&args[3]?.length<=5000000
+    ? Promise.resolve().then(()=>globalThis.SCHEDULE_VISION(args[0],args[2],args[3])).catch(()=>null):null;
+  const task=queue.then(()=>processUpload(...args.slice(0,8),vision)).finally(async()=>{
     const n=active.get(id)-1;
     if(n)active.set(id,n);
     else{
@@ -424,11 +432,11 @@ export function preview(...args){
   queue=task.catch(()=>{});
   return task;
 }
-async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
+async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,vision){
   if(!uid)return;
   if(data.length>5000000)return send(uid,"Файл больше 5 МБ. Для автоматического разбора пришли только страницы своей группы."+team);
   if(/\.(csv|txt)$/i.test(path)&&csvHeader.test(data.toString("utf8").split(/\r?\n/)[0]))return csvPart(uid,data.toString("utf8"),send,owner,aiKey);
-  const cards=await mobileCards(path).catch(()=>null);
+  const cards=reconcile(await mobileCards(path).catch(()=>null),await vision);
   if(cards)return collectCards(uid,cards,send,owner);
   const prior=waiting.get(uid);
   if(prior?.parts){
@@ -480,6 +488,10 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket){
         }
       }
       if(!csv&&!matrix&&owner){
+        if(globalThis.SCHEDULE_DATED_DOCUMENT&&/\.(pdf|docx|xlsx|txt|csv|tsv)$/i.test(path)){
+          const card=await globalThis.SCHEDULE_DATED_DOCUMENT(uid,text).catch(()=>null);
+          if(card)return collectCards(uid,card,send,owner);
+        }
         const organized=await organize(text,uid,aiKey).catch(()=>null);
         if(organized)csv=sessionTable(organized)||table(organized);
       }
