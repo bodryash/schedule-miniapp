@@ -455,6 +455,7 @@ async function loadNotices(group, retry = true) {
   if (group.teacher || group.planner) {
     notices = { ...notices, group: groupId, pending: false, list: [], cancels: [], changes: [], homework: [], owner: false,
       canEdit: false, canComment: false, comments: new Map(), weeks: new Set([0, 1]) };
+    sendReminderSettings();
     renderNotices(false);
     return;
   }
@@ -1600,7 +1601,7 @@ function freedomLine(now) {
   }
 
   // Пар на сегодня нет — считаем до конца семестра: это всегда приятно.
-  const last = (data.weeks || []).at(-1)?.to;
+  const last = teachingPeriod().to;
   if (!last) return "";
   const left = Math.ceil((new Date(`${last}T23:59:59`) - now) / 86400000);
   if (left <= 0) return t("🏖 Семестр кончился");
@@ -1645,7 +1646,7 @@ function reminderPlan() {
   const plan = [];
   // Бот берёт не больше 240 пар — шлём ближние две недели, как раньше.
   for (let week = 0; week < NEAR_WEEKS; week++) {
-    for (let day = 1; day <= 6; day++) {
+    for (let day = 1; day <= DAYS.length; day++) {
       const date = dateOfDay(day, week);
       const iso = isoDate(date);
       if (iso < isoDate(new Date())) continue;
@@ -1690,8 +1691,12 @@ async function sendReminderSettings() {
   // Без списка МФК в план ушла бы безымянная строка вместо своих курсов.
   await loadMfk();
   const group = activeGroup();
-  if (!group || group.teacher) return;
-  const body = {
+  if (!group) return;
+  const body = group.teacher || group.planner ? {
+    // Switching out of student mode must also retire the old group's plan.
+    initData: tg.initData, group: group.planner ? "planner" : "",
+    morning: false, before: 0, wake: 0, changes: false, session: [], plan: []
+  } : {
     initData: tg.initData,
     group: group.id,
     morning: Boolean(prefs?.remindMorning),
@@ -1700,7 +1705,7 @@ async function sendReminderSettings() {
     wake: prefs?.remindWake ? wakeLead() : 0,
     // Отмены, замены и изменения на сайте вуза — по умолчанию включены.
     changes: prefs?.remindChanges !== false,
-    session: group.planner ? [] : sessionExams(true).map(({day,start,end,kind,subject,room}) => ({
+    session: sessionExams(true).map(({day,start,end,kind,subject,room}) => ({
       day,start,end,subject,room,
       kind: kind === t("Экзамен") ? "exam" : kind === t("Зачёт") ? "credit" : kind === t("Консультация") ? "consult" : "other"
     })),
@@ -6286,16 +6291,34 @@ function renderConsent() {
  * датам — «28.09–19.10», «09.11, 23.11» — и каждую неделю пары разные.
  * У такой пары есть список дат (dates), и решает только он.
  */
-function afterFgpClasses(iso) {
-  if (data?.meta?.faculty !== "Факультет глобальных процессов МГУ") return false;
-  const end = data.meta.period?.to;
-  return Boolean(end && iso > end.slice(6) + "-" + end.slice(3, 5) + "-" + end.slice(0, 2));
+// The last week may include days after the faculty's final day of classes.
+// One-off dates (exams, consultations, rescheduled lessons) are independent.
+let termSource, termBounds;
+function teachingPeriod() {
+  if (termSource === data && termBounds) return termBounds;
+  const weeks = (data?.weeks || []).filter(w => w?.from && w.to);
+  const dateKey = value => {
+    const day = String(value || "").trim().replace(/^(\d{2})\.(\d{2})\.(\d{4})$/, "$3-$2-$1");
+    const ms = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day) : NaN;
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day ? day : "";
+  };
+  termSource = data;
+  termBounds = {
+    from: dateKey(data?.meta?.period?.from) || weeks[0]?.from || "",
+    to: dateKey(data?.meta?.period?.to) || weeks.at(-1)?.to || "", weeks
+  };
+  return termBounds;
+}
+
+function outsideClasses(iso) {
+  const { from, to, weeks } = teachingPeriod();
+  return Boolean((from && iso < from) || (to && iso > to) ||
+    (weeks.length && !weeks.some(w => w.from <= iso && iso <= w.to)));
 }
 
 function onDate(lesson, parity, iso) {
-  if (afterFgpClasses(iso) && !datedAssessment(lesson)) return false;
   if (lesson.dates) return lesson.dates.includes(iso);
-  return lesson.week === "all" || parity === null || lesson.week === parity;
+  return !outsideClasses(iso) && (lesson.week === "all" || parity === null || lesson.week === parity);
 }
 
 function readPrefs() {
@@ -7870,7 +7893,7 @@ function semesterMonths() {
 function lessonsWithTimes(group, day, week) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const iso = isoDate(dateOfDay(day, week));
-  const semesterEnd = data.weeks?.at(-1)?.to;
+  const semesterEnd = teachingPeriod().to;
   return ownLessonsForDay(group, day, week)
     .filter((lesson) => !semesterEnd || iso <= semesterEnd || lesson.dates?.includes(iso))
     .map((lesson) => {
@@ -8302,7 +8325,8 @@ function renderRibbon() {
   // Неделя семестра и сессия — для дней без пар и после пар.
   const weeks = data.weeks || [];
   const wIndex = weeks.findIndex((w) => date >= w.from && date <= w.to);
-  const daysLeft = weeks.length ? Math.ceil((new Date(`${weeks.at(-1).to}T23:59:59`) - new Date()) / 86400000) : null;
+  const term = teachingPeriod();
+  const daysLeft = term.to ? Math.ceil((new Date(`${term.to}T23:59:59`) - new Date()) / 86400000) : null;
   const semester = () => {
     if (daysLeft !== null && daysLeft <= 0) return chips.push(chip(t("Семестр кончился"), "calm"));
     if (!nextEvent && daysLeft !== null && daysLeft <= 14) return chips.push(chip(t("Сессия через {d} дн.", { d: daysLeft }), "warn"));
@@ -8343,8 +8367,8 @@ function renderRibbon() {
   // Справа — кнопка прогресса семестра: кольцо с долей пройденного, нажатие
   // открывает «Мой семестр».
   if (weeks.length && !prefs.planner) {
-    const start = new Date(`${weeks[0].from}T00:00:00`);
-    const end = new Date(`${weeks.at(-1).to}T23:59:59`);
+    const start = new Date(`${term.from}T00:00:00`);
+    const end = new Date(`${term.to}T23:59:59`);
     const share = Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
     const actions = document.querySelector("#schedule .bar-actions");
     const btn = actions?.querySelector(".sem-ring") || el("button", "sem-ring");
@@ -11275,7 +11299,7 @@ function lessonsForDay(group, day, week) {
 function ownLessonsForDay(group, day, week) {
   const list = lessonsForDay(group, day, week);
   const iso = isoDate(dateOfDay(day, week));
-  const mine = group.teacher || afterFgpClasses(iso) ? [] : mfkLessons(day);
+  const mine = group.teacher || outsideClasses(iso) ? [] : mfkLessons(day);
   const lessons = mine.length
     ? [...list.filter((lesson) => !isMfkLesson(lesson.subject) || datedAssessment(lesson)), ...mine]
     : list;
@@ -11429,7 +11453,7 @@ function showSchedule() {
   renderDonorBanner();
   renderDonorDay();
   pendingLabel = 0;
-  const parity = weekParity(data.weeks);
+  const parity = outsideClasses(isoDate(dateOfDay(selectedDay,selectedWeek))) ? null : weekParity(data.weeks);
   // Голубой интерфейс — нечётная неделя, оранжевый — чётная.
   document.body.dataset.parity = parity || "none";
   els.weekLabel.textContent =
