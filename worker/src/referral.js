@@ -1,3 +1,4 @@
+import {sender} from "./sender.js";
 /**
  * «Неделя магната» — конкурс приглашений. У каждого своя ссылка
  * t.me/FGPshedulebot?start=r_КОД. Друг засчитывается, только если он у нас
@@ -142,7 +143,7 @@ export async function refTick(env, notifyOwner) {
     [
       `🏁 <b>${EVENT.title}</b> — итоги. Победителю: ${EVENT.prize}.`,
       "",
-      ...top.map((r, i) => `${MEDALS[i] || `${i + 1}.`} ${r.name || "?"}${r.username ? ` @${r.username}` : ""} (id ${r.tg_id}) — ${r.n}`),
+      ...top.map((r, i) => `${MEDALS[i] || `${i + 1}.`} ${sender(r,{html:true})} — ${r.n}`),
       "",
       top.length ? `Тема «Магнат» призёрам: ${top.slice(0, 3).map((r) => `<code>/theme ${r.username ? `@${r.username}` : r.tg_id} магнат</code>`).join(" ")}` : "Никто не привёл ни одного друга.",
     ].join("\n")

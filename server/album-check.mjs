@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {openDatabase} from "./d1.mjs";
 import {beginIntake,preview,useDraftStore} from "./study-intake.mjs";
 
-const {uid,owner,paths,groups}=workerData;
+const {uid,owner,paths,groups,profile}=workerData;
 const db=openDatabase(":memory:");
 db.raw.exec(readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8"));
 useDraftStore(db.raw);
@@ -38,6 +38,7 @@ function report(){
 setTimeout(report,68000);
 async function send(id,text,key){
   events.push([String(id)===String(owner)?"owner":"sender",text.slice(0,130)]);
+  if(!key&&events.length>=2&&!approval&&events.some(([who])=>who==="sender"))setImmediate(report);
   if(String(id)===String(owner)&&key){
     const draft=JSON.parse(db.raw.prepare("SELECT payload FROM intake_drafts WHERE id=?").get(key).payload);
     approval={key,text,until:draft.until,existing:!!draft.existing};
@@ -48,10 +49,10 @@ globalThis.SCHEDULE_SAVE_FILE=async(doc,from,caption)=>{
   if(!doc.directSubmission||from.id!==uid)throw Error("unexpected upload");
   const path=paths[Number(doc.file_id)];
   seen.add(path);
-  return preview(uid,caption||"",path,readFileSync(path),send,owner,null,beginIntake(uid,caption));
+  return preview(uid,caption||"",path,readFileSync(path),send,owner,null,beginIntake(uid,caption,doc.media_group_id));
 };
 for(const [i,path] of paths.entries()){
-  const message={message_id:i+1,date:Math.floor(Date.now()/1000),from:{id:uid,first_name:"Test"},chat:{id:uid,type:"private"},
+  const message={message_id:i+1,date:Math.floor(Date.now()/1000),from:{id:uid,first_name:profile?.name||"Тест",username:profile?.username},chat:{id:uid,type:"private"},
     media_group_id:String(started),photo:[{file_id:String(i),file_unique_id:"test"+i,file_size:readFileSync(path).length,width:1000,height:2000}]};
   const res=await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:i+1,message})}),env);
   if(!res.ok)throw Error("webhook failed");

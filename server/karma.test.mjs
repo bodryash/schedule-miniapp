@@ -1,5 +1,6 @@
 // Проверка Подслушки на настоящем сервере с пустой базой и заглушкой Telegram.
 // Запуск: node server/forum.test.mjs
+import { testServerPort } from "./fixtures/test-port.mjs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
@@ -22,13 +23,12 @@ const stub = createServer((req, res) => {
 });
 await new Promise((r) => stub.listen(0, "127.0.0.1", r));
 const stubPort = stub.address().port;
-const PORT = 19150 + Math.floor(Math.random() * 100);
 const srv = spawn("node", [fileURLToPath(new URL("./index.mjs", import.meta.url))], {
-  env: { ...process.env, BOT_TOKEN: TOKEN, OWNER_ID: String(OWNER), STATS_SALT: "s", WEBHOOK_SECRET: "w", DB_PATH: join(dir, "t.sqlite"), PORT: String(PORT), NO_CRON: "1", TELEGRAM_API_BASE: `http://127.0.0.1:${stubPort}` },
-  stdio: ["ignore", "pipe", "pipe"],
+  env: { ...process.env, BOT_TOKEN: TOKEN, OWNER_ID: String(OWNER), STATS_SALT: "s", WEBHOOK_SECRET: "w", DB_PATH: join(dir, "t.sqlite"), PORT: "0", NO_CRON: "1", TELEGRAM_API_BASE: `http://127.0.0.1:${stubPort}` },
+  stdio: ["ignore", "pipe", "pipe", "ipc"],
 });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
-for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${PORT}/healthz`); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
+const PORT = await testServerPort(srv);
 
 const initData = (id, first = "Иван", username = null) => {
   const user = JSON.stringify({ id, first_name: first, username: username || undefined });
@@ -64,7 +64,7 @@ let before = await api("list", {}, 777, "Б", "bblame");
 const k0 = before.me?.karma ?? 0;
 await tg("/karma @bblame 25"); await settle();
 const reply = lastSent()[0]?.text || "";
-ok(/Выдал 25 кармы: @bblame/.test(reply), "владелец выдаёт карму по нику", reply);
+ok(/Выдал 25 кармы: Б · @bblame · id 777/.test(reply), "владелец выдаёт карму по нику", reply);
 let after = await api("list", {}, 777, "Б", "bblame");
 ok((after.me?.karma ?? 0) === k0 + 25, "карма выросла на 25", JSON.stringify(after.me));
 await tg("/karma @bblame -5"); await settle();
