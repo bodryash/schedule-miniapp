@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {setTimeout as pause} from "node:timers/promises";
 import {openDatabase} from "./d1.mjs";
 import {datedPlan} from "./dated-csv.mjs";
-import {normCode,parseCards,reconcile} from "./gemini-cards.mjs";
+import {normCode,parseCards,reconcile,extractCards} from "./gemini-cards.mjs";
 import {missedPhoto,collectCards,complete,finishAlbum,matchAlbum,preview,resumeAlbums,review,useDraftStore} from "./study-intake.mjs";
 const group="26о9-190211-ТХ/1";
 const meta="Проверочный университет | Хлебопечение | 1 | "+group;
@@ -40,6 +40,14 @@ test("same Cyrillic buildings and subgroups in different order, missing badge, s
   assert.equal(card.conflicts,0);
   assert.equal(reconcile({rows:[]},null),null);
   assert.equal(reconcile(null,model),model);
+  assert.equal(reconcile(ocr,null),ocr);
+});
+test("unavailable or malformed vision response falls back to local extraction",async()=>{
+  for(const ask of [async()=>null,async()=>"invalid response",async()=>{throw Error("timeout")}]){
+    const result=await extractCards(ask,Buffer.from([255,216,1]));
+    assert.equal(reconcile(original,result),original);
+    assert.equal(reconcile(null,result),null);
+  }
 });
 test("true conflicts cannot be approved or bypassed with group metadata",async t=>{
   const {send,log,db}=setup(t);

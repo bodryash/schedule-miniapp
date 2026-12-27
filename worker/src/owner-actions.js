@@ -96,9 +96,14 @@ export async function interpretOwner(input,themes,key,request=fetch){
     if(typeof body!=="string"||!body.trim()||!input.slice(input.indexOf(who)+who.length).includes(body))return;
     return {action,who,body};
   }
-  if(action==="theme"&&(!/тем[уыеа]|оформлен/i.test(input)||!(theme==="снять"||Object.hasOwn(themes,theme))))return;
-  if(action==="ban"&&!/бан|заблокир|закро[йть]|огранич/i.test(input))return;
-  if(action==="unban"&&!/разбан|анбан|разблок|верн|восстанов|сним/i.test(input))return;
+  if(action==="theme"){
+    if(!/тем[уыеа]|оформлен/i.test(input))return;
+    if(theme==="снять"){
+      if(!/сним|убер|сброс|верн.*(?:обычн|стандартн)/i.test(input))return;
+    }else if(!Object.hasOwn(themes,theme)||!input.toLowerCase().split(/[^\p{L}\d_-]+/u).includes(theme))return;
+  }
+  if(action==="ban"&&(!/бан|заблокир|закро[йть]|огранич/i.test(input)||/разбан|анбан|разблок|верн|восстанов|сним/i.test(input)))return;
+  if(action==="unban"&&(!/разбан|анбан|разблок|верн|восстанов|сним/i.test(input)||/забан|заблокир|закро[йть]|огранич/i.test(input)))return;
   return {action,who:who==="мне"?"self":who,theme};
 }
 export async function ownerDraft(env,m,input,api){
@@ -147,6 +152,9 @@ export async function ownerClick(env,cb,api){
   if(match[1]==="1")return reply("Отменено.");
   const c=JSON.parse(row.payload);
   try{
+    const current=await resolve(env,c,api);
+    if(!current||current.id!==c.id||current.target!==c.target)
+      return reply("Получатель изменился или недоступен. Действие отменено. Создай новую заявку.");
     if(c.action==="dm"||c.action==="group"){
       const sent=await api.telegram("sendMessage",{chat_id:c.id,text:c.body}).then(r=>r.json());
       if(!sent.ok||!sent.result?.date)throw Error("delivery");
