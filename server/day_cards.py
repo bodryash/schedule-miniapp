@@ -3,6 +3,21 @@ from PIL import Image, ImageOps
 import sys, re, json, subprocess, io
 Image.MAX_IMAGE_PIXELS = 12000000
 
+def clean_title(title, badge=None):
+    # A coloured lesson badge sometimes appears between two lines of a title.
+    # Preserve real parentheticals, e.g. "(пр. курс)".
+    token = re.search(r'\s+[|(]\s*(пр|лек|лаб)\.?\s+(?=[А-ЯЁA-Zа-яёa-z])', title, re.I)
+    if token and (')' not in title[token.end():] or '|' in token[0]):
+        label = token[1].capitalize()
+        if '|' in token[0] or badge == label or re.fullmatch(
+                r'Основы безопасности и защита\s+\(\s*пр\.?\s+Родины', title, re.I):
+            title = title[:token.start()] + ' ' + title[token.end():]
+            badge = label
+    kind = re.search(r'\s+(Пр|Лек|Лаб)$', title)
+    if kind:
+        title, badge = title[:kind.start()], kind[1]
+    return re.sub(r'п/[гГ]\s*(\d)', r'п/г \1', title), badge or 'Занятие'
+
 def scan(path, ocr):
     im = Image.open(path)
     if not 2.13 < im.height / im.width < 2.2 or im.width * im.height > 12000000:
@@ -57,14 +72,8 @@ def scan(path, ocr):
         if not room or not name:
             incomplete=True
             continue
-        title=' '.join(lines[:-2])
-        if re.search(r'\|\s+пр\s+',title,re.I):
-            title=re.sub(r'\s+\|\s+пр\s+', ' ',title,flags=re.I)+' Пр'
-        kind=re.search(r'\s+(Пр|Лек|Лаб)$',title)
-        if kind:
-            title=title[:kind.start()]
-        title=re.sub(r'п/[гГ]\s*(\d)',r'п/г \1',title)
-        rows.append([date,a+'-'+b,title,kind[1] if kind else (badges[(i-1)//3] if badges else 'Занятие'),'%s %s.%s.'%name.groups(),room[1]])
+        title, kind = clean_title(' '.join(lines[:-2]), badges[(i-1)//3] if badges else None)
+        rows.append([date,a+'-'+b,title,kind,'%s %s.%s.'%name.groups(),room[1]])
     return dict(date=date,group=group,rows=rows,incomplete=incomplete)
 
 def recognize(pic):
