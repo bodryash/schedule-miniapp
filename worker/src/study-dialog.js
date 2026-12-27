@@ -17,8 +17,12 @@ export function remember(m,value,now=Date.now()){
   else threads.set(id,{...value,until:now+ttl});
 }
 export function followUp(previous,input){
-  const q=input.toLowerCase().replace(/[?!.]+$/,"").trim().replace(/^(?:а|и)\s+/,"");
-  if(/^(?:все )?(?:остальные|остальное|другие|ещ[её]|все|остальных|все остальные пары)$/.test(q)){
+  const q=input.toLowerCase().trim().replace(/\s+/g," ").replace(/[?!.]+$/,"").trim().replace(/^(?:а|и)\s+/,"");
+  if(/^(?:покажи )?(?:вс[её] )?(?:остальные|остальное|другие|ещ[её]|вс[её]|остальных|остальные пары)$/.test(q)){
+    if(previous.room){
+      const base=previous.room.replace(/(^|\s)[а-яa-z]?\d{3}[а-яa-z]?(?=\s|[?,.!]|$)/i," ").trim();
+      return ("свободные аудитории "+base.replace(/^(?:свободные аудитории|свободна|занята|пустая)(?=\s|$)/i,"")).replace(/\s+/g," ").trim();
+    }
     if(previous.dates){
       const type=previous.dates.match(/экзамен|зач[её]т|консультаци|дедлайн/i)?.[0];
       return (type?{экзамен:"экзамены",зачет:"зачеты",зачёт:"зачёты",консультаци:"консультации",дедлайн:"дедлайны"}[type]:"сессия")+

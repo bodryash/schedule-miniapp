@@ -3959,9 +3959,9 @@ export async function handleStudyChat(env,m,preview) {
     return send(escape(pending?"Открой расписание в Telegram. Как только загрузится твой график, я сам пришлю ответ сюда. Вопрос сохраню на 10 минут.":result));
   };
   if(!task){
-    const rooms=await roomQuestion(env.STATS,input,group?null:id,groupOfUser,moscowNow)
+    const rooms=await roomQuestion(env.STATS,q,group?null:id,groupOfUser,moscowNow)
       .catch(()=>"Не удалось сверить занятость аудиторий. Попробуй позже.");
-    if(rooms){remember(m,null);return send(escape(rooms))}
+    if(rooms){remember(m,{room:q});return send(escape(rooms))}
     if(!group&&!wantsDates(q)){
       const getDay=day=>dayPayload(env,id,day,groupTitle,true);
       const getFile=async()=>{
@@ -3972,10 +3972,10 @@ export async function handleStudyChat(env,m,preview) {
           "SELECT slots,from_teacher,teacher FROM changes WHERE day=? AND removed=0 AND grp IN (?, '*') AND teacher!=''"
         ).bind(day,r.grp).all()).results};
       };
-      const classes=await rangeQuestion(input,moscowNow(),getDay,getFile).catch(()=>null)||
-        await classQuestion(input,moscowNow(),getDay);
+      const classes=await rangeQuestion(q,moscowNow(),getDay,getFile).catch(()=>null)||
+        await classQuestion(q,moscowNow(),getDay);
       if(classes){
-        remember(m,{day:true,when:input.toLowerCase().match(/послезавтра|завтра|сегодня/)?.[0]});
+        remember(m,{day:true,when:q.toLowerCase().match(/послезавтра|завтра|сегодня/)?.[0]});
         return send(escape(classes.slice(0,3200)));
       }
     }

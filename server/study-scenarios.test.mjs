@@ -40,6 +40,7 @@ async function check(input,pattern,id=123){
   assert.match(replies[0].text,pattern);
 }
 const day=n=>new Date(Date.now()+10800000+n*86400000).toISOString().slice(0,10);
+await check("а все остальные",/Что ещё показать/,777);
 await check("Когда у меня последний экзамен?",/10 минут/);
 db.raw.exec("INSERT INTO reminders(tg_id,grp,updated) VALUES(123,'101','now')");
 await check("Когда последний экзамен?",/10 минут/);

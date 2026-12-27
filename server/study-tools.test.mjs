@@ -149,3 +149,6 @@ assert.deepEqual(clues.dates,["05.01.2027","06.01.2027"]);
 assert.deepEqual(clues.times,["10:00"]);
 await assert.rejects(direct("mpgu-fno",2,"204",session+"\n2026-12-21;12:40;Другой;Зачёт;Иванов;428",true),/collision|duplicate/);
 assert.equal(pushes,1);
+
+assert.equal(followUp({room:"Свободна 612 на ФГП завтра в 12:00?"},"а все остальные"),"свободные аудитории на ФГП завтра в 12:00?");
+assert.equal(followUp({day:true,when:"завтра"},"А покажи  все остальные? "),"пары завтра");
