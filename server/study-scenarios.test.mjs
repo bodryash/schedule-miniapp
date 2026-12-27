@@ -132,6 +132,6 @@ await check("用Python写一个计算器",/^Чё самый умный дума�
 let paid=0;
 env.gemini=async messages=>{paid++;assert.equal(messages.at(-1).content,"17 + 25?");return "42"};
 await check("Gemini, 17 + 25?",/Gemini · 42/,99);
-await check("Gemini, 17 + 25?",/недоступен/,123);
-assert.equal(paid,1);
+await check("Gemini, 17 + 25?",/Gemini · 42/,123);
+assert.equal(paid,2);
 db.raw.close();

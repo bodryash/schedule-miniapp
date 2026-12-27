@@ -1,3 +1,4 @@
+import {extractCards,extractDocument} from "./gemini-cards.mjs";
 // Бот расписания на своём сервере. Тот же код, что в Cloudflare
 // (worker/src/index.js), только вокруг него — обычный HTTP-сервер, файл
 // SQLite и таймер раз в минуту вместо облачного расписания.
@@ -101,7 +102,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {gemini:env.geminiStatus,intakeVersion:19,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:20,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
@@ -591,6 +592,18 @@ async function checkTelegram() {
 if (process.platform==="linux" && process.env.STUDY_VOICE!=="0" && DB_PATH.startsWith("/var/lib/schedule/")) env.voice=voiceService(dirname(DB_PATH));
 const installStudyKey = studyKeyHandler(env, dirname(DB_PATH), studyRoute);
 env.gemini=gemini(STATS.raw,process.env.GEMINI_API_KEY||env.STUDY_AI_KEY);
+if(env.gemini){
+  STATS.raw.exec("CREATE TABLE IF NOT EXISTS gemini_daily(day TEXT, uid INTEGER, n INTEGER, PRIMARY KEY(day,uid))");
+  const reserve=STATS.raw.prepare("INSERT INTO gemini_daily VALUES(?,?,1) ON CONFLICT(day,uid) DO UPDATE SET n=n+1 WHERE n<30");
+  const model=env.gemini;
+  env.askGemini=(uid,messages,vision=false)=>{
+    const day=new Date(Date.now()+10800000).toISOString().slice(0,10);
+    STATS.raw.prepare("DELETE FROM gemini_daily WHERE day<?").run(day);
+    return reserve.run(day,uid).changes?model(messages,vision):Promise.resolve(null);
+  };
+  globalThis.SCHEDULE_DATED_DOCUMENT=(uid,text)=>extractDocument(messages=>env.askGemini(uid,messages),text);
+  globalThis.SCHEDULE_VISION=(uid,path,data)=>extractCards((messages,v)=>env.askGemini(uid,messages,v),data);
+}
 env.geminiStatus="disabled";
 if(env.gemini){
   const probe="gemini-probe-v1";
@@ -928,7 +941,15 @@ const server = createServer(async (req, res) => {
               env:{PATH:"/usr/bin:/bin",LANG:"C.UTF-8"},workerData:{paths,groups,uid:data.sender,owner:env.OWNER_ID}});
             const timer=setTimeout(()=>job.terminate(),75000);
             const {approval,...report}=await new Promise((resolve,reject)=>{
-              job.once("message",resolve);
+              const requested=new Set();
+              job.on("message",msg=>{
+                if(!Number.isInteger(msg.photo))return resolve(msg);
+                const i=msg.photo;
+                if(!paths[i]||requested.has(i))return;
+                requested.add(i);
+                Promise.resolve().then(()=>globalThis.SCHEDULE_VISION(data.sender,paths[i],readFileSync(paths[i])))
+                  .catch(()=>null).then(card=>job.postMessage({i,card}));
+              });
               job.once("error",reject);
               job.once("exit",()=>reject(Error("album test ended")));
             }).finally(()=>{clearTimeout(timer);return job.terminate()});
