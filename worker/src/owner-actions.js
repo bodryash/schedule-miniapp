@@ -1,3 +1,4 @@
+import {sender} from "./sender.js";
 const team="\n\n— Команда :Расписания";
 const privateOwner=(env,m)=>m?.chat?.type==="private"&&String(m.chat.id)===String(env.OWNER_ID)&&m.from?.id===m.chat.id&&!m.from.is_bot;
 const help="Укажи получателя и действие. Например «Забань @ник», «Поставь @ник тему океан», «Напиши в группу Гидычи: Завтра встреча», «Напиши в лс @ник: Привет».";
@@ -69,7 +70,7 @@ async function resolve(env,cmd,api){
   if(!info||info.id!==id||(id<0?!["group","supergroup"].includes(info.type):info.type!=="private"))return;
   if(who.startsWith("@")&&![info.username,...(info.active_usernames||[])].some(n=>n?.toLowerCase()===who.slice(1).toLowerCase()))return;
   if(id<0&&!who.startsWith("-")&&info.title?.toLowerCase()!==who.toLowerCase())return;
-  return {id,target:"user:"+id,label:[info.title||info.first_name,info.username?"@"+info.username:"",id].filter(Boolean).join(" · ")};
+  return {id,target:"user:"+id,label:id>0?sender(info):[info.title,info.username?"@"+info.username:"",id].filter(Boolean).join(" · ")};
 }
 // GigaChat extracts intent only. IDs, recipients and outgoing text are verified locally.
 export async function interpretOwner(input,themes,key,request=fetch){

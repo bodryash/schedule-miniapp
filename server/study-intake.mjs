@@ -1,3 +1,4 @@
+import {sender} from "../worker/src/sender.js";
 import {reconcile} from "./gemini-cards.mjs";
 import {csvHeader,datedPlan,csvDetails} from "./dated-csv.mjs";
 import {sourceLink,collect,audit,root as psyRoot} from "./psy-calendar.mjs";
@@ -77,6 +78,12 @@ async function read(path,data){
 }
 
 let drafts=new Map(),store;
+// Use the latest direct Telegram profile, including a removed username.
+function applicant(id){
+  const row=store?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='users'").get()
+    ? store.prepare("SELECT name,username FROM users WHERE id=?").get(id) : null;
+  return sender({id,...row});
+}
 // Expire owner approvals after a day, including across service restarts.
 export function useDraftStore(db){
   store=db;
@@ -129,14 +136,14 @@ async function stageFaculty(uid,text,item,send){
     await send(uid,"Передал файл на ручную проверку."+team);return true;
   }
   if(!create&&globalThis.SCHEDULE_READ_DATA?.("data/"+faculty+"/groups.json")?.some(g=>[g.id,g.title].some(v=>String(v).toLowerCase()===group.toLowerCase()))){
-    await send(item.owner,"Сверь обновление существующей группы "+faculty+" · "+group+" · id "+uid+team);
+    await send(item.owner,"Сверь обновление существующей группы "+faculty+" · "+group+" · "+applicant(uid)+team);
     await send(uid,"Группа уже есть. Передал изменения на сверку."+team);
     waiting.delete(uid);return true;
   }
   const title=[tenant.university,tenant.faculty,course+" курс",group].join(" · ");
   const key=randomUUID();
   const heading=(create?"Создать факультет и группу":"Добавить группу")+" · "+key.slice(0,8)+"\n"+title+
-    "\nБакалавриат · "+meta.period.from+"–"+meta.period.to+" · id "+uid+
+    "\nБакалавриат · "+meta.period.from+"–"+meta.period.to+" · "+applicant(uid)+
     "\nСтрок "+lessons.length+" · занятий "+lessons.reduce((a,l)=>a+l.dates.length,0);
   let page=heading;
   for(const r of lessons){
@@ -194,7 +201,7 @@ export async function stageDates(uid,owner,parts,metadata,year,send,warning=""){
   const update=plan.update;
   const describe=r=>[r.start+"–"+r.end,r.subject,r.type,r.teacher,r.room].join(" · ");
   const details=update?.changes.map(({before,row})=>row.dates[0]+" "+(before?describe(before)+" → ":"+ ")+describe(row))||(warning.startsWith("Распознано")?lessons.map(l=>l.dates[0]+" "+describe(l)):[]);
-  const lines=[title,(update?.existing?"Уже подключено · сверка":update&&!update.addGroup?"Обновление группы":"Новая группа")+" · отправитель "+uid,meta.period.from+" — "+meta.period.to,
+  const lines=[title,(update?.existing?"Уже подключено · сверка":update&&!update.addGroup?"Обновление группы":"Новая группа")+" · отправитель "+applicant(uid),meta.period.from+" — "+meta.period.to,
     "Занятий "+lessons.length+" · учебных дней "+dates.size,warning,
     missing.length?"Пропущены строки без данных: "+missing.slice(0,15).join(", "):"",
     "Предметы: "+[...new Set(lessons.map(l=>l.subject))].join(", ").slice(0,850),
@@ -346,7 +353,7 @@ export async function complete(uid,text,send,aiKey){
     try{await stageDates(uid,item.owner,item.parts,info,year,send,item.photos?"Распознано по фото. Сверь группу и записи с оригиналами. Обрезанные снимки: "+(item.cuts?.join(", ")||"нет"):"")}
     catch(e){
       if(!waiting.get(uid))waiting.set(uid,item);
-      await send(item.owner,"Нужна сверка CSV · id "+uid+" · "+info+"\n"+e.message.slice(0,100)+team);
+      await send(item.owner,"Нужна сверка CSV · "+applicant(uid)+" · "+info+"\n"+e.message.slice(0,100)+team);
       await send(uid,"Не удалось собрать таблицу. "+e.message.slice(0,100)+". Данные сохранены для проверки."+team);
       return true;
     }
@@ -357,7 +364,7 @@ export async function complete(uid,text,send,aiKey){
     const target=destination(text);
     const label=target?[target.faculty,target.course+" курс",target.group].join(" · "):text;
     waiting.delete(uid);
-    try{await send(item.owner,"Уточнение к файлу "+item.manual+" · id "+uid+"\n"+label+"\nНужна ручная сверка."+team)}
+    try{await send(item.owner,"Уточнение к файлу "+item.manual+" · "+applicant(uid)+"\n"+label+"\nНужна ручная сверка."+team)}
     catch(e){waiting.set(uid,item);throw e}
     await send(uid,"Спасибо! Передал уточнение вместе с файлом на проверку. Повторно отправлять его не нужно."+team);
     return true;
@@ -384,7 +391,7 @@ export async function complete(uid,text,send,aiKey){
     const plans=await autoSession(null,target,uid,aiKey,item.pdf,true).catch(()=>null);
     const plan=plans?.find(p=>!p.silent);
     if(!plan){
-      await send(item.owner,"Проверь PDF вручную · "+item.file+" · "+target.faculty+" · "+target.group+" · id "+uid+team);
+      await send(item.owner,"Проверь PDF вручную · "+item.file+" · "+target.faculty+" · "+target.group+" · "+applicant(uid)+team);
       await send(uid,"Передал файл и группу на ручную проверку."+team);
     }else{
       for(const draft of plans)await stageChecked(uid,item.owner,draft,send);
@@ -394,7 +401,7 @@ export async function complete(uid,text,send,aiKey){
   }
   const csv=item.matrix?item.matrix[target.group]:item.csv;
   if(!csv){
-    await send(item.owner,"Не разобрал колонку "+target.group+" · "+target.faculty+" · id "+uid+". Проверь исходную таблицу."+team);
+    await send(item.owner,"Не разобрал колонку "+target.group+" · "+target.faculty+" · "+applicant(uid)+". Проверь исходную таблицу."+team);
     await send(uid,"Не получилось точно прочитать твою колонку. Пришли отдельный скриншот группы вместе с датами."+team);
     return true;
   }
@@ -442,7 +449,7 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,visio
   if(prior?.parts){
     const extra=datedSheet(await read(path,data).catch(()=>""));
     if(extra)return csvPart(uid,extra,send,owner,aiKey);
-    await send(owner,"Отдельный файл у заявки "+uid+" не удалось объединить. Проверь оригинал."+team);
+    await send(owner,"Отдельный файл у заявки "+applicant(uid)+" не удалось объединить. Проверь оригинал."+team);
     return send(uid,"Прошлые части сохранены. Этот файл передан на сверку отдельно. Чтобы начать заново, напиши «Сбросить заявку»."+team);
   }
   waiting.delete(uid);
@@ -482,7 +489,7 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,visio
           }
           if(owner&&Object.keys(report.warnings).length){
             const notes=Object.entries(report.warnings).map(([g,w])=>g+" · "+w.join(", ")+"\n"+report.result[g]?.join("\n"));
-            await send(owner,"Нужна сверка отдельных колонок · id "+uid+"\n"+notes.join("\n").slice(0,3650)+team);
+            await send(owner,"Нужна сверка отдельных колонок · "+applicant(uid)+"\n"+notes.join("\n").slice(0,3650)+team);
           }
           matrix??={};
         }
@@ -502,7 +509,7 @@ async function processUpload(uid,caption,path,data,send,owner,aiKey,ticket,visio
           const manual=String(path).split(/[\\/]/).pop().slice(-130);
           const info=ticket.reply||caption;
           if(!target&&!ticket.target&&!ticket.reply)waiting.set(uid,{manual,owner,until:Date.now()+1800000});
-          await send(owner,["Предварительный разбор файла · id "+uid,manual,info?.slice(0,250),
+          await send(owner,["Предварительный разбор файла · "+applicant(uid),manual,info?.slice(0,250),
             cells?.length?"По строкам, нужно сверить:\n"+cells.map(r=>[r.subject,r.teacher,r.kind,r.details].join(" · ")).join("\n").slice(0,2850):"",
             dates.length?"Даты: "+dates.slice(0,10).join(", "):"",
             times.length?"Распознанное время: "+times.slice(0,14).join(", "):"",
@@ -542,13 +549,13 @@ async function offer(uid,{faculty,course,group},csv,send,owner){
   })){
     const reason=faculty==="msu-fgp"?"У ФГП отдельный формат расписания.":catalog&&session!==known?
       (session?"Группа не найдена.":"У группы уже есть расписание, нужна сверка изменений."):"Проверь время, аудитории и подгруппы.";
-    await send(owner,"Требуется ручная проверка · id "+uid+"\n"+reason+"\n"+summary+team);
+    await send(owner,"Требуется ручная проверка · "+applicant(uid)+"\n"+reason+"\n"+summary+team);
     return send(uid,"Передал расписание команде для проверки."+team);
   }
   const key=randomUUID();
   drafts.set(key,{uid,faculty:faculty.toLowerCase(),course:Number(course),group,csv,title,until:Date.now()+86400000});
   try{
-    await send(owner,"Добавить в основное расписание? Отправитель "+uid+
+    await send(owner,"Добавить в основное расписание? Отправитель "+applicant(uid)+
       "\nСтрок: "+(csv.split("\n").length-1)+" · подтверждение действует сутки\n"+summary+team,key);
   }catch(e){drafts.delete(key);throw e}
   await send(uid,"Спасибо! Отправил расписание на подтверждение владельцу. Сообщу после публикации."+team);
@@ -600,7 +607,7 @@ export async function stageChecked(uid,owner,item,send){
     item.silent?"Добавить в основное расписание без уведомления отправителя из другой группы?":"Подтвердить добавление в основное расписание и сообщение отправителю.";
   const note=item.verified?item.note:existing?"\nII группа Мишиной · 10:45 · Е629 — нет даты, не добавлено.":
     dated?"\nПервая неделя нечётная. 18.12 вместо лекции — практика.":item.note||"";
-  const text=[title,action,"Отправитель "+uid+" · строк "+lines.length+" · кнопка действует сутки",...lines,note].join("\n")+team;
+  const text=[title,action,"Отправитель "+applicant(uid)+" · строк "+lines.length+" · кнопка действует сутки",...lines,note].join("\n")+team;
   if(text.length>4000)throw Error("long draft");
   const key=randomUUID();
   drafts.set(key,{uid,faculty,course,group,title,csv,existing,sports,silent:item.silent,dated:dated?events:null,until:Date.now()+86400000});
@@ -712,7 +719,7 @@ export function startPsychology(uid,slug,send,owner,key){
     const examples=schedule.lessons.filter(l=>l.group===group.id&&l.type==="Экзамен").slice(0,6)
       .map(l=>l.dates[0]+" "+l.start+" · "+l.subject+" · "+l.room);
     const text=["Подключить весь факультет психологии МГУ?",psyRoot,
-      "Заявка "+uid+" · "+group.title+" · "+schedule.meta.period.from+" — "+schedule.meta.period.to,
+      "Заявка "+applicant(uid)+" · "+group.title+" · "+schedule.meta.period.from+" — "+schedule.meta.period.to,
       "Групп "+schedule.groups.length+" · с занятиями "+(schedule.groups.length-empty.length),
       "Записей "+total+" · из них экзаменов "+exams,
       empty.length?"Нет записей в источнике: "+empty.join(", "):"",

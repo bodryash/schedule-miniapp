@@ -1,3 +1,4 @@
+import {sender, handle as userHandle, replyRecipient} from "./sender.js";
 import {ownerConsole} from "./owner-console.js";
 import {ownerDraft,ownerClick} from "./owner-actions.js";
 import {roomQuestion,classQuestion} from "./room-question.js";
@@ -1421,7 +1422,7 @@ async function findPerson(env, token) {
   );
 }
 
-const personLabel = (p) => (p.username ? `@${p.username}` : p.name || `id ${p.tg_id}`);
+const personLabel = p => sender(p);
 
 /**
  * /dm @ivanov текст или /dm 123456 текст — сообщение одному человеку от
@@ -1567,7 +1568,7 @@ async function requestStarosta(env, from) {
     text: [
       "<b>Заявка в старосты</b>",
       "",
-      `${escape(personLabel({ username: from.username, name, tg_id: from.id }))}${name && from.username ? ` (${escape(name)})` : ""} · id <code>${from.id}</code>`,
+      `${sender(from, {code:true})}`,
       `Группа: <b>${escape(group.title)}</b>${where ? ` — ${escape(where)}` : ""}`,
       others?.n ? `В этой группе уже есть старост: ${others.n}.` : "В этой группе старост пока нет.",
       "",
@@ -1959,7 +1960,7 @@ async function appLessonNote(env, body) {
 
 /** Владельцу — кто из старост что сделал: видно, если права используют не по делу. */
 async function tellOwnerAbout(env, user, what) {
-  const who = user.username ? `@${user.username}` : [user.first_name, user.last_name].filter(Boolean).join(" ") || `id ${user.id}`;
+  const who = sender(user);
   await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: env.OWNER_ID, text: `Староста ${who} ${what}` }).catch(() => {});
 }
 
@@ -3012,7 +3013,7 @@ async function visitsReport(env, who) {
   const name = known.name || person.name || "";
   const nick = known.username || person.username || "";
   const lines = [
-    `<b>${escape(name || "Без имени")}</b>${nick ? ` · @${escape(nick)}` : ""} · id <code>${id}</code>`,
+    sender({name, username:nick, id}, {code:true}),
   ];
   if (!rows.length) {
     lines.push("", "Расписание не открывал — только писал боту.");
@@ -3510,7 +3511,8 @@ async function clickerCommand(env, text) {
       .run();
     clickerCache.at = 0;
     if (!result.meta?.changes) return `Игрока с id ${escape(id)} в кликере нет.`;
-    return action === "ban" ? `Убран из таблицы: id ${escape(id)}.` : `Возвращён в таблицу: id ${escape(id)}.`;
+    const player = sender(await findPerson(env,id),{html:true});
+    return action === "ban" ? `Убран из таблицы: ${player}.` : `Возвращён в таблицу: ${player}.`;
   }
 
   const { results = [] } = await env.STATS.prepare(
@@ -3530,9 +3532,9 @@ async function clickerCommand(env, text) {
   const lines = results.map((row, i) => {
     const minutes = Math.max(1, Math.round(row.active / 60));
     const rate = (row.taps / Math.max(1, row.active)).toFixed(1);
-    const who = `${escape(row.name)}${row.username ? ` @${escape(row.username)}` : ""}`;
+    const who = sender({...row,id:row.user_id},{code:true});
     const mark = row.banned ? "🚫 " : `${i + 1}. `;
-    return `${mark}${who} · ${escape(row.grp)} — <b>${row.taps}</b>\n    id <code>${row.user_id}</code> · кликал ~${minutes} мин · ${rate}/с`;
+    return `${mark}${who} · ${escape(row.grp)} — <b>${row.taps}</b>\n    кликал ~${minutes} мин · ${rate}/с`;
   });
   return [head, "", ...lines].join("\n");
 }
@@ -3929,10 +3931,8 @@ export async function handleStudyChat(env,m,preview) {
       reply_markup:key||/Открой расписание в Telegram/.test(answer)?{inline_keyboard:keyboard}:modeKeyboard(false,owner)});
     if(!task && !m.heard && !owner && !wantsDates(q) && sent.ok && env.OWNER_ID) {
       const time=new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
-      const name=[m.from.first_name,m.from.last_name].filter(Boolean).join(" ").replace(/\s+/g," ").trim();
-      const handle=m.from.username?"@"+m.from.username:"без username";
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,disable_notification:true,parse_mode:"HTML",
-        text:"🤖 "+time+" МСК\n"+escape(name||"Без имени")+" · "+escape(handle)+" · id "+id+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
+        text:"🤖 "+time+" МСК\n"+sender(m.from,{html:true})+"\n"+escape(q.slice(0,480))+"\n\n"+answer+sign}).catch(()=>{});
     }
     return true;
   };
@@ -4344,7 +4344,8 @@ async function sayCommand(env, text) {
   await env.STATS.prepare("INSERT INTO owner_dialogs (tg_id, until) VALUES (?, ?) ON CONFLICT(tg_id) DO UPDATE SET until = excluded.until")
     .bind(Number(id), Date.now() + 7 * 864e5)
     .run();
-  return "✅ Отправлено. Его ответ придёт сюда.";
+  const at = res.result?.date ? new Date(res.result.date*1000).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК" : "";
+  return ["✅ Отправлено",sender(await findPerson(env,id),{html:true}),at].filter(Boolean).join(" · ")+"\nЕго ответ придёт сюда.";
 }
 
 /** Файл от студента или владельца — на GitHub, в ветку inbox: оттуда его разбираем без доступа к серверу. */
@@ -4461,7 +4462,7 @@ async function blockCommand(env, text) {
     .bind(person.tg_id, person.name || null, person.username || null, reason, new Date().toISOString(), until)
     .run();
   return [
-    `⛔ ${escape(person.name || `id ${person.tg_id}`)} — расписание закрыто ${until ? `на ${days} дн.` : "навсегда"}.`,
+    `⛔ ${sender(person,{html:true})} — расписание закрыто ${until ? `на ${days} дн.` : "навсегда"}.`,
     reason ? `Причина: ${escape(reason)}` : null,
     `Снять: /unblock ${person.username ? `@${escape(person.username)}` : person.tg_id}`,
   ]
@@ -4511,7 +4512,7 @@ async function unblockCommand(env, text) {
   if (!person?.tg_id) return `Не нашёл ${escape(who)}.`;
   const result = await env.STATS.prepare("DELETE FROM app_bans WHERE tg_id = ?").bind(person.tg_id).run();
   return result.meta?.changes
-    ? `${escape(person.name || `id ${person.tg_id}`)} снова может открывать расписание.`
+    ? `${sender(person,{html:true})} снова может открывать расписание.`
     : "Этот человек не заблокирован.";
 }
 
@@ -4531,7 +4532,7 @@ async function blocksList(env) {
   if (!results.length && !groups.length) return `${BLOCK_HELP}\n\nЗаблокированных нет.`;
   const list = results.map(
     (b) =>
-      `⛔ ${escape(b.name || `id ${b.tg_id}`)}${b.username ? ` @${escape(b.username)}` : ""} · id ${b.tg_id} · ${b.until ? `до ${b.until.slice(0, 10)}` : "навсегда"}${b.reason ? ` · ${escape(b.reason)}` : ""}`
+      `⛔ ${sender(b,{html:true})} · ${b.until ? `до ${b.until.slice(0, 10)}` : "навсегда"}${b.reason ? ` · ${escape(b.reason)}` : ""}`
   );
   const groupList = groups.map(
     (b) => `⛔ ${escape(targetLabel(b.grp))} · ${b.until ? `до ${b.until.slice(0, 10)}` : "навсегда"}${b.reason ? ` · ${escape(b.reason)}` : ""}`
@@ -5556,10 +5557,9 @@ export default {
       // кто добавил, куда, когда. Без этого бот оказывался в чужих чатах незаметно.
       if (chat?.type !== "private" && !byOwner && env.OWNER_ID) {
         const who = membership.from || {};
-        const name = [who.first_name, who.last_name].filter(Boolean).join(" ") || "?";
         await callTelegram(env.BOT_TOKEN, "sendMessage", {
           chat_id: env.OWNER_ID,
-          text: `${gone ? "🚪 Бота убрали из чата" : "➕ Бота добавили в чат"} «${chat.title || chat.id}» (${chat.type}, id ${chat.id})\nКто: ${name}${who.username ? ` @${who.username}` : ""} · id ${who.id || "?"}\nСтатус бота: ${status}`,
+          text: `${gone ? "🚪 Бота убрали из чата" : "➕ Бота добавили в чат"} «${chat.title || chat.id}» (${chat.type}, id ${chat.id})\nКто: ${sender(who)}\nСтатус бота: ${status}`,
         }).catch(() => {});
       }
       if (chat?.type !== "private") {
@@ -5913,6 +5913,12 @@ export default {
 
     const message = update.message;
     const text = message?.text ?? "";
+    const recipient = text && !text.startsWith("/") && replyRecipient(message,env);
+    if (recipient) {
+      const receipt = await sayCommand(env, `/say ${recipient} ${text}`);
+      await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:receipt,parse_mode:"HTML"});
+      return new Response("ok");
+    }
     const shadowList = /^\/(?:shadowbans|shadowbanlist)(?:@FGPshedulebot)?(?:\s+(\d{1,8}))?\s*$/i.exec(text);
     if (shadowList) {
       if (!env.OWNER_ID || message.chat.type !== "private" || !isOwner(env,message.from?.id) ||
@@ -5934,7 +5940,7 @@ export default {
         const fmt = new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
         for (const row of results) {
           const name = Array.from((row.name||"Без имени").replace(/\s+/g," ")).slice(0,48).join("");
-          const user = row.username ? " @"+row.username.slice(0,32) : "";
+          const user = " "+userHandle(row);
           const date = Date.parse(row.stamp);
           lines.push((offset+lines.length)+". "+name+user+"\nID "+row.uid+" · "+(Number.isFinite(date)?fmt.format(date)+" МСК":"дата неизвестна"));
         }
@@ -5967,12 +5973,13 @@ export default {
         if (isOwner(env, id)) answer = "Доступ владельца защищён.";
         else {
           const key = "schedule_restriction:" + id;
+          const targetLabel = sender(await findPerson(env,id));
           if (command === "shadowban") {
             await env.STATS.prepare("INSERT OR REPLACE INTO forum_settings (key, value) VALUES (?, ?)").bind(key, new Date().toISOString()).run();
-            answer = "Доступ к расписанию закрыт для " + id;
+            answer = "Доступ к расписанию закрыт для " + targetLabel;
           } else {
             await env.STATS.prepare("DELETE FROM forum_settings WHERE key = ?").bind(key).run();
-            answer = "Доступ к расписанию открыт для " + id;
+            answer = "Доступ к расписанию открыт для " + targetLabel;
           }
         }
       }
@@ -5987,6 +5994,7 @@ export default {
     // ссылки лишние молча не попали бы в список.
     if (message?.chat?.id && env.STATS) {
       const stamp = new Date().toISOString();
+      const profile = message.chat.type==="private" && message.from?.id===message.chat.id ? message.from : message.chat;
       await env.STATS.prepare(
         `INSERT INTO users (id, name, username, first, last)
          VALUES (?, ?, ?, ?, ?)
@@ -5996,10 +6004,10 @@ export default {
       )
         .bind(
           message.chat.id,
-          [message.chat.first_name, message.chat.last_name]
+          [profile.first_name, profile.last_name]
             .filter(Boolean)
             .join(" ") || null,
-          message.chat.username || null,
+          profile.username || null,
           stamp,
           stamp
         )
@@ -6182,7 +6190,7 @@ ${invite}`,
       if(human && !isOwner(env,message.chat.id) && !message.document && !message.photo &&
         !text.startsWith("/") && !["📅 Мои пары","☀️ Сегодня","🌙 Завтра"].includes(text)){
         const note=await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:env.OWNER_ID,
-          text:"💬 Запрос человеку · id "+message.from.id+"\n"+new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК\n"+String(text||message.caption||"Вложение ниже").slice(0,3750)});
+          text:"💬 Запрос человеку · "+sender(message.from)+"\n"+new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК\n"+String(text||message.caption||"Вложение ниже").slice(0,3750)});
         if(!text||text.length>3750)await callTelegram(env.BOT_TOKEN,"copyMessage",{chat_id:env.OWNER_ID,from_chat_id:message.chat.id,message_id:message.message_id});
         await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:(note.ok?"Сообщение передано команде.":"Не удалось передать сообщение. Попробуй ещё раз.")+"\n\n— Команда :Расписания",reply_markup:modeKeyboard(true)});
         return new Response("ok");
@@ -6379,7 +6387,7 @@ ${invite}`,
           await callTelegram(env.BOT_TOKEN, "sendMessage", {
             chat_id: env.OWNER_ID,
             parse_mode: "HTML",
-            text: `📥 Расписание для нового факультета от ${escape(clickerName(message.from || {}))}${message.from?.username ? ` @${escape(message.from.username)}` : ""} · id <code>${message.from?.id}</code>`,
+            text: `📥 Расписание для нового факультета от ${sender(message.from,{code:true})}`,
           }).catch(() => {});
         }
       }
@@ -6427,7 +6435,7 @@ ${invite}`,
               text: `Не нашёл ${handle} среди тех, кто писал боту: написать первым бот может только им. Ничего не отправлено.`,
             });
           } else {
-            const who = [row.name, row.username ? `@${row.username}` : "", `id ${row.id}`].filter(Boolean).join(" · ");
+            const who = sender(row);
             await draftBroadcast(env, message.chat.id, (person[2] || "").trim(), {
               audience: { id: `u:${row.id}`, label: `Одному человеку: ${who}.` },
               media: castMedia,
@@ -6657,10 +6665,26 @@ ${invite}`,
         } else {
           const n = Math.min(40, Math.max(1, Number(text.split(/\s+/)[1]) || 15));
           const rows = (await Promise.resolve(globalThis.SCHEDULE_READ_NOTES?.(n)).catch(() => [])) || [];
-          const esc = (v) => String(v).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-          reply = rows.length
-            ? rows.map((r) => `<b>${esc(r.name || r.id)}</b>${r.username ? ` @${esc(r.username)}` : ""} · ${esc(String(r.at).slice(5, 16).replace("T", " "))}${r.file ? " 📎" : ""}\n${esc(r.text || "(без текста)")}`).join("\n\n").slice(0, 3900)
-            : "Сообщений пока нет.";
+          // Split plain text between complete entries. Never truncate inside an HTML tag/entity.
+          if (rows.length) {
+            let page = "Входящие";
+            for (const r of rows) {
+              const stamp = new Date(r.at);
+              const time = Number.isFinite(stamp.getTime()) ? stamp.toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК" : "";
+              const label = [sender(r),time,r.file?"📎":""].filter(Boolean).join(" · ");
+              const input = String(r.text || "(без текста)");
+              const body = input.length>3600 ? input.slice(0,3600).replace(/[\uD800-\uDBFF]$/,"")+"…" : input;
+              const entry = "\n\n"+label+"\n"+body;
+              if (page.length+entry.length>4000) {
+                await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:page,protect_content:true});
+                page = "Входящие";
+              }
+              page += entry;
+            }
+            await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:page,protect_content:true});
+            return new Response("ok");
+          }
+          reply = "Сообщений пока нет.";
         }
       }
       await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply, parse_mode: "HTML" });
@@ -6803,20 +6827,6 @@ ${invite}`,
       await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply, parse_mode: "HTML" });
       return new Response("ok");
     }
-    // Владелец ответил (reply) на пересланный ответ студента — отправляем ему.
-    if (
-      message &&
-      isOwner(env, message.chat.id) &&
-      message.text &&
-      !message.text.startsWith("/") &&
-      message.reply_to_message?.text
-    ) {
-      const to = /· id (\d+)/.exec(message.reply_to_message.text)?.[1];
-      if (to) {
-        const reply = await sayCommand(env, `/say ${to} ${message.text}`);
-        await callTelegram(env.BOT_TOKEN, "sendMessage", { chat_id: message.chat.id, text: reply, parse_mode: "HTML" });
-      }
-    }
     // Всё, что люди пишут боту в личку (кроме команд), — владельцу, с id:
     // на любое такое сообщение можно ответить reply. Файлы-документы сюда не
     // входят: их бот уже пересылает сам вместе с «📥 Расписание…».
@@ -6829,11 +6839,11 @@ ${invite}`,
       (message.text ? !message.text.startsWith("/") && !["📅 Мои пары", "☀️ Сегодня", "🌙 Завтра"].includes(message.text) && !/^\s*я\s+староста[\s.!)]*$/i.test(message.text) : message.photo || message.voice || message.sticker || message.video)
     ) {
       {
-        const who = `${clickerName(message.from)}${message.from.username ? ` @${message.from.username}` : ""}`;
+        const who = sender(message.from,{html:true});
         await callTelegram(env.BOT_TOKEN, "sendMessage", {
           chat_id: env.OWNER_ID,
           parse_mode: "HTML",
-          text: `💬 ${escape(who)} · id ${message.from.id}\n\n${escape(message.text || message.caption || "(файл ниже)")}\n\n<i>Ответьте на это сообщение (reply) — уйдёт ему.</i>`,
+          text: `💬 ${who}\n\n${escape(message.text || message.caption || "(файл ниже)")}\n\n<i>Ответьте на это сообщение (reply) — уйдёт ему.</i>`,
         }).catch(() => {});
         if (!message.text) {
           await callTelegram(env.BOT_TOKEN, "forwardMessage", { chat_id: env.OWNER_ID, from_chat_id: message.chat.id, message_id: message.message_id }).catch(() => {});

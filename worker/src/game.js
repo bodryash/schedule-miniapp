@@ -1,3 +1,4 @@
+import {sender} from "./sender.js";
 /**
  * «Сессия 2048» — недельный турнир вузов внутри приложения.
  *
@@ -175,7 +176,7 @@ async function standings(env, limit = 3) {
     .bind(EVENT.id, limit)
     .all();
   const { results: players = [] } = await env.STATS.prepare(
-    "SELECT tg_id, name, fac, best, max_tile FROM game_best WHERE event = ? ORDER BY best DESC, updated LIMIT ?"
+    "SELECT b.tg_id, b.name, CASE WHEN u.id IS NULL THEN (SELECT username FROM people WHERE tg_id=b.tg_id LIMIT 1) ELSE u.username END AS username, b.fac, b.best, b.max_tile FROM game_best b LEFT JOIN users u ON u.id=b.tg_id WHERE b.event = ? ORDER BY best DESC, updated LIMIT ?"
   )
     .bind(EVENT.id, limit)
     .all();
@@ -290,7 +291,7 @@ export async function gameTick(env, notify, dm) {
     await notify?.(
       [
         `🏁 <b>${EVENT.title}</b> — итоги (медали у имён в Подслушке уже стоят):`,
-        ...players.map((p, i) => `${MEDALS[i]} ${escape(p.name)} · ${escape(p.fac)} · id <code>${p.tg_id}</code> — ${fmt(p.best)}`),
+        ...players.map((p, i) => `${MEDALS[i]} ${sender(p,{code:true})} · ${escape(p.fac)} — ${fmt(p.best)}`),
         facs[0] ? `🏆 Факультет: ${escape(facs[0].fac)}` : "",
       ].join("\n")
     ).catch(() => {});
@@ -335,6 +336,6 @@ export async function gameCommand(env, text = "") {
     ...(facs.length ? facs.map((f, i) => `${i + 1}. ${escape(f.fac)} — ${fmt(f.total)} (игроков ${f.players})`) : ["пока пусто"]),
     "",
     "<b>Игроки:</b>",
-    ...(players.length ? players.map((p, i) => `${i + 1}. ${escape(p.name)} · ${escape(p.fac)} — ${fmt(p.best)} · id <code>${p.tg_id}</code>`) : ["пока пусто"]),
+    ...(players.length ? players.map((p, i) => `${i + 1}. ${sender(p,{code:true})} · ${escape(p.fac)} — ${fmt(p.best)}`) : ["пока пусто"]),
   ].join("\n");
 }

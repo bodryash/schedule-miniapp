@@ -1,3 +1,4 @@
+import {sender} from "./sender.js";
 /**
  * Комментарии к парам: «начнём на 10 минут позже», «взять ноутбук».
  *
@@ -194,7 +195,7 @@ export async function commentsApi(env, action, body, user, notify) {
     const id = Number(body.id);
     if (!Number.isInteger(id) || id < 1) return fail("bad request");
     const comment = await env.STATS.prepare(
-      "SELECT id, grp, day, subject, tg_id, name, text, hidden, reports FROM comments WHERE id = ?"
+      "SELECT id, grp, day, subject, tg_id, name, username, text, hidden, reports FROM comments WHERE id = ?"
     )
       .bind(id)
       .first();
@@ -229,7 +230,7 @@ export async function commentsApi(env, action, body, user, notify) {
             [
               `⚠️ Комментарий №${id} скрыт после ${reports} жалоб.`,
               `${escape(comment.grp)} · ${escape(comment.subject)} · ${comment.day}`,
-              `${escape(comment.name)}: ${escape(comment.text)}`,
+              `${sender(comment,{html:true})}: ${escape(comment.text)}`,
             ].join("\n"),
             [[{ text: "Вернуть", callback_data: `cmr:${id}` }, { text: "Удалить", callback_data: `cmd:${id}` }]]
           );
@@ -336,7 +337,7 @@ async function resolveAuthor(env, token, findPerson) {
 }
 
 const authorLabel = (p) =>
-  [p.name, p.username ? `@${p.username}` : null, `id ${p.tg_id}`].filter(Boolean).join(" · ");
+  sender(p);
 
 /** /ban — возвращает { text, keyboard } для ответа владельцу. */
 export async function banCommand(env, text, findPerson) {
@@ -405,7 +406,7 @@ export async function bansList(env) {
     "",
     ...results.map(
       (b) =>
-        `⛔ <a href="tg://user?id=${b.tg_id}">${escape(b.name || `id ${b.tg_id}`)}</a>${b.username ? ` @${escape(b.username)}` : ""} · id ${b.tg_id} · ${b.until ? `до ${shortDate(b.until)}` : "навсегда"}${b.reason ? ` · ${escape(b.reason)}` : ""}`
+        `⛔ ${sender(b,{link:true})} · ${b.until ? `до ${shortDate(b.until)}` : "навсегда"}${b.reason ? ` · ${escape(b.reason)}` : ""}`
     ),
   ].join("\n");
 }
@@ -449,7 +450,7 @@ export async function listCommentsCommand(env, text) {
   } else if (/^\d{5,}$/.test(arg)) {
     where = "tg_id = ?";
     bind = [Number(arg)];
-    title = `id ${arg}`;
+    title = "по автору";
   } else if (arg) {
     let groups = [];
     try {
@@ -475,6 +476,7 @@ export async function listCommentsCommand(env, text) {
       .first(),
   ]);
 
+  if (where === "tg_id = ?") title = sender(results[0] || {tg_id:arg});
   const head = `<b>Комментарии: ${escape(title)}</b> — всего ${total.n}, авторов ${total.people}${
     total.n > LIST_LIMIT ? `, показаны последние ${LIST_LIMIT}` : ""
   }`;
@@ -493,7 +495,7 @@ export async function listCommentsCommand(env, text) {
   const blocks = results.map((c) => {
     // Ссылка на профиль работает и без @username.
     const mark = bannedIds.has(c.tg_id) ? " ⛔" : "";
-    const who = `<a href="tg://user?id=${c.tg_id}">${escape(c.name)}</a>${c.username ? ` @${escape(c.username)}` : ""} · id ${c.tg_id}${mark}`;
+    const who = `${sender(c,{link:true})}${mark}`;
     const lesson = `${escape(c.grp)} · ${escape(c.subject)} · пара ${c.day.slice(8, 10)}.${c.day.slice(5, 7)}`;
     const reports = c.reports && c.hidden !== 1 ? ` · жалоб ${c.reports}` : "";
     const body = c.text.length > 300 ? `${c.text.slice(0, 300)}…` : c.text;

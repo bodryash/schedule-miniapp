@@ -64,7 +64,7 @@ let before = await api("list", {}, 777, "Б", "bblame");
 const k0 = before.me?.karma ?? 0;
 await tg("/karma @bblame 25"); await settle();
 const reply = lastSent()[0]?.text || "";
-ok(/Выдал 25 кармы: @bblame/.test(reply), "владелец выдаёт карму по нику", reply);
+ok(/Выдал 25 кармы: Б · @bblame · id 777/.test(reply), "владелец выдаёт карму по нику", reply);
 let after = await api("list", {}, 777, "Б", "bblame");
 ok((after.me?.karma ?? 0) === k0 + 25, "карма выросла на 25", JSON.stringify(after.me));
 await tg("/karma @bblame -5"); await settle();
