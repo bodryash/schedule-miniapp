@@ -14859,7 +14859,6 @@ function revealSchedule() {
     rise(document.getElementById("ribbon"), 18, 3);
     rise(examBox?.firstElementChild, 32, 4);
     rise(els.days, 42, 5);
-    rise(document.getElementById("winter-recap"), 57, 5);
     rise(document.getElementById("nowcard"), 70, 6);
     rise(document.getElementById("pvn-offer"), 80, 6);
     for (const node of [...els.lessons.children].slice(0, 4)) rise(node, 90, 7);
