@@ -4046,7 +4046,7 @@ function ownDefaultTime(date) {
   return [clock(start), clock(Math.min(start + 60, 23 * 60 + 59))];
 }
 
-function openOwn(event, forDate = null) {
+function openOwn(event, forDate = null, interval = null) {
   if (!ownSheet) {
     ownSheet = el("div", "sheet-backdrop sheet-backdrop--input");
     ownSheet.hidden = true;
@@ -4241,7 +4241,7 @@ function openOwn(event, forDate = null) {
   ownSheet.querySelector(".own-when").textContent = label[0].toUpperCase() + label.slice(1);
   ownSheet.querySelector(".own-heading").textContent = event ? t("Своё дело") : t("Новое своё дело");
   ownSheet.querySelector(".own-title").value = event?.title || "";
-  const [startDefault, endDefault] = event ? [event.start, event.end] : ownDefaultTime(date);
+  const [startDefault, endDefault] = event ? [event.start, event.end] : interval || ownDefaultTime(date);
   ownSheet.querySelector(".own-start").value = startDefault;
   ownSheet.querySelector(".own-end").value = endDefault;
   ownSheet.querySelector(".own-where").value = event?.place || "";
@@ -6049,16 +6049,23 @@ function chosenMsu() {
   }
 }
 
+let storedPrefs, storedTenant;
 function tenantId() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}")?.tenant || DEFAULT_TENANT;
+    const stored = localStorage.getItem(STORAGE_KEY) || "{}";
+    if (stored !== storedPrefs) {
+      storedTenant = JSON.parse(stored)?.tenant || DEFAULT_TENANT;
+      storedPrefs = stored;
+    }
+    return storedTenant;
   } catch {
     return DEFAULT_TENANT;
   }
 }
 
 function tenant() {
-  return TENANTS.find((item) => item.id === tenantId()) || TENANTS[0];
+  const id = tenantId();
+  return TENANTS.find((item) => item.id === id) || TENANTS[0];
 }
 
 /** Есть ли у факультета возможность: МФК и «слово недели» — не у всех. */
@@ -6142,6 +6149,19 @@ async function restartWith(title, sub, next, apply) {
  * Список вузов: сначала тот, что запомнили с прошлого раза, — чтобы не
  * ждать сеть перед расписанием; свежий подтягиваем следом.
  */
+async function startupJson(file, timeout) {
+  const requests = window.__startData;
+  const started = requests?.get(file);
+  if (started) {
+    requests.delete(file);
+    const data = await started;
+    if (data) return data;
+  }
+  const response = await fetch(file, { cache: "no-cache", signal: requestTimeout(timeout) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
 async function loadTenants() {
   const apply = (list) => {
     if (Array.isArray(list) && list.length && list.every((item) => item?.id)) TENANTS = list;
@@ -6156,8 +6176,7 @@ async function loadTenants() {
   } catch {
     // Испорченная запись — возьмём из сети.
   }
-  const fresh = fetch("data/tenants.json", { cache: "no-cache", signal: requestTimeout(5000) })
-    .then((res) => (res.ok ? res.json() : null))
+  const fresh = startupJson("data/tenants.json", 5000)
     .then((list) => {
       if (!list) return;
       apply(list);
@@ -6169,7 +6188,8 @@ async function loadTenants() {
     })
     .catch(() => {});
   // Ждём сеть, только если выбранного факультета в памяти нет.
-  if (!cached || !TENANTS.some((item) => item.id === tenantId())) await fresh;
+  const chosen = tenantId();
+  if (!cached || !TENANTS.some(item => item.id === chosen)) await fresh;
 }
 
 /** Приписывает факультет к номерам групп — всем, кроме ФГП. */
@@ -7153,7 +7173,9 @@ function renderExamBanner() {
   }
   const next = sessionExams().find((e) => e.kind !== t("Консультация"));
   const days = next ? daysTill(next.day) : null;
-  if (!next || days > EXAM_BANNER_DAYS) {
+  // The selected day already contains the full event card. The red countdown
+  // remains a shortcut to the session sheet on every day.
+  if (!next || days > EXAM_BANNER_DAYS || (next.day === isoDate(dateOfDay(selectedDay)) && !prefs.teacher)) {
     examBox.replaceChildren();
     return;
   }
@@ -8314,13 +8336,21 @@ function renderRibbon() {
     return c;
   };
   const pairs = classCount;
-  const chips = [...examChips].map(([label, kind]) => chip(label, kind));
+  const chips = [];
+  const hasAssessment = examChips.size > 0;
   const [nextEvent] = sessionExams();
   if (nextEvent) {
-    const countdown = chip(nextEvent.kind + " " + tillLabel(daysTill(nextEvent.day)), "assessment");
+    const at = nextEvent.start || "?";
+    const same = nextEvent.day === date && examChips.delete(nextEvent.kind + " · " + at);
+    const label = nextEvent.kind + " " + tillLabel(daysTill(nextEvent.day)) + (same ? " · " + at : "");
+    const countdown = el("button", "chip chip--assessment session-shortcut", label);
+    countdown.type = "button";
     countdown.title = tr(nextEvent.subject);
-    chips.unshift(countdown);
+    countdown.setAttribute("aria-label", label + " · " + countdown.title + " · " + t("Сессия"));
+    countdown.addEventListener("click", () => { haptic("light"); openExams(); });
+    chips.push(countdown);
   }
+  for (const [label,kind] of examChips) chips.push(chip(label, kind));
   const today = isoDate(dateOfDay(selectedDay, selectedWeek)) === isoDate(new Date());
   // Неделя семестра и сессия — для дней без пар и после пар.
   const weeks = data.weeks || [];
@@ -8337,7 +8367,7 @@ function renderRibbon() {
       box.hidden = true;
       return;
     }
-    if (!examChips.size) chips.push(chip(selectedDay === 7 || selectedDay > 6 ? t("Выходной") : t("Пар нет"), "calm"));
+    if (!hasAssessment) chips.push(chip(selectedDay === 7 || selectedDay > 6 ? t("Выходной") : t("Пар нет"), "calm"));
     semester();
   } else {
     const from = list[0].start;
@@ -8438,7 +8468,7 @@ function renderNowCard() {
     const head = el("div", "nowcard-head");
     head.append(el("span", "nowcard-label", label), el("span", "nowcard-room", room));
     const timer = el("div", "nowcard-timer");
-    timer.append(el("b", null, leftText), el("span", null, until));
+    timer.append(el("b", /\d/.test(leftText) ? null : "timer-words", leftText), el("span", null, until));
     const nodes = [head, el("div", "nowcard-subject", subject), timer];
     if (mode === "now") {
       const bar = el("div", "nowcard-bar");
@@ -9004,6 +9034,12 @@ function initNowCard() {
     renderNowCard();
   }).observe(els.lessons, { childList: true });
   const box = document.getElementById("nowcard");
+  box?.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (!e.repeat) box.click();
+    }
+  });
   box?.addEventListener("click", () => {
     const card = box._card;
     if (!card || !document.body.contains(card)) return;
@@ -11186,6 +11222,14 @@ function renderPcAside() {
         showSchedule();
       });
       box.classList.add("pc-card--link");
+      box.tabIndex = 0;
+      box.setAttribute("role", "button");
+      box.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (!e.repeat) box.click();
+        }
+      });
       blocks.push(box);
     }
   }
@@ -12247,7 +12291,7 @@ async function loadTeacherNames() {
       .then((res) => (res.ok ? res.json() : {}))
       .catch(() => ({}));
   [TEACHER_NAMES, TEACHER_EMAILS] = await Promise.all([
-    get(dataFile("teacher_names.json")),
+    (tenantId() === DEFAULT_TENANT || tenantHas("teacherNames")) ? get(dataFile("teacher_names.json")) : {},
     tenantHas("emails") ? get(dataFile("teacher_emails.json")) : Promise.resolve({}),
   ]);
 }
@@ -12648,7 +12692,7 @@ function runSearch() {
 
       const head = el("div", "time");
       head.append(
-        el("span", "slot", t("{day}, {n} пара", { day: DAYS[lesson.day - 1], n: lesson.slot }))
+        el("span", "slot", lesson.slot ? t("{day}, {n} пара", { day: DAYS[lesson.day - 1], n: lesson.slot }) : [DAYS[lesson.day - 1], lesson.start].filter(Boolean).join(" · "))
       );
       if (bell) head.append(el("span", null, `${bell.start} – ${bell.end}`));
       if (lesson.week !== "all") {
@@ -14064,7 +14108,26 @@ function breakBetween(prev, next) {
     el("span", "gap-text", t(long ? "обед · {n} мин" : "перемена · {n} мин", { n: gap })),
     el("span", "gap-line")
   );
+  if (long) addPlanButton(node, end, start);
   return node;
+}
+
+function addPlanButton(node, from, to) {
+  if (!from || !to || !(minutes(to) > minutes(from))) return;
+  const date = dateOfDay(selectedDay);
+  if (ownEventsOn(date).some(e => minutes(e.start) < minutes(to) && minutes(e.end) > minutes(from))) return;
+  const label = dashboardCopy("Запланировать дело", "Plan an activity", "添加日程", "일정 추가");
+  const add = el("button", "interval-add", "+");
+  add.type = "button";
+  add.title = label;
+  add.setAttribute("aria-label", label + " · " + from + "–" + to);
+  add.addEventListener("click", e => {
+    e.stopPropagation();
+    haptic("light");
+    openOwn(null, date, [from,to]);
+  });
+  if (node.lastElementChild?.classList.contains("gap-line")) node.lastElementChild.before(add);
+  else node.append(add);
 }
 
 function renderWindow(slot, bell) {
@@ -14076,6 +14139,7 @@ function renderWindow(slot, bell) {
     // Время окна — чтобы оживить его, когда оно идёт сейчас.
     node.dataset.from = bell.start;
     node.dataset.to = bell.end;
+    addPlanButton(node, bell.start, bell.end);
   }
   return node;
 }
@@ -14280,7 +14344,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
 
   const head = el("div", "time");
   const range = slots.length > 1;
-  head.append(
+  if (assessment || first.slot) head.append(
     el(
       "span",
       "slot",
@@ -14713,40 +14777,35 @@ function revealSchedule() {
   const guard = setTimeout(finish, 1100);
   openingSchedule = true;
   try {
-    // Подложка светлой темы меняет цвет независимо от текста и карточек.
+    // Не меряем координаты всей страницы при запуске. В анимации участвуют
+    // только верхние блоки. Фон гаснет отдельно, без перерисовки текста.
     const root = document.documentElement;
-    // При повторном входе на html пока ещё белый фон заставки.
-    // Меряем фон страницы до первого кадра, как в rememberLook().
-    const cached = root.classList.contains("bg-root");
-    if (cached) root.classList.remove("bg-root");
-    const paint = getComputedStyle(document.body).backgroundColor;
-    if (cached) root.classList.add("bg-root");
-    if (/^#[c-f][0-9a-f][c-f][0-9a-f][c-f][0-9a-f]$/i.test(toHex(paint))) {
-      root.style.backgroundColor = paint;
-      root.classList.add("bg-root");
-      root.animate([{ backgroundColor: "#fff" }, { backgroundColor: toHex(paint) }],
-        { duration: 1000, easing: "cubic-bezier(.32,.18,.62,.92)" });
+    if (root.classList.contains("bg-root") && document.body.dataset.tone === "light") {
+      const wash = el("div", "launch-wash");
+      wash.setAttribute("aria-hidden","true");
+      document.body.prepend(wash);
+      const fade = wash.animate([{opacity:1},{opacity:0}], {
+        duration: 950, easing: "cubic-bezier(.33,.15,.4,1)", fill:"both"
+      });
+      fade.finished.then(() => wash.remove(), () => wash.remove());
     }
-    const blocks = [...page.children].filter(node => {
-      if (node.hidden || node.matches(".bar--schedule,.pc-aside,.menu-pop")) return false;
-      const rect = node.getBoundingClientRect();
-      return rect.height && rect.bottom > 0 && rect.top < innerHeight;
-    });
     for (const event of input) window.addEventListener(event, mute, { capture: true, passive: true });
     window.addEventListener("pagehide", finish);
-    // Все пары движутся вместе. Обновление данных внутри списка не запустит
-    // каскад заново. В шапке только мягкая дымка, без сдвига и затемнения.
-    if (els.dateLabel) effects.push(els.dateLabel.animate([
-      { textShadow: "0 0 3px color-mix(in srgb, currentColor 25%, transparent)" },
-      { textShadow: "0 0 3px transparent" }
-    ], { duration: 200, easing: "ease-out" }));
-    for (const node of blocks) {
-      const delay = node === els.lessons ? 95 : node.matches("#nowcard,#next") ? 65 : node === els.days ? 35 : 0;
+    const rise = (node, delay, y) => {
+      if (!node || node.hidden) return;
       effects.push(node.animate([
-        { opacity: .68, translate: "0 5px" },
+        { opacity: .7, translate: "0 " + y + "px" },
         { opacity: 1, translate: "0 0" }
-      ], { delay, duration: 290, easing: "cubic-bezier(.22,.42,.26,1)", fill: "backwards" }));
-    }
+      ], { delay, duration: 295, easing: "cubic-bezier(.2,.65,.25,1)", fill: "backwards" }));
+    };
+    rise(els.dateLabel, 0, 2);
+    rise(document.getElementById("ribbon"), 18, 3);
+    rise(examBox?.firstElementChild, 32, 4);
+    rise(els.days, 42, 5);
+    rise(document.getElementById("winter-recap"), 57, 5);
+    rise(document.getElementById("nowcard"), 70, 6);
+    rise(document.getElementById("pvn-offer"), 80, 6);
+    for (const node of [...els.lessons.children].slice(0, 4)) rise(node, 90, 7);
     const started = performance.now();
     haptic("light");
     secondPulse = setTimeout(() => {
@@ -15215,16 +15274,12 @@ async function init() {
       .catch(() => ({}));
   const subjects = LANG === "ru" ? Promise.resolve({}) : Promise.all([
     dictionary("data/subjects.json"),
-    tenantsReady.then(() => tenant().path ? dictionary(dataFile("subjects.json")) : {}),
+    tenantsReady.then(() => tenantHas("subjects") ? dictionary(dataFile("subjects.json")) : {}),
   ]).then(([common, own]) => ({ ...common, ...own }));
   const namesReady = tenantsReady.then(loadTeacherNames).catch(() => {});
   const mfkReady = tenantsReady.then(loadMfk);
   const scheduleReady = tenantsReady
-    .then(() => fetch(dataFile("schedule.json"), { cache: "no-cache", signal: requestTimeout(8500) }))
-    .then((response) => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    })
+    .then(() => startupJson(dataFile("schedule.json"), 8500))
     .then((schedule) => ({ schedule }), (error) => ({ error }));
   if (!(await canOpenTelegramApp())) return;
   // Заглушки-полоски убраны: пока грузится, закрывает заставка.
@@ -15948,41 +16003,6 @@ function syncHeadColor(force = false) {
   }
 }
 window.addEventListener("scroll", () => syncHeadColor(), { passive: true });
-/* Одна подсказка про свайп по бару — первый раз на телефоне. */
-(function swipeHint() {
-  const KEY = "schedule.barSwipeHint2";
-  try {
-    if (localStorage.getItem(KEY)) return;
-  } catch {
-    return;
-  }
-  if (!window.matchMedia?.("(max-width: 899px)").matches) return;
-  const show = () => {
-    const bar = document.getElementById("tabs");
-    const splash = document.getElementById("splash");
-    const splashUp = splash && splash.isConnected && !splash.hidden && getComputedStyle(splash).display !== "none" && Number(getComputedStyle(splash).opacity) > 0.05;
-    // Ждём, пока уйдёт заставка: иначе подсказка показывалась под ней и
-    // засчитывалась как увиденная.
-    if (!bar || bar.hidden || splashUp || openingSchedule || document.body.classList.contains("onboarding")) return setTimeout(show, 300);
-    try {
-      localStorage.setItem(KEY, "1");
-    } catch {}
-    const tip = el("div", "bar-hint");
-    tip.append(el("span", "bar-hint-hand", "⇆"), document.createTextNode(t("Листайте бар свайпом — так быстрее между разделами")));
-    document.body.append(tip);
-    bar.classList.add("bar-hint-nudge");
-    const hide = () => {
-      tip.classList.add("bar-hint--out");
-      bar.classList.remove("bar-hint-nudge");
-      setTimeout(() => tip.remove(), 300);
-    };
-    setTimeout(hide, 5000);
-    bar.addEventListener("pointerdown", hide, { once: true });
-    tip.addEventListener("click", hide);
-  };
-  show();
-})();
-
 
 /* Сколько человек из группы уже в :Расписании — в меню у «Позвать группу». */
 function showMembers() {
