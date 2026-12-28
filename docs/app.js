@@ -8214,7 +8214,7 @@ function initScrollChrome() {
   const syncMini = () => {
     const date = document.getElementById("date-label");
     const ribbon = document.getElementById("ribbon");
-    miniDate.textContent = (date?.querySelector(".date-new") || date)?.textContent.trim() || "";
+    miniDate.textContent = date?.dataset.target || date?.textContent.trim() || "";
     miniRibbon.replaceChildren(...(ribbon && !ribbon.hidden ? [ribbon.cloneNode(true)] : []));
     miniRibbon.firstChild?.removeAttribute("id");
   };
@@ -11434,17 +11434,16 @@ function pickDayFonts() {
   }
 }
 
-function fitDateLabel(text) {
-  const label = els.dateLabel;
-  label.style.fontSize = "";
-  const probe = el("span", "date-probe", text);
-  label.append(probe);
-  const room = label.clientWidth;
-  const need = probe.scrollWidth;
-  probe.remove();
-  if (!room || need <= room) return;
-  const base = parseFloat(getComputedStyle(label).fontSize);
-  label.style.fontSize = `${Math.max(17, Math.floor((base * room) / need))}px`;
+function fitDateLabel(){
+  const label=els.dateLabel;
+  if(!label)return;
+  const line=label.querySelector(".date-new strong") || label.querySelector("strong");
+  if(!line||!line.clientWidth)return;
+  label.style.removeProperty("--weekday-size");
+  if(line.scrollWidth>line.clientWidth){
+    const size=parseFloat(getComputedStyle(line).fontSize)*line.clientWidth/line.scrollWidth;
+    label.style.setProperty("--weekday-size",Math.max(16,Math.floor(size))+"px");
+  }
 }
 
 /** Шрифт шапки сменился или догрузился — ширина даты уже другая. */
@@ -11465,46 +11464,27 @@ function animateDayHeaderIn(node, direction) {
   );
 }
 
-function setDateLabel(text, direction) {
-  const label = els.dateLabel;
-  // Откуда уезжаем — дата, к которой ехали, а не текст целиком: при быстром
-  // листании в шапке ещё стоят обе надписи прошлого перехода, и склеенный
-  // из них текст давал три даты разом.
-  const from = label.dataset.target || label.textContent;
-  if (from === text) return;
+function setDateLabel(text,direction){
+  const label=els.dateLabel;
+  if(label.dataset.target===text)return;
   pickDayFonts();
-  label.dataset.target = text;
-  fitDateLabel(text);
-  // Прошлый переход не доиграл — обрываем его, чтобы надписи не копились.
-  for (const child of label.children) {
-    for (const running of child.getAnimations()) running.cancel();
-  }
-  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (!direction || reduce || !from) {
-    label.textContent = text;
-    return;
-  }
-  const old = el("span", "date-old", from);
-  const fresh = el("span", "date-new", text);
-  label.replaceChildren(old, fresh);
-  const shift = 22 * direction;
-  old.animate(
-    [
-      { transform: "translateX(0)", opacity: 1, filter: "blur(0)" },
-      { transform: `translateX(${-shift}px)`, opacity: 0, filter: "blur(2px)" },
-    ],
-    { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }
-  );
-  animateDayHeaderIn(fresh, direction)
-    .finished.catch(() => {})
-    .finally(() => {
-      if (label.contains(fresh)) label.textContent = text;
-    });
-  // Страховка: если анимация почему-то не доиграла (вкладка в фоне, браузер
-  // экономит), через полсекунды в шапке всё равно остаётся одна дата.
-  setTimeout(() => {
-    if (label.contains(fresh)) label.textContent = text;
-  }, 520);
+  const date=dateOfDay(selectedDay);
+  const weekday=date.toLocaleDateString(LOCALE,{weekday:"long"});
+  const fresh=el("span","date-new");
+  fresh.append(el("strong","",weekday[0].toLocaleUpperCase(LOCALE)+weekday.slice(1)),
+    el("small","",date.toLocaleDateString(LOCALE,{day:"numeric",month:"long"})));
+  const old=label.querySelector(".date-new");
+  label.dataset.target=text;
+  label.setAttribute("aria-label",text);
+  label.replaceChildren(fresh);
+  fitDateLabel();
+  if(!old||!direction||matchMedia("(prefers-reduced-motion:reduce)").matches)return;
+  old.className="date-old";
+  old.setAttribute("aria-hidden","true");
+  label.prepend(old);
+  const exit=old.animate([{opacity:1},{transform:"translateX("+(-15*direction)+"px)",opacity:0}],{duration:145,easing:"ease-out",fill:"forwards"});
+  exit.onfinish=()=>old.remove();
+  animateDayHeaderIn(fresh,direction);
 }
 
 function showSchedule() {
@@ -13721,7 +13701,7 @@ function initSwipe() {
     // Плашка праздника — кликер: тап у её края листал день, как в сторис.
     // Открыто окно — листать дни под ним нельзя, куда бы ни попал палец.
     if (document.body.classList.contains("sheet-open") || document.body.classList.contains("fm-open") || document.body.classList.contains("g2-open")) return;
-    if (event.target.closest?.(".days, button, .sheet, .event")) return;
+    if (event.target.closest?.(".days, button, .sheet, .event, .orbit-room[role=button]")) return;
     if (sheetOpen()) return;
     // Развёрнута пара (или ещё закрывается) — дни не листаются.
     if (lessonViewBusy()) return;
@@ -14505,8 +14485,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   }
 
   card.append(when, body);
-  // Аудитория — маленькой плашкой в правом нижнем углу, на одной линии со
-  // временем конца пары: низ карточки читается как «до скольких и где».
+  // Номер аудитории рядом с номером пары открывает карту.
   if (single && first.room) {
     card.classList.add("card--room");
     const badge = roomBadge(first.room);
@@ -14519,7 +14498,15 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
         openRoomMap(first.room);
       });
     }
-    card.append(badge);
+    badge.classList.remove("room-watermark");
+    badge.classList.add("orbit-room");
+    if(badge.hasAttribute("role")){
+      badge.tabIndex=0;
+      badge.addEventListener("keydown",e=>{
+        if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();badge.click()}
+      });
+    }
+    head.append(badge);
   }
   return card;
 }
