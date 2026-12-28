@@ -19,7 +19,7 @@ const pages={
     ["Кто в теневом бане","shadowbans"],["Выдать теневой бан","shadowban",[who],true],["Снять теневой бан","unshadowban",[who],true],["Номер страницы","shadowbans",[num+" страницы"]],
     ["Кто в обычном бане","blocks"],["Выдать обычный бан","block",["Укажи @ник, ID, группу или курс. Можно добавить срок в днях и причину. Без срока бан бессрочный."],true],["Снять обычный бан","unblock",["Кому открыть доступ? Укажи @ник, ID, группу или курс."],true],
     ["Писали боту","@bot"],["Открывали расписание","@app"],["Писали, но не открывали","@onlybot"],["Открывали, но не писали","@onlyapp"],
-    ["Найти человека","visits",[who]],["Старосты","@heads"],["Баны","@bans"]
+    ["Найти человека","visits",[who]],["Старосты","@heads"],["Баны","@bans"],["Диагностика уведомлений","visits",[who]]
   ]],
   heads:["Старосты",[]],
   bans:["🚫 Баны",[]],
@@ -64,11 +64,25 @@ const descriptions={
 const home=btn("⌂ Консоль","home");
 const nav=page=>[btn("‹ Назад",page),...(page==="home"?[]:[home])];
 let current;
+async function dashboard(db){
+  const now=Date.now(),since=now-86400000;
+  const count=async(sql,arg)=>{
+    try{return (await db.prepare(sql).bind(arg).first()).n}catch{return "—"}
+  };
+  const [drafts,waiting,heads,active,metrics]=await Promise.all([
+    count("SELECT count(*) n FROM intake_drafts WHERE expires>?",now),
+    count("SELECT count(*) n FROM intake_waiting WHERE expires>?",now),
+    count("SELECT count(*) n FROM starosta_requests WHERE status=?","new"),
+    count("SELECT count(DISTINCT tg_id) n FROM people WHERE tg_id>0 AND last>=?",new Date(since).toISOString()),
+    (async()=>{try{return await db.prepare("SELECT count(*) n,count(CASE WHEN status='уточнение' THEN 1 END) clarify,count(CASE WHEN status='сбой' THEN 1 END) failed,count(CASE WHEN topic='Подключение расписания' THEN 1 END) uploads FROM study_metrics WHERE at>=?").bind(since).first()}catch{return null}})()
+  ]);
+  return ["🎛 Консоль владельца","","Сейчас","Черновики на подтверждение · "+drafts,"В обработке или ждут данных · "+waiting,"Заявки старост · "+heads,"","За 24 часа","Открывали расписание · "+active,"Прислали материалов · "+(metrics?.uploads??"—"),"Обращения к помощнику · "+(metrics?.n??"—"),"Уточнения · "+(metrics?.clarify??"—")+"   Сбои модели · "+(metrics?.failed??"—")].join("\n");
+}
 function menu(page){
   const p=pages[page];
   if(!p)return ["🎛 Консоль владельца\nВыбери раздел",rows(roots.map(k=>btn(pages[k][0],k)))];
   const key=i=>btn(p[1][i][0],page+"."+i);
-  const layout=page==="people"?[[key(14),key(15)],[key(10)],[key(11)],[key(12)],[key(13)]]
+  const layout=page==="people"?[[key(14),key(15)],[key(17)],[key(10)],[key(11)],[key(12)],[key(13)]]
     :["regular","shadow","heads","bancomments","banforum"].includes(page)?p[1].map((_,i)=>[key(i)]):rows(p[1].map((_,i)=>key(i)));
   return [[p[0],descriptions[page]].filter(Boolean).join("\n\n"),[...layout,nav(parents[page]||"home")]];
 }
@@ -217,7 +231,8 @@ export async function ownerConsole(env,update,call,groupAction){
   if(data==="home"||Object.hasOwn(pages,data)){
     current=null;
     reportPages=null;
-    return show(...menu(data));
+    const [title,buttons]=menu(data);
+    return show(data==="home"?await dashboard(env.STATS):title,buttons);
   }
   const [page,n]=data?.split(".")||[];
   let s=current;

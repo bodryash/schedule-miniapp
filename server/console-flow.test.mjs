@@ -37,6 +37,15 @@ const back=()=>press("‹ Назад");
 const open=()=>request("🎛 Консоль");
 test("private owner console stays in the original message across commands, typed steps and nested menus",async()=>{
   await open();
+  assert.match(last.text,/За 24 часа/);
+  db.raw.exec("INSERT INTO users(id,name,username) VALUES(998877,'Preview','previewtest'); INSERT INTO reminders(tg_id,grp,updated,shift) VALUES(998877,'foo','2026',2)");
+  await press("👥 Пользователи");
+  await press("Диагностика уведомлений");
+  await request("@previewtest");
+  assert.match(last.text,/UTC\+5/);
+  assert.match(last.text,/нет занятий в сохранённом плане/);
+  await back();
+  await back();
   const root=last.reply_markup.inline_keyboard.flat();
   for(const b of root){
     await request(b);

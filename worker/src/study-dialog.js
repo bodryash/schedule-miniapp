@@ -57,9 +57,9 @@ function category(q){
   return "Другие вопросы";
 }
 let nextCleanup=0;
-export async function metric(db,q,channel,answer,follow=false,topic=""){
+export async function metric(db,q,channel,answer,follow=false,topic="",failed=false){
   const now=Date.now();
-  const status=/нет записей|не получилось|не удалось|недоступ|уточни|нужен свежий|выбери свою группу|попробуй через|лимит обновится/i.test(answer)?"уточнение":"ответ";
+  const status=failed?"сбой":/нет записей|не получилось|не удалось|недоступ|уточни|нужен свежий|выбери свою группу|попробуй через|лимит обновится/i.test(answer)?"уточнение":"ответ";
   await db.prepare("CREATE TABLE IF NOT EXISTS study_metrics(at INTEGER,topic TEXT,channel TEXT,status TEXT,follow INTEGER)").run();
   await db.prepare("INSERT INTO study_metrics VALUES(?,?,?,?,?)").bind(now,topic||category(q),channel,status,Number(follow)).run();
   if(now>nextCleanup){await db.prepare("DELETE FROM study_metrics WHERE at<?").bind(now-7*86400000).run();nextCleanup=now+3600000;}
