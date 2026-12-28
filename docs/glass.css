@@ -1,0 +1,74 @@
+/* Translucent surfaces over the current theme, no remote textures. */
+body{
+ --lg-pane:color-mix(in srgb,var(--bg) 69%,transparent);
+ --lg-edge:inset 0 1px 1px #fff9,inset 1px 0 1px #fff3,inset -1px -1px 1px #fff4,inset 0 -1px 2px #10204613;
+ --lg-shine:linear-gradient(147deg,#ffffff30 0%,#ffffff08 30%,transparent 62%,#ffffff16);
+ --lg-float:var(--lg-edge),0 9px 25px -9px #0c1c4233,0 2px 5px #1020440b;
+ --lg-tint:linear-gradient(165deg,#ffffff47,transparent 46%,#142d7614 80%,#ffffff26),color-mix(in srgb,var(--accent) 89%,transparent);
+ --lg-blur:blur(17px) saturate(155%);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ @media(max-width:899px){
+  body #tabs.tabs:not([hidden]),body #forum-fab.forum-fab{
+    background:var(--lg-shine),var(--lg-pane)!important;
+    -webkit-backdrop-filter:var(--lg-blur)!important;backdrop-filter:var(--lg-blur)!important;
+    box-shadow:var(--lg-float)!important;
+  }
+  body #forum-fab.forum-fab{background:var(--lg-tint)!important}
+  body #tabs.tabs .tab:not(.tab--on){color:color-mix(in srgb,var(--text) 79%,var(--bg))!important}
+
+  body #tabs.tabs .tabs-drop{
+    background:var(--lg-tint)!important;
+    box-shadow:var(--lg-edge),0 3px 9px -3px color-mix(in srgb,var(--accent) 46%,transparent)!important;
+    pointer-events:none;
+  }
+  #tabs.tabs.glass-live{
+    translate:var(--pull-x,0px) var(--pull-y,0px);
+    scale:var(--grow,1);
+  }
+  #tabs.tabs.glass-live #tabs-drop{
+    width:var(--lens-width)!important;
+    transform:translate3d(var(--lens-left),0,0) scaleY(var(--lens-y,1))!important;
+    transition:none!important;
+  }
+  #tabs.glass-live #tabs-drop::after{
+    content:"";position:absolute;inset:0;opacity:var(--lift,0);border-radius:inherit;
+    background:linear-gradient(155deg,#fff6,transparent 38%,transparent 65%,#fff4);
+    box-shadow:inset 0 0 0 1px #fffb,inset 0 -3px 7px #fff4;
+  }
+ }
+ @media(min-width:900px){
+   body #tabs.tabs{background:var(--lg-shine),var(--lg-pane)!important;box-shadow:inset -1px 0 #ffffff42,5px 0 32px #17204908!important}
+   body #tabs.tabs .tab.tab--on{background:var(--lg-shine),color-mix(in srgb,var(--accent) 13%,var(--card))!important;box-shadow:var(--lg-edge)!important}
+ }
+ body .menu-pop:not([hidden]),body .sheet-backdrop>.sheet:not(.donor-sheet){
+   background:var(--lg-shine),color-mix(in srgb,var(--card) 91%,transparent)!important;
+   box-shadow:var(--lg-edge),0 -6px 44px #08143220!important;
+ }
+ body .menu-pop:not([hidden]){-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+ body #schedule>.bar--schedule::before,body #week>.bar--schedule::before,body #deadlines>.bar--schedule::before,body #search>.bar::before{
+   background:radial-gradient(ellipse at 95% -25%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 67%),var(--lg-shine),color-mix(in srgb,var(--bg) 85%,transparent)!important;
+   box-shadow:var(--lg-edge),0 4px 20px #17204906!important;
+ }
+ body #pc-aside .pc-card,body #schedule #nowcard:not([hidden]){
+   background-image:var(--lg-shine),radial-gradient(ellipse at top right,color-mix(in srgb,var(--accent) 9%,transparent),transparent 70%);
+   box-shadow:var(--lg-edge),0 5px 18px -10px #15264620
+ }
+ body #schedule .bar-actions :is(button,.site-language),body #days .day:not(.active):not(.day--exam){
+   box-shadow:var(--lg-edge),0 3px 9px -5px #09204125;
+ }
+ body #days .day.active,body .sheet .form-actions .primary,#dl-chips .dl-chip--on{
+   background-image:linear-gradient(158deg,#ffffff38,transparent 60%,#ffffff12)!important;
+   box-shadow:var(--lg-edge),0 4px 12px -6px #14245150!important;
+ }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ body{--lg-pane:var(--bg);--lg-tint:var(--accent);--lg-blur:none;--lg-shine:linear-gradient(transparent,transparent)}
+ body .menu-pop:not([hidden]),body .sheet-backdrop>.sheet:not(.donor-sheet),body #schedule>.bar--schedule::before,body #week>.bar--schedule::before,body #deadlines>.bar--schedule::before,body #search>.bar::before{background:var(--card)!important}
+}
+
+@media(max-width:899px){#tabs.glass-live .tab{touch-action:pan-y}}
+@media(prefers-reduced-motion:no-preference){
+ .glass-press{animation:glow-press .36s ease-out}
+ @keyframes glow-press{0%{scale:1}30%{scale:.95;filter:brightness(1.08)}68%{scale:1.025}100%{scale:1}}
+}

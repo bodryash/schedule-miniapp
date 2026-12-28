@@ -16060,6 +16060,7 @@ function closeDonor() {
   bar.addEventListener("touchcancel", releaseSwipes, { passive: true });
   bar.addEventListener("pointerup", (e) => {
     if (!start || e.pointerId !== start.id) return;
+    if (bar.classList.contains("glass-live")) { start = null; return; }
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     const quick = performance.now() - start.at < 600;
