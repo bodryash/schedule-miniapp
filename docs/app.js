@@ -11487,6 +11487,8 @@ function setDateLabel(text, direction) {
 }
 
 function showSchedule() {
+  const digest=document.querySelector(".day-digest");
+  if(digest&&digest.dataset.group!==String(activeGroup()?.id))digest.remove();
   const group = activeGroup();
   if (!group) return showPicker();
 
@@ -11942,6 +11944,58 @@ function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(
     const label = groups.length === 1 ? t("Группа {g}", { g: list }) : t("Группы: {list}", { list });
     return { ...l, note: [label, l.note].filter(Boolean).join(" · ") };
   });
+}
+
+function showScheduleDigest(group){
+  if(!group||group.teacher||group.planner||activeGroup()?.id!==group.id||
+     notices.group!==group.id||notices.pending||prefs.mfk?.length&&!MFK_LIST)return;
+  const key="schedule.digest.1."+JSON.stringify([tg?.initDataUnsafe?.user?.id||"web",prefs.tenant,group.id]);
+  const filter=JSON.stringify([prefs.pick,prefs.electives,prefs.main,prefs.mainGroup,prefs.lang2,prefs.lang2Group,prefs.lang3,prefs.military,prefs.mfk,prefs.mfkSlot,prefs.pe,prefs.rki,prefs.study]);
+  const days={},diff=[],copy=dashboardCopy;
+  const first=(baseDate.getDay()+6)%7;
+  for(let n=first;n<first+14;n++){
+    const d=n%7+1,w=Math.floor(n/7),date=isoDate(dateOfDay(d,w));
+    days[date]=lessonsWithTimes(group,d,w).filter(x=>!x.cancelled).map(({lesson:l,start,end})=>({
+      subject:l.subject,start,end,room:l.room||"",teacher:l.teacher||""
+    }));
+  }
+  const prev=JSON.parse(localStorage.getItem(key)||"null");
+  if(prev?.filter===filter)for(const [date,list] of Object.entries(days)){
+    if(!prev.days[date])continue;
+    const old=prev.days[date].slice(),added=[];
+    for(const entry of list){
+      const i=old.findIndex(x=>JSON.stringify(x)===JSON.stringify(entry));
+      if(i>=0)old.splice(i,1);else added.push(entry);
+    }
+    for(const item of added){
+      const i=old.findIndex(x=>x.subject===item.subject);
+      diff.push([date,i<0?null:old.splice(i,1)[0],item]);
+    }
+    for(const item of old)diff.push([date,item,null]);
+  }
+  localStorage.setItem(key,JSON.stringify({filter,days}));
+  if(!diff.length)return;
+  const panel=el("details","day-digest"),head=el("summary","");
+  head.append(el("strong","",copy("Что изменилось","What changed","日程变化","변경 사항")),el("b","",String(diff.length)),el("span","","⌄"));
+  panel.dataset.group=group.id;
+  panel.append(head);
+  for(const [date,before,after] of diff){
+    const line=el("div",""),item=after||before;
+    const label=new Date(date+"T12:00").toLocaleDateString(LOCALE,{day:"numeric",month:"short"});
+    line.append(el("strong","",label+" · "+tr(item.subject)));
+    const time=x=>[x.start,x.end].filter(Boolean).join("–");
+    const describe=x=>[time(x),x.room,x.teacher].filter(Boolean).join(" · ");
+    const changes=[];
+    if(before&&after){
+      for(const [field,read] of [[copy("Время","Time","时间","시간"),time],[copy("Аудитория","Room","教室","강의실"),x=>x.room],[copy("Преподаватель","Teacher","教师","교수"),x=>x.teacher]]){
+        if(read(before)!==read(after))changes.push(field+" · "+(read(before)||"?")+" → "+(read(after)||"?"));
+      }
+    }else changes.push([after?copy("Добавлено","Added","新增","추가"):copy("Снято с расписания","Removed","已移除","일정에서 제외"),describe(item)].filter(Boolean).join(" · "));
+    for(const text of changes)line.append(el("span","",text));
+    panel.append(line);
+  }
+  els.lessons.before(panel);
+  panel.ontoggle=()=>haptic("select");
 }
 
 function pinPartnerOffer(){
@@ -15531,6 +15585,7 @@ async function init() {
   // дополнительные данные остаётся прежний общий лимит 100 мс.
   const group = activeGroup();
   const updatesReady = group && !group.teacher && !group.planner ? loadNotices(group) : null;
+  if(updatesReady)Promise.all([updatesReady,mfkReady]).then(()=>showScheduleDigest(group)).catch(()=>{});
   const styled = await Promise.race([window.__cssReady, new Promise(r => setTimeout(() => r(false), 8000))]);
   if (styled === false) return fail(t("Не удалось загрузить расписание. Попробуйте позже."));
   if (group) {

@@ -1,3 +1,13 @@
+.day-digest{background:var(--card);color:var(--text);border-radius:18px;margin:8px 0;overflow:hidden}
+.day-digest summary{cursor:pointer;display:flex;align-items:center;gap:9px;padding:13px 16px;list-style:none;font-size:15px}
+.day-digest summary::-webkit-details-marker{display:none}
+.day-digest summary b{font-size:13px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:15px;padding:3px 8px}
+.day-digest summary span{margin-left:auto;transition:transform .2s}
+.day-digest[open] summary span{transform:rotate(180deg)}
+.day-digest div{border-top:1px solid color-mix(in srgb,var(--text) 8%,transparent);padding:12px 0;margin:0 16px;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
+.day-digest div span{display:block;margin-top:4px;color:color-mix(in srgb,var(--text) 76%,var(--card))}
+@media(prefers-reduced-motion:no-preference){.day-digest[open] div{animation:digest-in .22s ease-out both}}
+@keyframes digest-in{from{opacity:0;transform:translateY(-4px)}}
 /* A short action row leaves the room tap target clear without a blank footer. */
 #schedule #lessons .card.card--room:has(> .room-watermark):has(.lesson-tools .abs-toggle):not(:has(.lesson-tool)) .card-body {padding-bottom:2px}
 #schedule #lessons .card .card-body {gap:3px}
