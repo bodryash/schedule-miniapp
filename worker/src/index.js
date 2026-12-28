@@ -2404,10 +2404,10 @@ async function sendReminders(env) {
   return deliverReminders(env, outgoing, now);
 }
 
-async function reminderSchedule(env, now, shift, morning) {
+async function reminderSchedule(env, now, shift, morning, inspect=null) {
   // Select only IDs with an actual time window. Apply the send limit after
   // filtering the calendar, so stale records cannot starve the remaining IDs.
-  const { results: people = [] } = await env.STATS.prepare(
+  const { results: people = [] } = inspect ? {results:[inspect]} : await env.STATS.prepare(
     `SELECT DISTINCT r.tg_id,r.grp,r.updated,r.before,r.wake,r.morning
      FROM reminder_plan p JOIN reminders r ON r.tg_id=p.tg_id
      WHERE p.day=?1 AND r.shift=?2 AND (
@@ -2971,6 +2971,37 @@ async function groupLabel(grp) {
 }
 
 /** /visits — что известно о заходах одного человека. Только владельцу. */
+async function reminderPreview(env,id){
+  const db=env.STATS;
+  const r=await db.prepare("SELECT * FROM reminders WHERE tg_id=?").bind(id).first();
+  if(!r)return "Нет подписки на напоминания о парах.";
+  const now=moscowNow(r.shift),zone=3+r.shift;
+  const lines=["<b>Уведомления о занятиях</b>",escape(r.grp||"Группа не выбрана")+" · UTC"+(zone>=0?"+":"")+zone+" · "+now.hhmm,
+    "Утром "+(r.morning?"07:30":"выкл")+" · До пары "+(r.before?r.before+" мин":"выкл")+" · Выход "+(r.wake?r.wake+" мин":"выкл")];
+  for(const offset of [0,1]){
+    const day=new Date(Date.parse(now.day)+offset*86400000).toISOString().slice(0,10);
+    const [p]=await reminderSchedule(env,{...now,day},r.shift,false,r);
+    const prefix=offset?"Завтра":"Сегодня";
+    const marks=await db.prepare("SELECT key FROM reminder_sent WHERE tg_id=? AND key LIKE ?").bind(id,day+"|%").all();
+    const logged=marks.results.map(x=>x.key.split("|")[1]).filter(x=>/^(morning|wake|\d\d:\d\d)$/.test(x));
+    if(logged.length)lines.push("Отмечено в журнале · "+logged.map(x=>({morning:"утро",wake:"выход"}[x]||x)).join(", "));
+    if(!p){
+      const row=await db.prepare("SELECT count(*) n FROM reminder_plan WHERE tg_id=? AND day=?").bind(id,day).first();
+      lines.push(prefix+" · "+(row.n?"занятия исключены календарём или отменами":"нет занятий в сохранённом плане"));
+      continue;
+    }
+    const upcoming=[];
+    const add=(minute,key,name)=>{
+      if(!p.delivered(key)&&minute>=(offset?0:now.minutes)&&minute<1440)
+        upcoming.push(new Date(minute*60000).toISOString().slice(11,16)+" "+name);
+    };
+    if(r.morning)add(MORNING_FROM,"morning","утро");
+    if(r.wake)add(p.lessons[0].at-r.wake,"wake","выход");
+    if(r.before)for(const lesson of p.lessons)add(lesson.at-r.before,lesson.start,"к "+lesson.start);
+    lines.push(prefix+" · "+p.lessons[0].start+" "+escape(p.lessons[0].subjects.join(", ").slice(0,85)), "План · "+(upcoming.sort().join(", ")||"нет оставшихся напоминаний"));
+  }
+  return lines.join("\n");
+}
 async function visitsReport(env, who) {
   if (!who) return VISITS_HELP;
   const person = await findPerson(env, who);
@@ -2986,6 +3017,7 @@ async function visitsReport(env, who) {
   const nick = known.username || person.username || "";
   const lines = [
     sender({name, username:nick, id}, {code:true}),
+    await reminderPreview(env,id).catch(()=>"Диагностика уведомлений временно недоступна."),
   ];
   if (!rows.length) {
     lines.push("", "Расписание не открывал — только писал боту.");
@@ -2995,9 +3027,6 @@ async function visitsReport(env, who) {
   const first = rows.reduce((min, r) => (r.first < min ? r.first : min), rows[0].first);
   lines.push(`Первый заход: ${whenMsk(first)}`, `Последний заход: ${whenMsk(known.last)}`);
 
-  const remind = await env.STATS.prepare("SELECT morning, before FROM reminders WHERE tg_id = ?").bind(id).first();
-  const on = [remind?.morning ? "утром" : "", remind?.before ? `за ${remind.before} мин до пары` : ""].filter(Boolean);
-  lines.push(`Напоминания: ${on.length ? on.join(", ") : "выключены"}`);
   const source = await env.STATS.prepare("SELECT label FROM sources WHERE tg_id = ? LIMIT 1").bind(id).first().catch(() => null);
   if (source?.label) lines.push(`Пришёл по метке: <code>${escape(source.label)}</code>`);
   const theme = await env.STATS.prepare("SELECT theme FROM themes WHERE target = ?").bind(`user:${id}`).first();
@@ -3886,8 +3915,9 @@ export async function handleStudyChat(env,m,preview) {
   if(!explicit && /^(добавь|подключи|измени|отправь|обнови)\s+(?:мне\s+)?(?:расписание|факультет|группу|вуз|сессию)/i.test(q))return false;
   const listOnly=/^(?:мои дела|покажи (?:мои )?дела)[.!?]*$/i.test(q);
   const task=listOnly || /^(?:пожалуйста[,\s]+)?(?:добавь|создай|запиши|запланируй|поставь|перенеси|перенести|сдвинь|поменяй|измени|удали|убери|отмени|переименуй|мои дела|покажи мои дела|покажи дела|добавить|удалить)(?:\s|$)/i.test(q);
+  let modelFailed=false;
   const send=async (answer,key,suffix=sign)=>{
-    if(!owner)await metric(env.STATS,q,channel,answer,input!==q||Boolean(previous.history)).catch(()=>{});
+    if(!owner)await metric(env.STATS,q,channel,answer,input!==q||Boolean(previous.history),undefined,modelFailed).catch(()=>{});
     if(group) {
       const delivery=await callTelegram(env.BOT_TOKEN,"sendMessage",{
         chat_id:m.chat.id, message_thread_id:m.message_thread_id,
@@ -3968,6 +3998,7 @@ export async function handleStudyChat(env,m,preview) {
   const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
   const local=await studyRoute({},normalized);
   const respond=async r=>{
+    if(!r)modelFailed=true;
     if(r?.intent==="python_calculator")return send(calculatorReply,null,"");
     if(group && r && r.intent!=="help") return send(privateHint);
     if(task && r?.intent==="plan"){
