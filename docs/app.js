@@ -13205,11 +13205,11 @@ async function openForum(opts) {
     const done = () => (--left === 0 ? resolve() : null);
     const css = document.createElement("link");
     css.rel = "stylesheet";
-    css.href = `forum.css?v=${v}`;
+    css.href = `forum.css?ny=1&v=${v}`;
     css.onload = done;
     css.onerror = reject;
     const js = document.createElement("script");
-    js.src = `forum.js?lang=2&v=${v}`;
+    js.src = `forum.js?lang=3&v=${v}`;
     js.onload = done;
     js.onerror = reject;
     document.head.append(css, js);
