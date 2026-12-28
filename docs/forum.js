@@ -516,7 +516,7 @@
     const chal = document.createElement("section");
     chal.className = "fm-chal";
     chal.hidden = true;
-    wrap.append(segwrap, lock, gameBanner, chal, prompt, feed, tail);
+    wrap.append(segwrap, lock, holidayRules(), gameBanner, chal, prompt, feed, tail);
     // Компьютер — как соцсеть: слева навигация и «Написать», справа колонка
     // с заданием дня и правилами. На телефоне этих блоков нет (скрыты стилями).
     const write = document.createElement("button");
@@ -682,7 +682,9 @@
     } else {
       load(true, { silent: true });
     }
-    if (store(KEY.rules) !== "1") setTimeout(() => openRules(true), 700);
+    if (store(KEY.rules) !== "1") setTimeout(() => {
+      if (S.open && !Object.values(S.sheets).some(sheet => sheet?.isOpen)) openRules(true);
+    }, 700);
     if (opts.thread) setTimeout(() => openThread({ id: opts.thread }, { mark: opts.reply || "post" }), 450);
   }
 
@@ -777,6 +779,7 @@
   }
 
   function back() {
+    if(S.sheets.holiday?.isOpen)return S.sheets.holiday.close();
     if (T.open) closeThread();
     else closeForum();
   }
@@ -845,6 +848,46 @@
   }
 
   const segTop = () => S.segwrap.offsetTop;
+
+  function holidayRules(){
+    const l=dashboardCopy;
+    const label=l("Правила акции","Contest rules","活动规则","이벤트 규칙");
+    const title=l("Новогодний конкурс","New Year contest","新年活动","새해 이벤트");
+    const button=el("button","fm-holiday");
+    button.type="button";
+    button.setAttribute("aria-haspopup","dialog");
+    const copy=el("span","");
+    copy.append(el("strong","",title),el("small","",label+"  ›"));
+    const gift=el("span","fm-holiday-gift","🎁");
+    gift.setAttribute("aria-hidden","true");
+    button.append(gift,copy,el("b","",l("до 31 дек.","Dec 31","12月31日","12월 31일")));
+    button.onclick=()=>{
+      haptic("light");
+      const sheet=S.sheets.holiday ||= makeSheet("sheet--holiday");
+      sheet.sh.setAttribute("aria-label",label);
+      const head=el("div","sheet-top"),close=el("button","sheet-x","×");
+      close.type="button";
+      close.setAttribute("aria-label",t("Закрыть"));
+      close.onclick=sheet.close;
+      head.append(el("h2","",label),close);
+      const intro=el("p","holiday-prize",l("Автор поста с самым большим числом голосов сможет поздравить всех пользователей бота с Новым годом.","The author of the most upvoted post can send a New Year greeting to all bot users.","获得最多赞的帖子作者可以向所有机器人用户发送新年祝福。","추천을 가장 많이 받은 글의 작성자가 모든 봇 사용자에게 새해 인사를 전할 수 있어요."));
+      const list=el("ol","");
+      for(const text of [
+        l("Участвовать может каждый. Напишите пост в Подслушке. Учитываются только голоса «за» до 18:00 мск 31 декабря 2026 года.","Anyone can post in the feed. Only upvotes before 18:00 Moscow time on December 31, 2026 count.","所有人均可发帖参加。仅统计莫斯科时间 2026 年 12 月 31 日 18:00 前的赞。","누구나 게시판에 글을 올려 참여할 수 있어요. 모스크바 시간 2026년 12월 31일 18시 전까지 받은 추천만 집계해요."),
+        l("Накрутка запрещена. За нарушение правил команда может снять участника с конкурса.","No vote manipulation. Rule violations may lead to disqualification.","禁止刷票。违规者可能被取消资格。","추천 조작은 금지되며 규칙을 위반하면 실격될 수 있어요."),
+        l("Победителю нужно прислать боту поздравление до 22:00 мск 31 декабря. Только текст, до 500 символов.","Send the greeting to the bot by 22:00 Moscow time on December 31. Text only, up to 500 characters.","获胜者须在莫斯科时间 12 月 31 日 22:00 前向机器人发送纯文字祝福，最多 500 个字符。","당선자는 모스크바 시간 12월 31일 22시까지 봇에 500자 이내의 텍스트를 보내 주세요."),
+        l("Без мата, оскорблений, рекламы, ссылок, политической агитации и чужих личных данных.","No profanity, insults, ads, links, political campaigning or other people’s personal data.","不得包含脏话、侮辱、广告、链接、政治宣传或他人个人信息。","욕설, 모욕, 광고, 링크, 정치 선전, 타인의 개인정보는 금지돼요."),
+        l("Рассылка только после одобрения команды :Расписания. Мы можем попросить изменить текст или отказать в публикации.","The :Schedule team must approve the greeting before sending it. We may request edits or decline publication.","祝福须经 :Schedule 团队审核后才能群发。我们可能要求修改或拒绝发布。",":Schedule 팀이 승인한 메시지만 발송돼요. 수정 요청이나 게시 거절이 가능해요."),
+        l("Если к 22:00 подходящего текста нет, право поздравить всех переходит к следующему участнику по числу голосов.","If no suitable greeting is received by 22:00, the next highest-ranked participant gets the opportunity.","若 22:00 前未收到符合要求的祝福，则由下一位得票最高的参与者接替。","22시까지 적합한 메시지가 없으면 다음 순위 참가자에게 기회가 넘어가요.")
+      ])list.append(el("li","",text));
+      fill(sheet.sh,head,intro,list);
+      sheet.open();
+      sheet.sh.scrollTop=0;
+      close.focus({preventScroll:true});
+      sheet.sh.onkeydown=e=>{if(e.key==="Escape"){e.stopPropagation();sheet.close()}};
+    };
+    return button;
+  }
 
   /** Плашка турнира «Сессия 2048» над лентой — пока он идёт. */
   function renderGameBanner() {
