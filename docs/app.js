@@ -8358,7 +8358,10 @@ function renderRibbon() {
   const term = teachingPeriod();
   const daysLeft = term.to ? Math.ceil((new Date(`${term.to}T23:59:59`) - new Date()) / 86400000) : null;
   const semester = () => {
-    if (daysLeft !== null && daysLeft <= 0) return chips.push(chip(t("Семестр кончился"), "calm"));
+    if (daysLeft !== null && daysLeft <= 0) {
+      if (!outsideClasses(date) || els.weekLabel.hidden) chips.push(chip(t("Семестр кончился"), "calm"));
+      return;
+    }
     if (!nextEvent && daysLeft !== null && daysLeft <= 14) return chips.push(chip(t("Сессия через {d} дн.", { d: daysLeft }), "warn"));
     if (wIndex >= 0) chips.push(chip(t("Неделя {k} из {n}", { k: wIndex + 1, n: weeks.length })));
   };
