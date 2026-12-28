@@ -17,6 +17,13 @@ test("owner commands require one private click and verified recipient",async()=>
    return {message:m,from:m.from,data:log.at(-1).reply_markup.inline_keyboard[0][0].callback_data};
  };
  assert.equal(await ownerDraft(env,{...m,from:{id:11}},"забань @student",api),false);
+ const changed=await draft("Напиши в лс @student: Тест");
+ const find=api.findPerson;
+ api.findPerson=async()=>({tg_id:987650});
+ await ownerClick(env,changed,api);
+ assert.match(log.at(-1).text,/Получатель изменился/);
+ assert.equal(log.some(p=>p.chat_id===987654&&p.text),false);
+ api.findPerson=find;
  const cb=await draft("Напиши в группу Гидычи: Привет");
  await ownerClick(env,{...cb,from:{id:22}},api);
  assert.equal(log.filter(p=>p.chat_id===-123&&p.text).length,0);

@@ -4030,6 +4030,9 @@ export async function handleStudyChat(env,m,preview) {
     const typing=setInterval(signalTyping,4000);
     const start=Math.max(Date.now(),reservedUntil);
     reservedUntil=start+3000;
+    // The polling server serializes follow-ups until the answer has entered dialog memory.
+    let completeReply;
+    const replied=new Promise(resolve=>{completeReply=resolve});
     function run(){
       if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
       studyRoute(env,q,Date.now(),task,task?[]:previous.history,!group?id:null).catch(()=>null).then(async route=>{
@@ -4040,9 +4043,10 @@ export async function handleStudyChat(env,m,preview) {
             .bind(id,usageDay).run().catch(()=>{});
         }
         return respond(route);
-      }).catch(()=>console.warn("Study reply failed")).finally(()=>pendingStudy.delete(id));
+      }).catch(()=>console.warn("Study reply failed")).finally(()=>{pendingStudy.delete(id);completeReply()});
     }
     setTimeout(run,Math.max(0,start-Date.now()));
+    if(env.orderedStudy)await replied;
   } catch(error) {pendingStudy.delete(id);throw error;}
   return true;
 }
@@ -6165,7 +6169,8 @@ ${invite}`,
       }
     }
     if(!human && message?.voice && message.chat.type==="private" && message.from?.id && !message.forward_origin && !message.caption && !(message.reply_to_message && isOwner(env,message.from.id))){
-      void handleVoice(env,message).catch(()=>console.warn("Voice processing failed"));
+      const voiceReply=handleVoice(env,message).catch(()=>console.warn("Voice processing failed"));
+      if(env.orderedStudy)await voiceReply;
       return new Response("ok");
     }
     if (!human && await handleStudyChat(env,message).catch(async()=>{
