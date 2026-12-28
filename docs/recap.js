@@ -493,24 +493,9 @@ window.WinterRecap=(()=>{
     if(wait>0)setTimeout(()=>{armed=false;document.removeEventListener("visibilitychange",check);midnight()},Math.min(wait+30,86400000));
   }
   function mount(group){
-    const host=document.getElementById("winter-recap");
-    if(!host)return;
-    host.hidden=!season()||!group||!!group.teacher||!!prefs.planner||!data?.weeks?.length;
     if(season())midnight();
     document.body.classList.toggle("wr-season",season());
-    if(host.hidden)return;
-    if(!host.children.length){
-      const mark=el("button","wr-mark wr-cap",":P");
-      mark.setAttribute("aria-label",L("Нажми пять раз","Tap five times","点按五次","다섯 번 누르세요"));
-      mark.onclick=gift;
-      const b=el("button","wr-launch"),inner=el("span");
-      inner.append(el("strong","",title()),el("small","",L("С сентября по декабрь","September to December","九月至十二月","9월부터 12월까지")+"  ·  2026"));
-      b.innerHTML=icon("arrow");b.prepend(inner);host.append(mark,b);
-      b.onclick=()=>{
-        const s=stats(activeGroup());
-        open(s.count?slides(s):[{label:title(),value:"2027",caption:L("За семестр нет данных","No semester data","暂无学期数据","학기 데이터가 없어요"),sub:L("Пусть в новом году будет больше свободного времени!","Here’s to more free time!","祝你有更多自由时间！","새해에는 여유가 가득하기를!")}]);
-      };
-    }
+    if(!season()||!group||group.teacher||prefs.planner||!data?.weeks?.length)return;
     const brand=document.querySelector(".web-brand-mark");
     if(brand&&!brand.classList.contains("wr-cap")){
       brand.classList.add("wr-cap");brand.addEventListener("click",gift);
