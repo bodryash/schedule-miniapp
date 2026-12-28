@@ -152,3 +152,99 @@ body[data-tone="dark"] #schedule .nowcard--assessment .nowcard-subject {color:#f
   #nowcard:active,.onboard-option:active {scale:.987}
   #lessons .interval-add:active {scale:.92}
 }
+
+/* Sheet motion: only the surface moves. Keep one dim layer throughout dismissal. */
+.sheet-backdrop .sheet.sheet-dragged{animation:none!important}
+.sheet-backdrop:not(.sheet-swiped){
+  --panel-in:sheet-glide;--panel-out:sheet-leave;
+  background:rgba(10,14,26,.4);
+  -webkit-backdrop-filter:blur(4px)!important;backdrop-filter:blur(4px)!important;
+  transition:none;
+}
+.sheet-backdrop:not(.sheet-swiped):not(.sheet-backdrop--out){animation:veil-in 200ms ease-out backwards!important}
+.sheet-backdrop.sheet-backdrop--out:not(.sheet-swiped){animation:veil-out 255ms ease-in forwards!important;pointer-events:none}
+.sheet-backdrop:not(.sheet-swiped):not(.sheet-backdrop--out)>.sheet:not(.sheet-dragged){
+  animation:var(--panel-in) 335ms cubic-bezier(.2,.82,.23,1) backwards!important
+}
+.sheet-backdrop.sheet-backdrop--out:not(.sheet-swiped)>.sheet{animation:var(--panel-out) 255ms cubic-bezier(.4,0,.78,.32) forwards!important}
+@keyframes veil-in{from{opacity:0}}
+@keyframes veil-out{to{opacity:0}}
+@keyframes sheet-glide{from{transform:translate3d(0,100%,0)}to{transform:translate3d(0,0,0)}}
+@keyframes sheet-leave{to{transform:translate3d(0,104%,0)}}
+@keyframes panel-in{from{opacity:0;transform:translate3d(0,20px,0) scale(.975)}}
+@keyframes panel-out{to{opacity:0;transform:translate3d(0,16px,0) scale(.98)}}
+.sheet-backdrop--input:not(.sheet-swiped){--panel-in:panel-in;--panel-out:panel-out}
+@media(min-width:900px){
+  .sheet-backdrop:not(.sheet-swiped){--panel-in:panel-in;--panel-out:panel-out}
+}
+.sheet-backdrop .sheet .form-actions button:disabled{opacity:.55}
+.sheet-backdrop .sheet :is(.note-area,#hw-text){width:100%;resize:vertical;max-height:38dvh}
+.sheet-backdrop .sheet .form-actions .primary{font-weight:650}
+.sheet-backdrop>.sheet .sheet-fade{margin-bottom:-34px}
+.sheet-backdrop>.sheet{scroll-padding-block:20px;overscroll-behavior-y:contain}
+.sheet-backdrop .sheet-x{min-width:36px;min-height:36px;flex-shrink:0;transition:background .15s,scale .15s}
+.sheet-backdrop .sheet :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){
+  scroll-margin-block:10px;min-width:0;max-width:100%;box-sizing:border-box;
+  transition:background-color .18s,border-color .18s,box-shadow .18s
+}
+.sheet-backdrop .sheet :is(input,textarea,select):focus-visible{
+  outline:2px solid var(--accent);outline-offset:1px
+}
+@media(pointer:coarse){
+  .sheet-backdrop .sheet :is(input[type=text],input:not([type]),textarea,select){font-size:16px}
+}
+.sheet-backdrop .sheet :is(.poll-field,.own-title,.own-where,textarea:not(#cm-text),#q-find,#q-name){
+  border:1px solid color-mix(in srgb,var(--text) 8%,transparent);border-radius:15px;
+  background:color-mix(in srgb,var(--text) 4%,var(--card));color:var(--text);font-size:16px;
+  padding:12px 13px;line-height:1.35;min-height:46px
+}
+.sheet-backdrop .sheet :is(.poll-field,.own-title,.own-where,textarea):focus{
+  background:var(--card);outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)
+}
+.sheet-backdrop .sheet :is(input,textarea)::placeholder{color:color-mix(in srgb,var(--text) 56%,transparent);opacity:1}
+#dl-sheet .sheet,.sheet-backdrop .sheet--own{
+  background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 6%,transparent),transparent 155px),var(--card);
+  padding-inline:clamp(14px,4.6vw,24px);
+}
+#dl-sheet .poll-sheet-head{align-items:center;margin-bottom:16px}
+#dl-sheet .poll-sheet-icon{color:var(--accent);border-radius:15px;display:grid;place-items:center;flex:none}
+#dl-title-head,.sheet--own .own-heading{font-size:21px;line-height:1.2;letter-spacing:-.035em;font-weight:750}
+.sheet--own .own-heading{margin:3px 40px 14px 0}
+.sheet--own .own-when,#dl-sub,.sheet--own .note-private{font-size:13px;line-height:1.4;color:color-mix(in srgb,var(--text) 65%,transparent)}
+#dl-title{resize:none;min-height:76px}
+#dl-sheet .poll-sheet-label{display:block;font-size:13px;letter-spacing:0;text-transform:none;margin:16px 0 7px;font-weight:650;color:var(--text)}
+#dl-chips{display:grid;grid-template-columns:1fr 1fr 1.32fr;padding:4px;gap:3px;border-radius:16px;background:color-mix(in srgb,var(--text) 6%,transparent)}
+#dl-chips .dl-chip{min-width:0;min-height:36px;padding:5px 2px;border-radius:12px;font-size:13px;line-height:1.15;transition:background .18s,color .18s,scale .15s}
+#dl-chips .dl-chip:not(.dl-chip--on){background:none;color:var(--text)}
+#dl-sheet .dl-when-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px;margin:10px 0 14px}
+#dl-sheet .dl-when-row input{width:100%;padding:9px 7px;font:550 15px system-ui}
+.sheet--own .own-kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sheet--own .own-kind,.sheet--own .own-span{min-height:34px;padding:5px 3px;white-space:normal;font-size:13px;line-height:1.25}
+.sheet--own .own-colors,.sheet--own .own-spans{display:flex;justify-content:space-between;gap:5px;margin:12px 0}
+.sheet--own .own-span{flex:1}
+.sheet--own .own-times{border:0;border-radius:18px}
+.sheet--own .own-color{transition:scale .16s,box-shadow .16s}
+#dl-sheet .dl-group-toggle,.sheet--own .own-weekly{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:6px 0;margin:6px 0;background:none;font-size:15px;line-height:1.3}
+.sheet--own .own-weekly[hidden],#dl-sheet .dl-group-toggle[hidden]{display:none}
+:is(#dl-sheet .dl-group-toggle,.sheet--own .own-weekly) input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;display:block;flex:none;order:2;width:44px;height:26px;padding:3px;border:0;margin:0;
+  background:color-mix(in srgb,var(--text) 18%,transparent);border-radius:30px;transition:background .2s;cursor:pointer
+}
+:is(#dl-sheet .dl-group-toggle,.sheet--own .own-weekly) input[type=checkbox]::before{
+  content:"";display:block;width:20px;height:20px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003;transition:transform .22s cubic-bezier(.2,.85,.2,1)
+}
+:is(#dl-sheet .dl-group-toggle,.sheet--own .own-weekly) input[type=checkbox]:checked{background:var(--accent)}
+:is(#dl-sheet .dl-group-toggle,.sheet--own .own-weekly) input[type=checkbox]:checked::before{transform:translateX(18px)}
+.sheet .form-actions{display:flex;gap:8px;margin-top:10px;align-items:stretch}
+.sheet .form-actions button{margin:0;min-height:46px;min-width:0;border-radius:15px;padding:8px 12px;font-size:15px;font-weight:650;box-shadow:none}
+.sheet .form-actions .primary{flex:1;width:auto;background:var(--accent);color:white}
+.sheet .form-actions .ghost{background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
+.sheet .form-actions :is(#dl-delete,.own-delete,.note-delete){color:#d74851}
+.sheet .form-actions:has(:is(#dl-delete,.own-delete,.note-delete):not([hidden])) .ghost:nth-child(2){display:none}
+.sheet .form-actions [hidden]{display:none}
+.sheet-backdrop .sheet :is(.primary,.ghost,.sheet-x,.chip,.dl-chip):active{scale:.97}
+@media(prefers-reduced-motion:reduce){
+  .sheet-backdrop.sheet-backdrop:not([hidden]),.sheet-backdrop.sheet-backdrop:not([hidden])>.sheet.sheet,
+  .sheet-backdrop .sheet *,.sheet-backdrop .sheet *::before{animation-duration:1ms!important;transition-duration:0s!important}
+}

@@ -3678,18 +3678,17 @@ function openNote(card) {
     area.placeholder = t("Принести доклад, сдать до пятницы…");
     const save = el("button", "primary note-save", t("Сохранить"));
     save.type = "button";
-    const actions = el("div", "sheet-actions");
+    const actions = el("div", "form-actions");
     const remove = el("button", "ghost note-delete", t("Удалить"));
     const cancel = el("button", "ghost", t("Отмена"));
     remove.type = cancel.type = "button";
-    actions.append(remove, cancel);
+    actions.append(remove, cancel, save);
     sheet.append(
       el("div", "group-name note-when"),
       el("h2", "note-title"),
       area,
       el("p", "note-private", t("🔒 Заметку видите только вы: она хранится в вашем Telegram.")),
       el("p", "error note-error"),
-      save,
       actions
     );
     noteSheet.append(sheet);
@@ -4150,21 +4149,23 @@ function openOwn(event, forDate = null, interval = null) {
       for (const dot of colors.children) dot.classList.toggle("own-color--on", dot.dataset.color === OWN_KIND_COLOR[kind]);
     });
     colors.addEventListener("click", () => (colors.dataset.picked = "1"));
+    title.setAttribute("aria-label", title.placeholder);
     const place = el("input", "own-where");
     place.type = "text";
     place.maxLength = 60;
     place.placeholder = t("Где (необязательно)");
+    place.setAttribute("aria-label",place.placeholder);
     const weekly = el("label", "check own-weekly");
     const box = el("input", "own-weekly-box");
     box.type = "checkbox";
     weekly.append(box, el("span", "", t("Каждую неделю в этот день")));
     const save = el("button", "primary own-save", t("Сохранить"));
     save.type = "button";
-    const actions = el("div", "sheet-actions");
+    const actions = el("div", "form-actions");
     const remove = el("button", "ghost own-delete", t("Удалить"));
     const cancel = el("button", "ghost", t("Отмена"));
     remove.type = cancel.type = "button";
-    actions.append(remove, cancel);
+    actions.append(remove, cancel, save);
     sheet.append(
       el("div", "group-name own-when"),
       el("h2", "own-heading"),
@@ -4176,12 +4177,12 @@ function openOwn(event, forDate = null, interval = null) {
       place,
       weekly,
       el("p", "error own-error"),
-      save,
       actions,
       // Пояснение — в самом низу: кнопки должны быть видны без прокрутки.
       el("p", "note-private", t("🔒 Своё дело видите только вы: оно хранится на этом устройстве. Бот о нём не напоминает."))
     );
     ownSheet.append(sheet);
+    sheet.addEventListener("input",()=>sheet.querySelector(".own-error").hidden=true);
     const fail = (text) => {
       const error = ownSheet.querySelector(".own-error");
       error.textContent = text;
@@ -4190,7 +4191,7 @@ function openOwn(event, forDate = null, interval = null) {
     save.addEventListener("click", async () => {
       if (!owning) return;
       const name = title.value.trim();
-      if (!name) return fail(t("Напишите, что это за дело."));
+      if (!name) { title.focus(); return fail(t("Напишите, что это за дело.")); }
       if (!start.value || !end.value || start.value === end.value) {
         return fail(t("Укажите, когда дело начинается и когда заканчивается."));
       }
@@ -9200,6 +9201,10 @@ function openDeadline(item = null) {
   document.getElementById("dl-error").hidden = true;
   syncDeadlineSheet();
   sheet.hidden = false;
+  sheet.querySelector(".sheet").scrollTop=0;
+  const field=document.getElementById("dl-title");
+  field.setAttribute("aria-label",field.placeholder);
+  if(matchMedia("(pointer:fine)").matches)field.focus({preventScroll:true});
 }
 
 /** Подпись под заголовком и выбранная кнопка срока — по текущим полям. */
@@ -9210,6 +9215,7 @@ function syncDeadlineSheet() {
   for (const chip of document.querySelectorAll("#dl-chips .dl-chip")) {
     const day = isoDate(new Date(Date.now() + Number(chip.dataset.days) * 86400000));
     chip.classList.toggle("dl-chip--on", day === value);
+    chip.setAttribute("aria-pressed",String(day===value));
   }
 }
 
@@ -9247,6 +9253,8 @@ async function sendDeadline(payload) {
 
 async function saveDeadlineForm(remove = false) {
   const error = document.getElementById("dl-error");
+  const buttons=["dl-save","dl-delete"].map(id=>document.getElementById(id));
+  if(buttons[0].disabled)return;
   const title = document.getElementById("dl-title").value.trim();
   const subject = document.getElementById("dl-subject").value;
   const day = document.getElementById("dl-date").value;
@@ -9255,12 +9263,14 @@ async function saveDeadlineForm(remove = false) {
   const shared = dlEditing ? dlEditing.shared : document.getElementById("dl-for-group").checked;
   const every = document.getElementById("dl-weekly")?.checked ? "week" : "";
   if (!remove && (!title || !day)) {
+    document.getElementById(!title?"dl-title":"dl-date").focus();
     error.textContent = t("Напишите, что сдать, и выберите срок.");
     error.hidden = false;
     return;
   }
   try {
     if (shared) {
+      buttons.forEach(button=>button.disabled=true);
       await sendDeadline(remove ? { remove: dlEditing.id } : { id: dlEditing?.id, title, subject, due, every });
     } else {
       const list = readLocal(personalKey(), []);
@@ -9272,6 +9282,8 @@ async function saveDeadlineForm(remove = false) {
     error.textContent = t("Не получилось сохранить — проверьте интернет.");
     error.hidden = false;
     return;
+  } finally {
+    buttons.forEach(button=>button.disabled=false);
   }
   haptic("success");
   closeDeadline();
@@ -9284,6 +9296,15 @@ function showDeadlines() {
 }
 
 function initDeadlines() {
+  const form=document.getElementById("dl-sheet");
+  form.addEventListener("input",()=>document.getElementById("dl-error").hidden=true);
+  form.addEventListener("keydown",e=>{
+    if(e.isComposing)return;
+    if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){
+      e.preventDefault();
+      document.getElementById("dl-save").click();
+    }
+  });
   document.getElementById("dl-add")?.addEventListener("click", () => openDeadline());
   document.getElementById("dl-cancel")?.addEventListener("click", closeDeadline);
   document.getElementById("dl-x")?.addEventListener("click", closeDeadline);
@@ -14898,6 +14919,15 @@ const sheetLeaving = new WeakMap();
  * выезжает клавиатура, телефон сообщает новую видимую высоту — окно встаёт
  * ровно над клавиатурой одним движением, а не догоняет её рывками.
  */
+function keepSheetFieldVisible(){
+  const field=document.activeElement;
+  if(!field?.matches("input,textarea,select,[contenteditable]"))return;
+  const sheet=field.closest(".sheet");
+  if(!sheet||sheet.closest("[hidden],.sheet-backdrop--out")||sheet.scrollHeight<=sheet.clientHeight)return;
+  const outer=sheet.getBoundingClientRect(),inner=field.getBoundingClientRect();
+  const delta=Math.max(0,inner.bottom-outer.bottom+14)||Math.min(0,inner.top-outer.top-14);
+  if(delta)sheet.scrollTop+=delta;
+}
 function pinSheetsToViewport() {
   const viewport = window.visualViewport;
   if (!viewport) return;
@@ -14912,12 +14942,14 @@ function pinSheetsToViewport() {
     const height = Math.round(viewport.height);
     if (top !== lastTop) style.setProperty("--vv-top", top + "px");
     if (height && height !== lastHeight) style.setProperty("--vv-height", height + "px");
+    if(height && height!==lastHeight)requestAnimationFrame(keepSheetFieldVisible);
     lastTop = top;
     lastHeight = height;
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(apply);
   };
+  document.addEventListener("focusin",()=>requestAnimationFrame(keepSheetFieldVisible));
   viewport.addEventListener("resize", schedule);
   viewport.addEventListener("scroll", schedule);
   apply();
@@ -15011,6 +15043,7 @@ function addSheetGrab(backdrop) {
     }, Math.max(SHEET_OUT, 300) + 160);
   };
   const reset = () => {
+    sheet.classList.add("sheet-dragged");
     sheet.style.transition = "transform 280ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 200ms ease-out";
     sheet.style.transform = "";
     sheet.style.opacity = "";
@@ -15029,6 +15062,7 @@ function addSheetGrab(backdrop) {
   grab.addEventListener("pointermove", (event) => {
     if (!start) return;
     start.last = Math.max(0, event.clientY - start.y);
+    sheet.classList.add("sheet-dragged");
     drag(start.last);
   });
   const finish = (event) => {
@@ -15056,11 +15090,12 @@ function addSheetGrab(backdrop) {
     // За верх окна (заголовок) тянуть можно всегда, за остальное — только
     // когда окно прокручено к началу, иначе мешали бы прокрутке.
     const top = p.clientY - sheet.getBoundingClientRect().top < 72;
-    if (sheet.scrollTop > 0 && !top) return;
+    if (sheet.scrollTop > 0 && !event.target.closest(".sheet-top,.poll-sheet-head")) return;
     // Внутри окна своя прокрутка (окно Дня донора): тянем окно, только когда
     // она у начала, иначе палец листает список.
-    const inner = event.target.closest(".donor-scroll");
-    if (inner && inner.scrollTop > 0) return;
+    for(let inner=event.target;inner&&inner!==sheet;inner=inner.parentElement){
+      if(inner.scrollTop>0&&inner.scrollHeight>inner.clientHeight)return;
+    }
     touch = { x: p.clientX, y: p.clientY, at: performance.now(), last: 0, dragging: false, top };
   }, { passive: true });
   sheet.addEventListener("touchmove", (event) => {
@@ -15073,6 +15108,7 @@ function addSheetGrab(backdrop) {
       const inner = event.target.closest?.(".donor-scroll");
       if (dy > 8 && dy > dx && (touch.top || (sheet.scrollTop <= 0 && !(inner && inner.scrollTop > 0)))) {
         touch.dragging = true;
+        sheet.classList.add("sheet-dragged");
         sheet.style.transition = "none";
         sheet.style.animation = "none";
       } else if (dx > 8 || dy < -8) {
@@ -15113,15 +15149,16 @@ function initSheetFade() {
       if (!(box instanceof HTMLElement) || !box.closest(".sheet, .sheet-backdrop")) return;
       let fade = box.firstElementChild?.classList.contains("sheet-fade") ? box.firstElementChild : null;
       if (!fade) {
-        if (box.scrollTop < 4) return;
+        if (box.scrollTop < 4 || box.matches("input,textarea,select,[contenteditable]")) return;
         const css = getComputedStyle(box);
         fade = document.createElement("div");
         fade.className = "sheet-fade";
         fade.setAttribute("aria-hidden", "true");
-        fade.style.top = `-${css.paddingTop}`;
+        fade.style.top = "0";
         fade.style.marginLeft = `-${css.paddingLeft}`;
         fade.style.marginRight = `-${css.paddingRight}`;
-        fade.style.marginTop = `-${css.paddingTop}`;
+        fade.style.transform = `translateY(-${css.paddingTop})`;
+        fade.style.flexShrink = "0";
         box.prepend(fade);
       }
       box.classList.toggle("sheet-scrolled", box.scrollTop > 4);
@@ -15152,7 +15189,11 @@ function watchSheets() {
         if (node.classList.contains("sheet-backdrop--out")) sheetLeaving.set(node, performance.now());
         continue;
       }
-      if (!node.hidden || motion.matches) continue;
+      if (!node.hidden) {
+        if(!node.classList.contains("sheet-backdrop--out"))node.querySelector(".sheet")?.classList.remove("sheet-dragged");
+        continue;
+      }
+      if(motion.matches)continue;
       if (performance.now() - (sheetLeaving.get(node) || -1e9) < SHEET_OUT + 400) continue;
       sheetLeaving.set(node, performance.now());
       node.hidden = false;
