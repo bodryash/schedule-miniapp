@@ -224,6 +224,8 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     day = iso(new Date(msk.getTime() + 86400000));
     chatData = await dayPayload(env, tgId, day, groupTitle);
   }
+  // Telegram cannot turn an existing text console into a native widget.
+  if(env.consoleCall)return sendDayWidget(env,callTelegram,chatId,tgId,groupTitle,appUrl,day);
   const widget={chat_id:chatId,html:WIDGET_HTML,chat_data:chatData,allow_queries:true};
   const keyboard=modeKeyboard(await humanMode(env.STATS,tgId),String(env.OWNER_ID)===String(chatId));
   const post=async payload=>{
