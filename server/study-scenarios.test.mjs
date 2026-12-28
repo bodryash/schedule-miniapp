@@ -17,7 +17,7 @@ globalThis.fetch=async (url,options)=>{
     if(reject-->0)return Response.json({ok:false,error_code:400,description:"invalid markup"},{status:400});
     return Response.json({ok:true,result:{widget:{}}});
   }
-  if(String(url).endsWith("sendMessage"))sent.push(JSON.parse(options.body));
+  if(/\/(sendMessage|editMessageText)$/.test(String(url)))sent.push({...JSON.parse(options.body),api:String(url).split("/").pop()});
   return Response.json({ok:true,result:{}});
 };
 let i=0;
@@ -135,23 +135,28 @@ await check("Gemini, 17 + 25?",/Gemini · 42/,99);
 await check("Gemini, 17 + 25?",/Gemini · 42/,123);
 assert.equal(paid,2);
 await check("🎛 Консоль",/Консоль владельца/,99);
-assert.equal(sent.at(-1).reply_markup.inline_keyboard.flat().length,11);
+assert.equal(sent.at(-1).reply_markup.inline_keyboard.flat().length,12);
 async function tap(data,uid=99){
   sent.length=0;
   const callback_query={id:"q"+(++i),from:{id:uid},message:{chat:{id:uid,type:"private"},message_id:22},data};
   await worker.fetch(new Request("https://test.local/",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fake"},body:JSON.stringify({update_id:i,callback_query})}),env);
 }
 await tap("oc:stats.8");
-assert.ok(sent.some(m=>m.chat_id===99&&m.text.includes("Сессия")));
+assert.ok(sent.some(m=>m.chat_id===99&&m.text.includes("Сессия")&&m.api==="editMessageText"&&m.message_id===22));
 await tap("oc:mail.3");
 assert.match(sent.at(-1).text,/ID/);
 await check("123456",/текст сообщения/,99);
+assert.equal(sent.at(-1).message_id,22);
 await check("Тест передачи",/подтвердить/,99);
+assert.equal(sent.at(-1).api,"editMessageText");
+assert.equal(sent.at(-1).message_id,22);
 const token=sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data;
 await tap(token,555);
 assert.ok(!sent.some(m=>String(m.chat_id)==="123456"));
 await tap(token);
-assert.equal(sent.filter(m=>String(m.chat_id)==="123456").length,1);
+assert.equal(sent.filter(m=>String(m.chat_id)==="123456"&&m.api==="sendMessage").length,1);
+assert.equal(sent.filter(m=>m.chat_id===99&&m.api==="sendMessage").length,0);
+assert.equal(sent.at(-1).reply_markup.inline_keyboard.at(-1)[0].text,"‹ Назад");
 await tap(token);
 assert.ok(!sent.some(m=>String(m.chat_id)==="123456"));
 db.raw.close();
