@@ -120,7 +120,7 @@ const SCHEME_BG = { light: "#ffffff", dark: "#16181d" };
 function scheme() {
   try {
     const saved = localStorage.getItem(SCHEME_KEY);
-    return saved === "light" || saved === "auto" ? saved : "dark";
+    return saved === "light" || saved === "dark" ? saved : "auto";
   } catch {
     return "auto";
   }
@@ -6626,7 +6626,8 @@ function fillDigits() {
     chip.addEventListener("click", () => {
       haptic("light");
       try {
-        localStorage.setItem(SCHEME_KEY, id);
+        if (id === "auto") localStorage.removeItem(SCHEME_KEY);
+        else localStorage.setItem(SCHEME_KEY, id);
       } catch {
         // Не сохранилось — выбор проживёт до закрытия.
       }
@@ -8213,7 +8214,7 @@ function initScrollChrome() {
   const syncMini = () => {
     const date = document.getElementById("date-label");
     const ribbon = document.getElementById("ribbon");
-    miniDate.textContent = date?.dataset.target || date?.textContent.trim() || "";
+    miniDate.textContent = (date?.querySelector(".date-new") || date)?.textContent.trim() || "";
     miniRibbon.replaceChildren(...(ribbon && !ribbon.hidden ? [ribbon.cloneNode(true)] : []));
     miniRibbon.firstChild?.removeAttribute("id");
   };
@@ -8439,69 +8440,49 @@ function renderNowCard() {
   if (!box || !data) return;
   const running = currentLesson();
   const upcoming = running ? null : nextLesson();
-  const cards = [...els.lessons.querySelectorAll("article.card:not(.own-card)")];
+  const cards = [...els.lessons.querySelectorAll("article.card")];
   let card = null;
   let mode = "";
   let left = 0;
+  let part = 0;
   if (running) {
     card = cards.find((c) => c.classList.contains("card--now")) || null;
     mode = "now";
-    left = Math.ceil(running.left);
-
-  } else if (upcoming) {
+    left = running.left;
+    part = Math.min(1, running.elapsed / Math.max(1, running.total));
+  } else if (upcoming && upcoming.left <= 120) {
     card = cards.find((c) => c.dataset.start && minutes(c.dataset.start) === upcoming.start) || null;
     mode = "next";
     left = upcoming.left;
   }
-  const section = document.getElementById("schedule");
-  const list = document.getElementById("day-list");
-  const index = cards.indexOf(card);
-  section.classList.toggle("focus-day", !!card);
-  list.hidden = !card;
-  const addRow = els.lessons.querySelector(".own-add");
-  if (examBox && card && addRow && addRow.previousElementSibling !== examBox) addRow.before(examBox);
-  if (examBox && !card && (!examBox.isConnected || els.lessons.contains(examBox))) els.days.before(examBox);
   if (!card) {
     box.hidden = true;
-    section.classList.remove("full-day");
     els.next.classList.remove("next--covered");
     return;
   }
-  const copy = dashboardCopy;
-  const all = copy("Весь день","Full day","全天","하루 전체");
-  const later = copy("Дальше сегодня","Later today","今天稍后","오늘 남은 일정");
-  const update = () => {
-    const full = section.classList.contains("full-day");
-    list.firstElementChild.textContent = full ? all : index === cards.length - 1 ?
-      copy("Последнее занятие","Last class","最后一节课","마지막 수업") : later;
-    list.lastElementChild.textContent = full ? copy("Свернуть","Collapse","收起","접기") : all + " · " + cards.length + " ›";
-    list.lastElementChild.setAttribute("aria-expanded", String(full));
-    document.getElementById("focus-days").setAttribute("aria-expanded", String(full));
-  };
-  list.lastElementChild.onclick = () => {
-    section.classList.toggle("full-day");
-    update();
-  };
-  update();
-  cards.forEach((row, n) => row.classList.toggle("before-focus", n <= index));
   const subject = card.querySelector(".subject")?.textContent.trim() || "";
   const room = [...(card.querySelector(".room-badge")?.childNodes || [])]
     .map((n) => n.textContent.trim()).filter(Boolean).join(" ");
-  const meta = [card.querySelector(".tag--kind")?.textContent,card.querySelector(".meta")?.textContent].filter(Boolean).join(" · ");
-  const time = [card.dataset.start,card.dataset.end].filter(v => v && v !== "undefined").join(" – ");
-  const key = JSON.stringify([mode,subject,room,left,index,cards.length,time,meta,LOCALE]);
+  const leftText = humanLeft(left);
+  const label = mode === "now" ? t("Идёт сейчас") : t("Дальше");
+  const until = mode === "now" ? t("до конца") : t("до начала");
+  const key = `${mode}|${subject}|${room}|${leftText}|${Math.round(part * 100)}`;
   if (box.dataset.key !== key) {
     box.dataset.key = key;
-    const label = mode === "now" ? copy("До конца занятия","Time remaining","距离下课","종료까지") :
-      copy("До начала занятия","Starts in","距离上课","시작까지");
-    const timer = el("div","focus-clock");
-    timer.append(el("b","",String(left)),el("span","",copy("мин","min","分钟","분")));
-    const info = el("div","focus-info");
-    info.append(el("span","",time));
-    if (room) info.append(el("span","",room));
-    const line = el("div","focus-progress");
-    cards.forEach((row,n) => line.append(el("i",n < index ? "done" : n === index ? "active" : "")));
-    box.replaceChildren(el("div","focus-label",label),timer,el("div","focus-name",subject),info,el("div","focus-meta",meta),line);
+    const head = el("div", "nowcard-head");
+    head.append(el("span", "nowcard-label", label), el("span", "nowcard-room", room));
+    const timer = el("div", "nowcard-timer");
+    timer.append(el("b", /\d/.test(leftText) ? null : "timer-words", leftText), el("span", null, until));
+    const nodes = [head, el("div", "nowcard-subject", subject), timer];
+    if (mode === "now") {
+      const bar = el("div", "nowcard-bar");
+      const fill = el("i");
+      fill.style.width = `${(part * 100).toFixed(1)}%`;
+      bar.append(fill);
+      nodes.push(bar);
+    }
+    box.replaceChildren(...nodes);
+    box.classList.toggle("nowcard--next", mode === "next");
   }
   box.classList.toggle("nowcard--assessment", card.classList.contains("card--assessment"));
   box._card = card;
@@ -9057,13 +9038,6 @@ function initNowCard() {
     renderNowCard();
   }).observe(els.lessons, { childList: true });
   const box = document.getElementById("nowcard");
-  const toggle = document.getElementById("day-list").lastElementChild;
-  const dateButton = document.getElementById("focus-days");
-  dateButton.setAttribute("aria-label",t("Календарь"));
-  dateButton.onclick = () => toggle.click();
-  const add = document.getElementById("focus-add");
-  add.setAttribute("aria-label",t("Своё дело"));
-  add.onclick = () => openOwn(null);
   box?.addEventListener("keydown", e => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -9074,7 +9048,7 @@ function initNowCard() {
     const card = box._card;
     if (!card || !document.body.contains(card)) return;
     haptic("light");
-    openLessonView(card, box);
+    openLessonView(card);
   });
 }
 
@@ -9621,16 +9595,16 @@ function whenDone(animation, ms, fn) {
   setTimeout(run, ms + 600);
 }
 
-function openLessonView(card, origin = card) {
+function openLessonView(card) {
   const subject = card.dataset.subject;
   if (!subject || lessonView) return;
   const slots = cardSlots(card);
   const entries = visible.filter((l) => l.subject === subject && (slots.includes(l.slot) || (!slots.length && l.slot == null)));
   if (!entries.length) return;
-  lessonCard = origin;
-  const r = origin.getBoundingClientRect();
+  lessonCard = card;
+  const r = card.getBoundingClientRect();
   const panel = panelRect();
-  const radius = parseFloat(getComputedStyle(origin).borderTopLeftRadius) || 18;
+  const radius = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 18;
 
   const dim = el("div", "lv-dim");
   const group = el("div", "lv-group");
@@ -9850,7 +9824,7 @@ function openLessonView(card, origin = card) {
   const s = slot.getBoundingClientRect();
   Object.assign(head.style, { position: "fixed", left: `${s.left}px`, top: `${s.top}px`, margin: "0", zIndex: "1002" });
   document.body.append(head);
-  origin.style.visibility = "hidden";
+  card.style.visibility = "hidden";
 
   const timing = { duration: OPEN_MS, easing: OPEN_EASE };
   const fly = head.animate(
@@ -9877,7 +9851,7 @@ function openLessonView(card, origin = card) {
     Object.assign(head.style, { position: "", left: "", top: "", margin: "", zIndex: "" });
     slot.append(head);
     slot.style.height = "auto";
-    origin.style.visibility = "";
+    card.style.visibility = "";
   });
 }
 
@@ -11460,16 +11434,17 @@ function pickDayFonts() {
   }
 }
 
-function fitDateLabel(){
-  const label=els.dateLabel;
-  if(!label)return;
-  const line=label.querySelector(".date-new strong") || label.querySelector("strong");
-  if(!line||!line.clientWidth)return;
-  label.style.removeProperty("--weekday-size");
-  if(line.scrollWidth>line.clientWidth){
-    const size=parseFloat(getComputedStyle(line).fontSize)*line.clientWidth/line.scrollWidth;
-    label.style.setProperty("--weekday-size",Math.max(16,Math.floor(size))+"px");
-  }
+function fitDateLabel(text) {
+  const label = els.dateLabel;
+  label.style.fontSize = "";
+  const probe = el("span", "date-probe", text);
+  label.append(probe);
+  const room = label.clientWidth;
+  const need = probe.scrollWidth;
+  probe.remove();
+  if (!room || need <= room) return;
+  const base = parseFloat(getComputedStyle(label).fontSize);
+  label.style.fontSize = `${Math.max(17, Math.floor((base * room) / need))}px`;
 }
 
 /** Шрифт шапки сменился или догрузился — ширина даты уже другая. */
@@ -11490,26 +11465,46 @@ function animateDayHeaderIn(node, direction) {
   );
 }
 
-function setDateLabel(text,direction){
-  const label=els.dateLabel;
-  if(label.dataset.target===text)return;
+function setDateLabel(text, direction) {
+  const label = els.dateLabel;
+  // Откуда уезжаем — дата, к которой ехали, а не текст целиком: при быстром
+  // листании в шапке ещё стоят обе надписи прошлого перехода, и склеенный
+  // из них текст давал три даты разом.
+  const from = label.dataset.target || label.textContent;
+  if (from === text) return;
   pickDayFonts();
-  const date=dateOfDay(selectedDay);
-  const weekday=date.toLocaleDateString(LOCALE,{weekday:"long"});
-  const fresh=el("span","date-new");
-  fresh.textContent = text;
-  const old=label.querySelector(".date-new");
-  label.dataset.target=text;
-  label.setAttribute("aria-label",text);
-  label.replaceChildren(fresh);
-  fitDateLabel();
-  if(!old||!direction||matchMedia("(prefers-reduced-motion:reduce)").matches)return;
-  old.className="date-old";
-  old.setAttribute("aria-hidden","true");
-  label.prepend(old);
-  const exit=old.animate([{opacity:1},{transform:"translateX("+(-15*direction)+"px)",opacity:0}],{duration:145,easing:"ease-out",fill:"forwards"});
-  exit.onfinish=()=>old.remove();
-  animateDayHeaderIn(fresh,direction);
+  label.dataset.target = text;
+  fitDateLabel(text);
+  // Прошлый переход не доиграл — обрываем его, чтобы надписи не копились.
+  for (const child of label.children) {
+    for (const running of child.getAnimations()) running.cancel();
+  }
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!direction || reduce || !from) {
+    label.textContent = text;
+    return;
+  }
+  const old = el("span", "date-old", from);
+  const fresh = el("span", "date-new", text);
+  label.replaceChildren(old, fresh);
+  const shift = 22 * direction;
+  old.animate(
+    [
+      { transform: "translateX(0)", opacity: 1, filter: "blur(0)" },
+      { transform: `translateX(${-shift}px)`, opacity: 0, filter: "blur(2px)" },
+    ],
+    { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }
+  );
+  animateDayHeaderIn(fresh, direction)
+    .finished.catch(() => {})
+    .finally(() => {
+      if (label.contains(fresh)) label.textContent = text;
+    });
+  // Страховка: если анимация почему-то не доиграла (вкладка в фоне, браузер
+  // экономит), через полсекунды в шапке всё равно остаётся одна дата.
+  setTimeout(() => {
+    if (label.contains(fresh)) label.textContent = text;
+  }, 520);
 }
 
 function showSchedule() {
@@ -12040,7 +12035,7 @@ function pinPartnerOffer(){
     haptic("select");
     tg.openTelegramLink(link.href);
   };
-  els.lessons.after(link);
+  els.lessons.before(link);
 }
 
 function renderLessons(group, { quiet = false } = {}) {
@@ -13726,7 +13721,7 @@ function initSwipe() {
     // Плашка праздника — кликер: тап у её края листал день, как в сторис.
     // Открыто окно — листать дни под ним нельзя, куда бы ни попал палец.
     if (document.body.classList.contains("sheet-open") || document.body.classList.contains("fm-open") || document.body.classList.contains("g2-open")) return;
-    if (event.target.closest?.(".days, button, .sheet, .event, .orbit-room[role=button]")) return;
+    if (event.target.closest?.(".days, button, .sheet, .event")) return;
     if (sheetOpen()) return;
     // Развёрнута пара (или ещё закрывается) — дни не листаются.
     if (lessonViewBusy()) return;
@@ -14510,7 +14505,8 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
   }
 
   card.append(when, body);
-  // Номер аудитории рядом с номером пары открывает карту.
+  // Аудитория — маленькой плашкой в правом нижнем углу, на одной линии со
+  // временем конца пары: низ карточки читается как «до скольких и где».
   if (single && first.room) {
     card.classList.add("card--room");
     const badge = roomBadge(first.room);
@@ -14523,15 +14519,7 @@ function renderCard(entries, bells, slots = [entries[0].slot]) {
         openRoomMap(first.room);
       });
     }
-    badge.classList.remove("room-watermark");
-    badge.classList.add("orbit-room");
-    if(badge.hasAttribute("role")){
-      badge.tabIndex=0;
-      badge.addEventListener("keydown",e=>{
-        if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();badge.click()}
-      });
-    }
-    head.append(badge);
+    card.append(badge);
   }
   return card;
 }
@@ -16072,7 +16060,6 @@ function closeDonor() {
   bar.addEventListener("touchcancel", releaseSwipes, { passive: true });
   bar.addEventListener("pointerup", (e) => {
     if (!start || e.pointerId !== start.id) return;
-    if (bar.classList.contains("glass-live")) { start = null; return; }
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     const quick = performance.now() - start.at < 600;

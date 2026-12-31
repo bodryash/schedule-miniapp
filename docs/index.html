@@ -41,7 +41,7 @@
         document.head.appendChild(link);
       }
       resource("style.css?session=28&v=", "style");
-      resource("app.js?session=41&v=", "script");
+      resource("app.js?session=37&v=", "script");
       if (!window.fetch || !window.AbortController) return;
       request("data/tenants.json", 4800);
       var faculty = prefs.tenant || "msu-fgp";
@@ -231,7 +231,7 @@
        чтобы заставка не мигнула чужим цветом. Без выбора — как в Telegram. -->
   <script>
     try {
-      var scheme = localStorage.getItem("schedule.scheme") || "dark";
+      var scheme = localStorage.getItem("schedule.scheme");
       if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
     } catch (e) {}
   </script>
@@ -387,10 +387,6 @@
   <link rel="stylesheet" href="themes/session.css?v=13">
   <link rel="stylesheet" href="language.css?v=1">
   <link rel="stylesheet" href="agenda.css?v=3">
-  <link rel="stylesheet" href="glass.css?v=1">
-  <link rel="stylesheet" href="orbit.css?v=2">
-  <script defer src="glass-motion.js?v=1"></script>
-  <script defer src="glass.js?v=1"></script>
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
       #tabs :is(.tab, .web-settings) {
@@ -826,7 +822,7 @@
           <span class="group-name" id="current-group"></span>
           <span class="week" id="week-label"></span>
         </div>
-        <div class="bar-actions"><button type="button" id="focus-add">+</button>
+        <div class="bar-actions">
           <!-- Поиск живёт во вкладке снизу, аудитории и настройки — в меню:
                шапка остаётся под дату. Старые кнопки прячем, а не удаляем —
                на них держатся обработчики и старые сохранённые страницы. -->
@@ -864,7 +860,7 @@
           </button>
         </div>
       </div>
-      <div class="date" id="date-label"></div><button type="button" id="focus-days">⌄</button>
+      <div class="date" id="date-label"></div>
       <div class="ribbon" id="ribbon" hidden></div>
       <div class="freedom" id="freedom" hidden></div>
     </header>
@@ -884,7 +880,6 @@
     <nav class="days" id="days"></nav>
     <p id="next" class="next" hidden></p>
     <div id="nowcard" class="nowcard" role="button" tabindex="0" hidden></div>
-    <div id="day-list" hidden><strong></strong><button type="button"></button></div>
     <div id="lessons"></div>
   </section>
 
@@ -1066,7 +1061,7 @@
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?rev=21&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
     document.write('<link rel="stylesheet" href="recap.css?v=' + encodeURIComponent(window.__v) + '"><scr' + 'ipt src="recap.js?season=2&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=41&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=37&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
   </script>
   <script>
     // Если сам файл приложения не загрузился, его обработчик ошибки
