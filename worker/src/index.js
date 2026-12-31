@@ -53,6 +53,10 @@ import { gameApi, gameCommand, gameTick } from "./game.js";
 import { karmaCommand } from "./forum-fun.js";
 import { refActivate, refApi, refCommand, refStart, refTick } from "./referral.js";
 import { shownSubject } from "./subjects.js";
+import {aiHealth,aiProblems} from "./study-health.js";
+import {agendaIntent,agendaReply} from "./study-agenda.js";
+import {studentMenu,studyWindow} from "./student-menu.js";
+import {moveDay,studyDay} from "./study-time.js";
 import {rangeQuestion} from "./study-range.js";
 import { scheduleOf, answerWidget, dayPayload, sendDayWidget } from "./widget.js";
 import { promoTick } from "./promo.js";
@@ -2971,12 +2975,13 @@ async function groupLabel(grp) {
 }
 
 /** /visits — что известно о заходах одного человека. Только владельцу. */
-async function reminderPreview(env,id){
+async function reminderPreview(env,id,plain=false){
   const db=env.STATS;
   const r=await db.prepare("SELECT * FROM reminders WHERE tg_id=?").bind(id).first();
   if(!r)return "Нет подписки на напоминания о парах.";
   const now=moscowNow(r.shift),zone=3+r.shift;
-  const lines=["<b>Уведомления о занятиях</b>",escape(r.grp||"Группа не выбрана")+" · UTC"+(zone>=0?"+":"")+zone+" · "+now.hhmm,
+  const label=plain?String:escape;
+  const lines=[plain?"Уведомления о занятиях":"<b>Уведомления о занятиях</b>",label(r.grp||"Группа не выбрана")+" · UTC"+(zone>=0?"+":"")+zone+" · "+now.hhmm,
     "Утром "+(r.morning?"07:30":"выкл")+" · До пары "+(r.before?r.before+" мин":"выкл")+" · Выход "+(r.wake?r.wake+" мин":"выкл")];
   for(const offset of [0,1]){
     const day=new Date(Date.parse(now.day)+offset*86400000).toISOString().slice(0,10);
@@ -2998,7 +3003,7 @@ async function reminderPreview(env,id){
     if(r.morning)add(MORNING_FROM,"morning","утро");
     if(r.wake)add(p.lessons[0].at-r.wake,"wake","выход");
     if(r.before)for(const lesson of p.lessons)add(lesson.at-r.before,lesson.start,"к "+lesson.start);
-    lines.push(prefix+" · "+p.lessons[0].start+" "+escape(p.lessons[0].subjects.join(", ").slice(0,85)), "План · "+(upcoming.sort().join(", ")||"нет оставшихся напоминаний"));
+    lines.push(prefix+" · "+p.lessons[0].start+" "+label(p.lessons[0].subjects.join(", ").slice(0,85)), "План · "+(upcoming.sort().join(", ")||"нет оставшихся напоминаний"));
   }
   return lines.join("\n");
 }
@@ -3894,6 +3899,11 @@ export async function handleStudyChat(env,m,preview) {
     await env.STATS.prepare("CREATE TABLE IF NOT EXISTS bot_chats (chat_id TEXT PRIMARY KEY,title TEXT,seen TEXT)").run();
     await env.STATS.prepare("INSERT OR REPLACE INTO bot_chats VALUES(?,?,?)").bind(String(m.chat.id),m.chat.title,new Date().toISOString()).run();
   }
+  if(!group && owner && m.chat.id===id && !m.forward_from && !m.is_automatic_forward && /^\/(?:aihealth|aiproblems)(?:@FGPshedulebot)?$/i.test(input)){
+    const text=/^\/aihealth/i.test(input)?await aiHealth(env,pendingStudy.size):await aiProblems(env.STATS);
+    await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text:text+"\n\n— Команда :Расписания"});
+    return true;
+  }
   if(!group && owner && /^\/aistats(?:@FGPshedulebot)?$/i.test(input)){
     await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:id,text:await report(env.STATS)});
     return true;
@@ -3962,10 +3972,17 @@ export async function handleStudyChat(env,m,preview) {
     const reply=await preference(env.STATS,id,q);
     if(reply) return send(escape(reply));
   }
-  const answerDates=async()=>{
-    const result=await datesReply(env.STATS,id,q,moscowNow).catch(()=>"Не получилось загрузить даты. Попробуй ещё раз через минуту.");
+  const shift=group?0:(await env.STATS.prepare("SELECT shift FROM reminders WHERE tg_id=?").bind(id).first().catch(()=>null))?.shift||0;
+  const localClock=moscowNow(shift);
+  const answerAgenda=async request=>{
+    const result=await agendaReply(request,localClock,day=>dayPayload(env,id,day,groupTitle,true));
+    remember(m,result.agenda?{agenda:result.agenda}:null);
+    return send(escape(result.text.slice(0,3000)));
+  };
+  const answerDates=async(asked=q)=>{
+    const result=await datesReply(env.STATS,id,asked,moscowNow).catch(()=>"Не получилось загрузить даты. Попробуй ещё раз через минуту.");
     const pending=/Нужен свежий|выбери свою группу/.test(result);
-    remember(m,{dates:q.toLowerCase(),pending});
+    remember(m,{dates:asked.toLowerCase(),pending});
     return send(escape(pending?"Открой расписание в Telegram. Как только загрузится твой график, я сам пришлю ответ сюда. Вопрос сохраню на 10 минут.":result));
   };
   if(!task){
@@ -3974,6 +3991,14 @@ export async function handleStudyChat(env,m,preview) {
     if(rooms){remember(m,{room:q});return send(escape(rooms))}
     if(!group&&!wantsDates(q)){
       const getDay=day=>dayPayload(env,id,day,groupTitle,true);
+      const request=agendaIntent(q,previous,localClock);
+      if(request)return answerAgenda(request);
+      if(owner && /^(?:когда (?:мне )?(?:можно )?по(?:учиться|заниматься)|найди (?:мне )?45 (?:мин|минут)(?: на учебу| на учёбу)?)(?: (?:на )?(?:сегодня|завтра|послезавтра))?[?!.]*$/i.test(q)){
+        const day=studyDay(q,localClock.day)||localClock.day;
+        return send(escape(await studyWindow(env.STATS,id,day,localClock,await getDay(day))));
+      }
+      if(owner && /^(?:какие (?:у меня )?(?:уведомления|напоминания)(?: включены)?|когда (?:мне )?прид[уеё]т(?: уведомление| напоминание)|проверь (?:мои )?(?:уведомления|напоминания))[?!. ]*$/i.test(q))
+        return send(escape(await reminderPreview(env,id,true)));
       const getFile=async()=>{
         const r=await env.STATS.prepare("SELECT grp,shift FROM reminders WHERE tg_id=?").bind(id).first();
         const data=r?.grp?await scheduleOf(r.grp):null;
@@ -3982,8 +4007,8 @@ export async function handleStudyChat(env,m,preview) {
           "SELECT slots,from_teacher,teacher FROM changes WHERE day=? AND removed=0 AND grp IN (?, '*') AND teacher!=''"
         ).bind(day,r.grp).all()).results};
       };
-      const classes=await rangeQuestion(q,moscowNow(),getDay,getFile).catch(()=>null)||
-        await classQuestion(q,moscowNow(),getDay);
+      const classes=await rangeQuestion(q,localClock,getDay,getFile).catch(()=>null)||
+        await classQuestion(q,localClock,getDay);
       if(classes){
         remember(m,{day:true,when:q.toLowerCase().match(/послезавтра|завтра|сегодня/)?.[0]});
         return send(escape(classes.slice(0,3200)));
@@ -3996,7 +4021,7 @@ export async function handleStudyChat(env,m,preview) {
   if(!group && /^(?:ты тут|ты здесь|ау|ку|прив|приветик|что умеешь|помощь|что ты умеешь)[!?,. ]*$/i.test(q))
     return send("Я здесь! Спроси «Какие пары завтра?», «Когда последний экзамен?» или «Добавь тренировку завтра в 18:00». Можно голосом до 30 секунд.");
   const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
-  const local=await studyRoute({},normalized);
+  const local=await studyRoute({},normalized,Date.now()+shift*3600000);
   const respond=async r=>{
     if(!r)modelFailed=true;
     if(r?.intent==="python_calculator")return send(calculatorReply,null,"");
@@ -4017,9 +4042,13 @@ export async function handleStudyChat(env,m,preview) {
       remember(m,{history:[...(previous.history||[]),{role:"user",content:input},{role:"assistant",content:r.answer.slice(0,600)}].slice(-6)});
       return send(escape(r.answer));
     }
-    if(r?.intent==="session" || r?.intent==="due") return answerDates();
-
-    if(r?.intent==="gaps")return send(escape(await classQuestion("окна "+r.day.split("-").reverse().join("."),moscowNow(),day=>dayPayload(env,id,day,groupTitle,true))));
+    if(r?.intent==="session" || r?.intent==="due"){
+      const topic=r.intent==="session"?(/exam/i.test(q)?"экзамены":"сессия"):"дедлайны";
+      return answerDates(topic+(r.day?" "+r.day:""));
+    }
+    if(["gaps","now","next","changes","remaining"].includes(r?.intent)){
+      return answerAgenda({action:r.intent,on:r.day||localClock.day,explicit:!!r.day});
+    }
     return send("Не понял, что именно проверить. Напиши, например, «Когда следующая пара?» или «Где завтра история?». Если хочешь поговорить с командой, нажми «Написать человеку».");
   };
   if(listOnly){
@@ -4028,7 +4057,7 @@ export async function handleStudyChat(env,m,preview) {
   }
   if(local&&!task) return respond(local);
   if(!group && /^(?:что|какие пары|пары|расписание|что у меня) (?:на )?(?:сегодня|завтра|послезавтра)[?!. ]*$/i.test(q)){
-    return respond(await studyRoute({},q.trim().replace(/[?!. ]+$/,"")));
+    return respond(await studyRoute({},q.trim().replace(/[?!. ]+$/,""),Date.now()+shift*3600000));
   }
   // Keep short answers to a recent support message in the inbox.
   if(!task && !m.heard && !explicit && !owner && !m.reply_to_message && !/[?？]/.test(q) && await env.STATS.prepare(
@@ -4071,7 +4100,7 @@ export async function handleStudyChat(env,m,preview) {
     const replied=new Promise(resolve=>{completeReply=resolve});
     function run(){
       if(Date.now()<nextStudyRequest) return setTimeout(run,nextStudyRequest-Date.now());
-      studyRoute(env,q,Date.now(),task,task?[]:previous.history,!group?id:null).catch(()=>null).then(async route=>{
+      studyRoute(env,q,Date.now(),task,task?[]:previous.history,!group?id:null,shift).catch(()=>null).then(async route=>{
         active=false;
         clearInterval(typing);
         if(!route && !owner) {
@@ -4087,8 +4116,8 @@ export async function handleStudyChat(env,m,preview) {
   return true;
 }
 
-export async function studyRoute(env, question, now = Date.now(), task=false, history=[], geminiUser=null) {
-  const day = n => new Date(now + 10800000 + n*86400000).toISOString().slice(0,10);
+export async function studyRoute(env, question, now = Date.now(), task=false, history=[], geminiUser=null, shift=0) {
+  const day = n => new Date(now + (3+(task?0:shift))*3600000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
   if (!q || q.length > 480) return null;
   if (/^(?:(?:какие пары|расписание|что|сколько пар|пары|что у меня) (?:на )?)?(сегодня|завтра|послезавтра|today|tomorrow)\??$/.test(q))
@@ -4097,7 +4126,7 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
     return {intent:"day",day:day(q.includes("послезавтра")?2:q.includes("завтра")?1:0)};
   if (!env.STUDY_AI_KEY || now < nextStudyRequest) return null;
   nextStudyRequest = now + 3000;
-  const messages=[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание, начало и конец пар, предметы, преподаватели, аудитории. gaps — только свободные промежутки МЕЖДУ занятиями. session — сессия, любой экзамен, зачёт, консультация, включая «А зачёт?». due — только дедлайны заданий. У сервиса уже есть график студента, не проси прислать файл для вопросов о расписании. Без даты для session и due верни day:null, иначе сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}];
+  const messages=[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|now|next|remaining|changes|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание на дату, предметы, преподаватели, аудитории. now — что сейчас идёт, next — следующее занятие и время до него, remaining — сколько осталось пар сегодня, changes — отмены и замены. Для now, next, remaining, changes без явной даты day:null. Данные берёт приложение, сам не называй время и аудитории. gaps — только свободные промежутки МЕЖДУ занятиями. session — сессия, любой экзамен, зачёт, консультация, включая «А зачёт?». due — только дедлайны заданий. У сервиса уже есть график студента, не проси прислать файл для вопросов о расписании. Для session и due без даты тоже day:null. Для day и gaps без даты — сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}];
   let content;
   try{
     const res=await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions",{
@@ -4128,10 +4157,10 @@ function parseStudyAnswer(content,task,day){
   if(task) return value?.intent==="plan"?value:null;
   if (["help","unknown"].includes(value?.intent) && typeof value.answer==="string" && value.answer.trim())
     return {intent:"help",answer:value.answer.trim().slice(0,1600)};
-  if (!["day","gaps","session","due"].includes(value?.intent)) return null;
-  if (value.day===null && ["session","due"].includes(value.intent)) return {intent:value.intent,day:null};
+  if (!["day","gaps","session","due","now","next","remaining","changes"].includes(value?.intent)) return null;
+  if (value.day===null && ["session","due","now","next","remaining","changes"].includes(value.intent)) return {intent:value.intent,day:null};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.day) || value.day<day(-90) || value.day>day(180) ||
-      new Date(value.day).toISOString().slice(0,10)!==value.day) return null;
+      calendarDate(value.day)!==value.day) return null;
   return {intent:value.intent,day:value.day};
 }
 
@@ -5610,6 +5639,9 @@ export default {
 
     callTelegram=consoleTransport(update,telegramApi);
     if(callTelegram!==telegramApi)env={...env,consoleCall:callTelegram};
+    if(await studentMenu(env,update,callTelegram,{
+      clock:moscowNow,groupTitle,groupOfUser,isOwner,reminders:reminderPreview
+    }))return new Response("ok");
 
     if(update.callback_query?.data?.startsWith("ownerop:")){
       await ownerClick(env,update.callback_query,ownerTools(env));
@@ -6219,7 +6251,7 @@ ${invite}`,
       if(env.orderedStudy)await voiceReply;
       return new Response("ok");
     }
-    if ((!human || env.consoleCall) && await handleStudyChat(env,message).catch(async()=>{
+    if ((!human || env.consoleCall || /^\/(?:aihealth|aiproblems)(?:@FGPshedulebot)?$/i.test(text)) && await handleStudyChat(env,message).catch(async()=>{
       if(message?.chat?.type!=="private"||!message?.text||message.text.startsWith("/"))return false;
       await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,text:"Не удалось обработать сообщение. Попробуй ещё раз через минуту.\n\n— Помощник команды :Расписания"}).catch(()=>{});
       return true;
@@ -6806,7 +6838,8 @@ ${invite}`,
     const wantsWidget = message && (wantsTomorrow || /^\/(?:widget|today)(?:@\w+)?\s*$/.test(text) || (message.chat.type === "private" && (text === KB_TODAY || text === KB_OLD || /^\/start(?:@\w+)?\s+today$/.test(text))));
     if (wantsWidget && message.chat.type === "private" && message.from?.id) {
       const auto=/^\/widget(?:@\w+)?\s*$/.test(text)||text===KB_OLD;
-      const day=auto?null:iso(new Date(Date.now()+(wantsTomorrow?27:3)*3600000));
+      const shift=(await env.STATS.prepare("SELECT shift FROM reminders WHERE tg_id=?").bind(message.from.id).first())?.shift||0;
+      const day=auto?null:moveDay(moscowNow(shift).day,wantsTomorrow?1:0);
       const sent=await deliverDay(env,message.from.id,day);
       if(!sent.ok)await callTelegram(env.BOT_TOKEN,"sendMessage",{chat_id:message.chat.id,
         text:"Не получилось отправить расписание. Попробуй ещё раз через минуту.\n\n— Команда :Расписания"});

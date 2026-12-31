@@ -35,6 +35,7 @@ const DAY_WORDS = new Map([
   ["чт", 4], ["четверг", 4],
   ["пт", 5], ["пятница", 5], ["пятницу", 5],
   ["сб", 6], ["суббота", 6], ["субботу", 6],
+  ["вс", 0], ["воскресенье", 0],
 ]);
 
 const LANG_WORDS = new Map([
@@ -156,9 +157,9 @@ export function addDays(date, count) {
 export const iso = (date) => date.toISOString().slice(0, 10);
 
 /** «14.09», «14.09.2026», «сегодня», «завтра», «чт» → дата по Москве. */
-export function parseDay(word) {
+export function parseDay(word, base) {
   const key = String(word).toLowerCase().replace(/ё/g, "е");
-  const now = today();
+  const now = base instanceof Date ? base : today();
   if (key === "сегодня") return now;
   if (key === "завтра") return addDays(now, 1);
   if (key === "послезавтра") return addDays(now, 2);
@@ -258,7 +259,7 @@ export function findGroups(groups, token) {
 
 /** Пары группы на дату, сведённые по номеру пары и предмету. */
 /** Замена на дату (/change) — изменённая копия занятия, как в приложении. */
-function withChange(file, changes, day, lesson) {
+export function withChange(file, changes, day, lesson) {
   const change = changes.find(
     (c) =>
       c.day === day &&
