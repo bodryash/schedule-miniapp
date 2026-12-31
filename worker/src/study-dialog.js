@@ -1,3 +1,4 @@
+import {studentLabel} from "./student-commands.js";
 import {consoleLabel} from "./owner-console.js";
 // Context belongs to one participant in one topic. Never feed personal schedules to the model.
 const threads=new Map();
@@ -19,6 +20,21 @@ export function remember(m,value,now=Date.now()){
 }
 export function followUp(previous,input){
   const q=input.toLowerCase().trim().replace(/\s+/g," ").replace(/[?!.]+$/,"").trim().replace(/^(?:а|и)\s+/,"");
+  // Bare numbers can be answers to an intake question about a group.
+  // Only carry a room number over an explicit follow-up, never "109" alone.
+  if(previous.room){
+    let base=previous.room.trim().replace(/[?!.]+$/,"");
+    const slot=/^(?:на |во? )?(\d{1,2}(?:-?[йю])?|(?:перв|втор|трет|четв[её]рт|пят|шест|седьм|восьм)[а-яё]*)(?: пар[еуы])?$/i.exec(q);
+    const time=/^(?:в |на )?(\d{1,2}:\d{2})$/.exec(q);
+    if(time||slot&&/пар|[а-я]|[?]/i.test(input)){
+      base=base.replace(/(?:^|\s)(?:(?:на |во? )?(?:\d{1,2}(?:-?[йю])?|(?:перв|втор|трет|четв[её]рт|пят|шест|седьм|восьм)[а-яё]*) пар[еуы]|(?:в |на )?\d{1,2}:\d\d|в \d{1,2})(?=\s|$)/gi,"");
+      return base+" "+(time?"в "+time[1]:"на "+slot[1]+" паре");
+    }
+    if(/^(?:а|и)\s+/i.test(input)&&/^[а-яa-z]?\d{3}[а-яa-z]?$/.test(q))
+      return base.replace(/(^|\s)[а-яa-z]?\d{3}[а-яa-z]?(?=\s|$)/ig," ").trim()+" "+q;
+    if(/^(?:завтра|послезавтра|сегодня)$/.test(q))
+      return base.replace(/(^|\s)(?:сегодня|завтра|послезавтра|сейчас|\d{1,2}\.\d{1,2}(?:\.\d{4})?)(?=\s|$)/ig," ").trim()+" "+q;
+  }
   if(/^(?:покажи )?(?:вс[её] )?(?:остальные|остальное|другие|ещ[её]|вс[её]|остальных|остальные пары)$/.test(q)){
     if(previous.room){
       const base=previous.room.replace(/(^|\s)[а-яa-z]?\d{3}[а-яa-z]?(?=\s|[?,.!]|$)/i," ").trim();
@@ -41,11 +57,19 @@ export function followUp(previous,input){
       return previous.dates;
     if(/^(?:по .{2,55}|завтра|сегодня|послезавтра)$/.test(q)&&type)return type+" "+q;
   }
+  if(previous.day && previous.when && /^(?:сколько пар|сколько их|какая первая|со скольки|ко скольки|к скольки|до скольки|во сколько освобожусь|когда освобожусь|когда домой|окна|есть ли окна|есть окно|последняя пара)$/.test(q)){
+    const ask=/^сколько/.test(q)?"сколько пар":/домой|освобожусь|до скольки/.test(q)?"когда освобожусь":/окн/.test(q)?"окна":"первая пара";
+    return ask+" "+previous.when;
+  }
   if(previous.day&&/^(завтра|послезавтра|сегодня)$/.test(q))return "пары "+q;
   return input;
 }
 
 function category(q){
+  q=q.toLowerCase();
+  if(/окн[ао]|перерыв/.test(q))return "Окна";
+  if(/аудитор|кабинет/.test(q)&&/свобод|занят|пуст/.test(q))return "Свободные аудитории";
+  if(/сейчас|следующ|сколько осталось пар|сколько пар осталось/.test(q)&&!/экзам|зач[её]т|дедлайн|сесси/.test(q))return "Текущая и следующая пара";
   if(/последн/.test(q)&&/экзам/.test(q))return "Последний экзамен";
   if(/последн/.test(q)&&/зач[её]т/.test(q))return "Последний зачёт";
   if(/сколько/.test(q)&&/экзам|зач[её]т/.test(q))return "Количество экзаменов и зачётов";
@@ -59,7 +83,7 @@ function category(q){
 let nextCleanup=0;
 export async function metric(db,q,channel,answer,follow=false,topic="",failed=false){
   const now=Date.now();
-  const status=failed?"сбой":/нет записей|не получилось|не удалось|недоступ|уточни|нужен свежий|выбери свою группу|попробуй через|лимит обновится/i.test(answer)?"уточнение":"ответ";
+  const status=failed?"сбой":/нет записей|не получилось|не удалось|недоступ|уточни|нужен свежий|выбери (?:свою )?группу|укажи факультет|проверь дату|открой расписание в Telegram|попробуй через|лимит обновится/i.test(answer)?"уточнение":"ответ";
   await db.prepare("CREATE TABLE IF NOT EXISTS study_metrics(at INTEGER,topic TEXT,channel TEXT,status TEXT,follow INTEGER)").run();
   await db.prepare("INSERT INTO study_metrics VALUES(?,?,?,?,?)").bind(now,topic||category(q),channel,status,Number(follow)).run();
   if(now>nextCleanup){await db.prepare("DELETE FROM study_metrics WHERE at<?").bind(now-7*86400000).run();nextCleanup=now+3600000;}
@@ -81,7 +105,7 @@ export async function report(db){
 
 export function modeKeyboard(human,owner=false){
   return {keyboard:[[{text:"☀️ Сегодня"},{text:"🌙 Завтра"}],
-    [{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}],...(owner?[[{text:consoleLabel}]]:[])],resize_keyboard:true,is_persistent:true};
+    [{text:human?"🤖 Включить ИИ":"💬 Написать человеку"}],...(owner?[[{text:studentLabel},{text:consoleLabel}]]:[])],resize_keyboard:true,is_persistent:true};
 }
 export async function humanMode(db,id){
   await db.prepare("CREATE TABLE IF NOT EXISTS human_mode(uid INTEGER PRIMARY KEY)").run();

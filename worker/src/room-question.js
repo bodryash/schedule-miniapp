@@ -1,6 +1,7 @@
-import {parseDay,iso,loadJson,lessonsOn,DEFAULT_TENANT} from "./inline.js";
+import {iso,loadJson,lessonsOn,DEFAULT_TENANT,today} from "./inline.js";
+import {studyDay,dateError,clockMinutes} from "./study-time.js";
 const read=path=>globalThis.SCHEDULE_READ_DATA?.("data/"+path)||loadJson(path);
-const minutes=s=>/^\d{1,2}:\d\d$/.test(s)?Number(s.split(":")[0])*60+Number(s.slice(-2)):NaN;
+const minutes=clockMinutes;
 export async function roomQuestion(db,input,id,groupOfUser,clock){
   const q=input.toLowerCase().replace(/ё/g,"е");
   const number=q.match(/(?:^|\s)([а-яa-z]?\d{3}[а-яa-z]?)(?=\s|[?,.!]|$)/)?.[1];
@@ -14,10 +15,14 @@ export async function roomQuestion(db,input,id,groupOfUser,clock){
     if(g)t=tenants.find(a=>a.id===(g.includes("/")?g.split("/")[0]:DEFAULT_TENANT));
   }
   if(!t||candidates.length>1)return "Укажи факультет. Например «Какие аудитории свободны на ФГП завтра на 3 паре?»";
-  const d=q.match(/\d{1,2}\.\d{1,2}(?:\.\d{4})?/);
-  const date=d?parseDay(d[0]):words.map(parseDay).find(Boolean)||parseDay("сегодня");
-  if(!date)return "Проверь дату.";
-  const day=iso(date), now=clock(t.shift||0);
+  const now=clock(t.shift??((t.tz??3)-3));
+  const day=studyDay(q,now.day);
+  if(day===null)return dateError;
+  return checkRooms(db,q,number,t,day||now.day,now);
+}
+
+async function checkRooms(db,q,number,t,day,now){
+  const date=new Date(day+"T00:00:00Z");
   const ordinal=q.match(/(перв|втор|трет|четверт|пят|шест|седьм|восьм)[а-я]*\s+пар/)?.[1];
   const slot=ordinal?"перв втор трет четверт пят шест седьм восьм".split(" ").indexOf(ordinal)+1:Number(q.match(/(?:^|\s)(\d{1,2})(?:-?й|-?ю)?\s+пар/)?.[1]);
   const at=q.match(/(\d{1,2}:\d\d)/)?.[1]||q.match(/(?:^|\s)в (\d{1,2})(?=\s|$|\?)/)?.[1]?.concat(":00");
@@ -25,6 +30,7 @@ export async function roomQuestion(db,input,id,groupOfUser,clock){
   const file=await read((t.path?t.path+"/":"")+"schedule.json");
   const bells=new Map((file.bells||[]).map(b=>[b.n,b])),bell=bells.get(slot);
   const when=slot?bell?.start:at||now.hhmm;
+  if(slot&&!bell)return "Такой пары в расписании звонков нет. Укажи время, например 12:00.";
   const a=minutes(when),b=slot?minutes(bell?.end):a+1;
   if(!(a>=0&&b>a&&b<=1440)||Number(when.slice(-2))>=60)return "Уточни время в формате 12:00 или номер пары.";
   const rows=async(table)=>(await db.prepare("SELECT * FROM "+table+" WHERE removed=0 AND day=?").bind(day).all()).results.map(r=>({...r,slots:r.slots?r.slots.split(",").map(Number):[]}));
@@ -80,8 +86,9 @@ export async function classQuestion(input,now,getDay){
   const first=arrive||/первая|первую|начн|со скольки/.test(q);
   const nth=Number(q.match(/(\d+)(?:-?я|-?ю)?\s+пар/)?.[1]);
   if(!gaps&&!count&&!first&&!last&&!next&&!nth)return;
-  const date=q.split(/[\s,?!]+/).map(parseDay).find(Boolean)||parseDay("сегодня");
-  const day=iso(date),v=await getDay(day);
+  const requested=studyDay(q,now.day);
+  if(requested===null)return dateError;
+  const day=requested||now.day||iso(today()),v=await getDay(day);
   if(v.e)return "Сначала выбери группу в приложении.";
   const rows=v.l.filter(r=>r[4]!==1&&(!next||day!==now.day||r[0]>now.hhmm));
   const title=day.split("-").reverse().join(".")+" · "+v.g+"\n";

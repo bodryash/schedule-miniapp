@@ -1,3 +1,4 @@
+import {studyDay,dateError} from "./study-time.js";
 export const DAY_LIMIT = 30;
 
 export function groupQuestion(m, token) {
@@ -37,12 +38,12 @@ export async function preference(db, uid, q) {
 
 const minutes=t=>/^\d\d:\d\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3)):NaN;
 const clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,"0")).join(":");
-export function windowFor(period, items) {
+export function windowFor(period, items, notBefore=0) {
   if(!Object.hasOwn(periods,period)) return "";
   const [from,to]=periods[period];
   const busy=items.map(e=>[minutes(e.start),minutes(e.end)]);
   if(busy.some(([a,b])=>!(b>a))) return "";
-  for(let t=from;t+45<=to;t+=15){
+  for(let t=Math.max(from,Math.ceil(notBefore/15)*15);t+45<=to;t+=15){
     if(!busy.some(([a,b])=>a<t+45&&t<b)) return clock(t)+"–"+clock(t+45);
   }
   return "";
@@ -99,17 +100,17 @@ export async function datesReply(db,uid,input,clock){
   const last=/последн|конец|заканч|закончи|last exam/.test(q);
   const single=last||/ближайш|следующ|перв|когда|во сколько|next exam|first exam/.test(q);
   const fmt=d=>d.split("-").reverse().join(".");
-  const date=/послезавтра/.test(q)?2:/завтра/.test(q)?1:/сегодня/.test(q)?0:null;
-  const on=date===null?"":new Date(Date.parse(now.day)+date*86400000).toISOString().slice(0,10);
+  const on=studyDay(q,now.day);
+  if(on===null)return dateError;
   if(!/экзам|зач[её]т|сесси|консультаци| exam/.test(q)&&/дедлайн|срок сдачи/.test(q)){
     const {results}=await db.prepare("SELECT title,due,every FROM deadlines WHERE grp=? AND (substr(due,1,10)>=? OR every='week')").bind(r.grp,now.day).all();
     const due=results.map(e=>{
       let d=e.due.slice(0,10);
       if(e.every==="week"&&d<now.day)d=new Date(Date.parse(d)+Math.ceil((Date.parse(now.day)-Date.parse(d))/604800000)*604800000).toISOString().slice(0,10);
-      return {day:d,title:e.title};
-    }).filter(e=>!on||e.day===on).sort((a,b)=>a.day.localeCompare(b.day));
+      return {day:d,time:e.due.slice(11,16),title:e.title};
+    }).filter(e=>!on||e.day===on).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
     if(!due.length)return "На этот период у группы нет записанных дедлайнов.";
-    return "Дедлайны группы\n"+(last?due.slice(-1):due.slice(0,8)).map(e=>fmt(e.day)+" · "+String(e.title).slice(0,120)).join("\n");
+    return "Дедлайны группы\n"+(last?due.slice(-1):due.slice(0,single?1:8)).map(e=>fmt(e.day)+(e.time?" · "+e.time:"")+" · "+String(e.title).slice(0,120)).join("\n");
   }
   const row=await db.prepare("SELECT updated,events FROM study_session WHERE uid=? AND grp=?").bind(uid,r.grp).first().catch(()=>null);
   if(!row||Date.now()-row.updated>7*86400000)return "Нужен свежий личный график. Открой расписание в Telegram один раз, дождись загрузки и повтори вопрос.";
@@ -118,7 +119,7 @@ export async function datesReply(db,uid,input,clock){
   let all=JSON.parse(row.events).filter(e=>(!kind||e.kind===kind)&&(!on||e.day===on));
   const subject=q.match(/(?:экзамен[ауыеов]*|зач[её]т[ауыеов]*|консультаци[яию])\s+по\s+([^?!.]+)/)?.[1];
   if(subject){
-    const words=subject.replace(/сегодня|завтра|у меня|будет/g,"").trim().split(/\s+/).filter(w=>w.length>=2);
+    const words=subject.replace(/сегодня|послезавтра|завтра|у меня|будет|(?:в |на )?(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\d+[.\d]*/g,"").trim().split(/\s+/).filter(w=>w.length>=2);
     all=all.filter(e=>words.every(w=>e.subject.toLowerCase().replaceAll("ё","е").includes(w.replaceAll("ё","е").slice(0,w.length>6?-2:w.length>=4?-1:w.length))));
   }
   if(!all.length)return "На этот период в расписании нет "+({exam:"экзаменов",credit:"зачётов",consult:"консультаций"}[kind]||"событий сессии")+".";

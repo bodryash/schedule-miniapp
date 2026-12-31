@@ -7,7 +7,7 @@ name: Команды бота в меню владельца
 on:
   push:
     branches: [main]
-    paths: ["worker/src/index.js", ".github/workflows/bot-commands.yml"]
+    paths: ["worker/src/index.js", "worker/src/student-commands.js", ".github/workflows/bot-commands.yml"]
   workflow_dispatch:
 
 jobs:
@@ -61,12 +61,22 @@ jobs:
               "fclose": "Подслушка: закрыть на ремонт (переспросит)", "fopen": "Подслушка: открыть после ремонта",
               "ban": "Бан в комментариях и форуме", "unban": "Снять бан", "bans": "Список банов",
           }
+          # Pilot commands apply to the owner's private chat only.
+          commands = open("worker/src/student-commands.js", encoding="utf-8").read()
+          pilot = dict(re.findall(r'^\s*([a-z_]+):\s*"([^"]+)"', commands, re.M))
+          if "menu" not in pilot:
+              raise RuntimeError("Missing owner menu")
+          pilot.update({"aihealth": "Статус ИИ и обработки файлов", "aiproblems": "Где ИИ нужна помощь за сутки"})
           public = tg("getMyCommands", {})["result"]
           scope = {"type": "chat", "chat_id": int(os.environ["OWNER_ID"])}
           mine = tg("getMyCommands", {"scope": scope})["result"]
           known = {c["command"]: c["description"] for c in public + mine}
           menu = list(public)
           have = {c["command"] for c in menu}
+          for name, description in pilot.items():
+              if name not in have:
+                  menu.append({"command": name, "description": description})
+                  have.add(name)
           for name in sorted(found - have):
               menu.append({"command": name, "description": known.get(name) or names.get(name) or "Служебная команда"})
           menu = menu[:100]

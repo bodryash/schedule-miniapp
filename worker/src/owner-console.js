@@ -1,3 +1,4 @@
+import {studentLabel} from "./student-commands.js";
 import {sender} from "./sender.js";
 // Only private owner updates reach the command adapter. Telegram callbacks carry
 // catalog indexes, never executable user-supplied commands.
@@ -13,7 +14,7 @@ const pages={
   casts:["📣 Рассылки",[
     ["Всем","broadcast",[body]],["Студентам","broadcast #студенты",[body]],["Вузу","broadcast #вуз:",["Короткое название вуза",body]],["Факультету","broadcast #",[fac,body]],["Курсу","broadcast #",[fac,"Выбери курс",body]],["Группе","broadcast #",[fac,grp,body]],["Кроме факультета","broadcast #-",[fac,body]],["Обновление ФГП","updated"],["ФГП с текстом","updated",[body]],["История","casts"],["Остановить рассылку","stopcast",[],true],["Факультеты","faculties"]]],
   study:["📚 Расписание",[
-    ["Сегодня","today"],["Завтра","tomorrow"],["Ближайший день","widget"],["Очереди","queues"],["Очередь группы","queues",[grp]],["Отменить пару","cancel",["Группа, дата, пара и причина. Например 311гэу завтра 3 Болезнь"],true],["Вернуть пару","uncancel",[num+" отмены"],true],["Отмены","cancel"],["Заменить пару","change",["Например 311гэу 22.09 3 ауд 614"],true],["Убрать замену","unchange",[num+" замены"],true],["Замены","change"],["Важные пары","important"],["Отметить важным","important",["Фамилия или предмет и название"],true],["Снять отметку","unimportant",["Фамилия или предмет и название"],true],["Импорт CSV в бету","import",["Код факультета, курс и группа, например msu-hist 1 101","Прикрепи файл CSV"],true]]],
+    ["Сегодня","today"],["Завтра","tomorrow"],["Ближайший день","widget"],["Очереди","queues"],["Очередь группы","queues",[grp]],["Отменить пару","cancel",["Группа, дата, пара и причина. Например 311гэу завтра 3 Болезнь"],true],["Вернуть пару","uncancel",[num+" отмены"],true],["Отмены","cancel"],["Заменить пару","change",["Например 311гэу 22.09 3 ауд 614"],true],["Убрать замену","unchange",[num+" замены"],true],["Замены","change"],["Важные пары","important"],["Отметить важным","important",["Фамилия или предмет и название"],true],["Снять отметку","unimportant",["Фамилия или предмет и название"],true],["Импорт CSV в бету","import",["Код факультета, курс и группа, например msu-hist 1 101","Прикрепи файл CSV"],true],["🧭 Моё меню","menu"]]],
   people:["👥 Пользователи",[
     ["Список старост","starosta"],["Назначить старосту","starosta",[grp,who],true],["Снять старосту","unstarosta",[who+" и при необходимости группу"],true],
     ["Кто в теневом бане","shadowbans"],["Выдать теневой бан","shadowban",[who],true],["Снять теневой бан","unshadowban",[who],true],["Номер страницы","shadowbans",[num+" страницы"]],
@@ -32,7 +33,7 @@ const pages={
   comments:["📝 Комментарии",[["Комментарии","comments"],["Удалить комментарий","delcomment",[num+" комментария"],true],["Список банов","bans"],["Запретить писать","ban",["Ник или ID, дни и причина. Без срока — навсегда"],true],["Разрешить писать","unban",[who],true]]],
   look:["🎨 Оформление",[["Темы","themes"],["Сменить тему","theme",["Укажи @ник, группу, курс или все","Выбери тему"],true,themes],["Приветствия","hellos"],["Задать приветствие","hello",["Укажи @ник, группу, курс или все",body],true],["Убрать приветствие","hello",["Для кого убрать приветствие?"],true],["Сезонная тема","winter"],["Включить зиму","winter on",[],true],["Вернуть темы","winter off",[],true]]],
   games:["🎮 Игры",[["Турнир 2048","g2048"],["Начать турнир","g2048 start",[],true],["Скрыть турнир","g2048 stop",[],true],["Рефералы","ref"],["Начать акцию","ref start",[],true],["Завершить акцию","ref stop",[],true],["Кликер","clicker"],["Убрать игрока","clicker ban",["ID игрока"],true],["Вернуть игрока","clicker unban",["ID игрока"],true]]],
-  ai:["✨ Помощник",[["Спросить Gemini","@gemini",["Напиши вопрос до 480 символов"]],["Спросить помощника","ai",["Напиши вопрос"]],["Очистить диалог","reset",[],true],["Статистика ИИ","aistats"],["Режим ИИ","ai_on"],["Режим человека","human"]]],
+  ai:["✨ Помощник",[["Спросить Gemini","@gemini",["Напиши вопрос до 480 символов"]],["Спросить помощника","ai",["Напиши вопрос"]],["Очистить диалог","reset",[],true],["Статистика ИИ","aistats"],["Режим ИИ","ai_on"],["Режим человека","human"],["Состояние ИИ","aihealth"],["Где ИИ ошибается","aiproblems"]]],
   service:["⚙️ Сервис",[["Бета","beta"],["Приветствие бота","start"],["Ключ чтения","readkey",[],true],["Мои данные","forget"],["Удалить мои данные","forget да",[],true],["Подключить чат","watch",["ID группы с минусом"],true],["Отключить чат","unwatch",["ID группы с минусом"],true],["Кнопки пар в чат","pairs",["ID группы с минусом"],true]]]
 };
 const btn=(text,data)=>({text,callback_data:"oc:"+data});
@@ -226,7 +227,7 @@ export async function ownerConsole(env,update,call,groupAction){
     return true;
   }
   if(start&&text==="/start console"){
-    await api("sendMessage",{chat_id:id,text:"Консоль закреплена на клавиатуре.",reply_markup:{keyboard:[[{text:"☀️ Сегодня"},{text:"🌙 Завтра"}],[{text:consoleLabel}]],resize_keyboard:true,is_persistent:true}});
+    await api("sendMessage",{chat_id:id,text:"Консоль закреплена на клавиатуре.",reply_markup:{keyboard:[[{text:"☀️ Сегодня"},{text:"🌙 Завтра"}],[{text:studentLabel},{text:consoleLabel}]],resize_keyboard:true,is_persistent:true}});
   }
   if(data==="home"||Object.hasOwn(pages,data)){
     current=null;
@@ -243,7 +244,7 @@ export async function ownerConsole(env,update,call,groupAction){
     if(item[1].startsWith("@")&&Object.hasOwn(pages,item[1].slice(1)))return show(...menu(item[1].slice(1)));
     s=current={page,item,message,args:[],token:crypto.randomUUID().slice(0,12),until:Date.now()+600000};
   }else{
-    if(!cb&&(text.startsWith("/")||/^(☀️|🌙|💬|🤖)/u.test(text))){current=null;return false}
+    if(!cb&&(text.startsWith("/")||text===studentLabel||/^(☀️|🌙|💬|🤖)/u.test(text))){current=null;return false}
     if(!s||s.until<Date.now()||s.owner!==id||cb&&(data.split(":")[1]!==s.token||message!==s.message)){
       if(s&&s.message===message)return true;
       return show("Этот шаг уже завершён. Выбери действие заново.",[nav("home")]);
