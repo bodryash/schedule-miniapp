@@ -1,5 +1,5 @@
 // Reserve conservatively before each call. Never retry or release an uncertain charge.
-const cap=490_000_000; // micro-rubles, leave 10 ₽ below the shared provider limit
+export const cap=490_000_000; // micro-rubles, leave 10 ₽ below the shared provider limit
 export function gemini(db,key,request=fetch,clock=Date.now){
   if(!key)return;
   db.exec("CREATE TABLE IF NOT EXISTS gemini_budget(month TEXT PRIMARY KEY, spent INTEGER NOT NULL)");

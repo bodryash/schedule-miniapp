@@ -13,7 +13,7 @@ import {modeKeyboard,humanMode} from "./study-dialog.js";
  * другая аудитория. "e":"group" — группа не выбрана.
  */
 
-import { loadJson, DEFAULT_TENANT } from "./inline.js";
+import { loadJson, DEFAULT_TENANT, withChange } from "./inline.js";
 import { weeklyAllowed } from "./academic-period.js";
 import { compileCalendar, filterPlan, sessionForDay, titledLesson } from "./reminder-calendar.js";
 import { shownSubject } from "./subjects.js";
@@ -115,10 +115,19 @@ export async function scheduleOf(grp) {
   return schedule ? { schedule, raw, tenantId } : null;
 }
 
+// Week and next-class queries reuse the same schedule object for many dates.
+// Keep only faculty data here; never cache private plans across students.
+const compiled=new WeakMap();
+function calendarOf(found){
+  if(!compiled.has(found.schedule))compiled.set(found.schedule,compileCalendar(found.schedule,found.tenantId));
+  return compiled.get(found.schedule);
+}
+
 /** Пары человека на день: личный план из приложения или расписание его группы. */
 export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=false) {
-  const reminder = await env.STATS.prepare("SELECT grp FROM reminders WHERE tg_id = ?").bind(tgId).first().catch(() => null);
+  const reminder = await env.STATS.prepare("SELECT grp,shift FROM reminders WHERE tg_id = ?").bind(tgId).first().catch(() => null);
   const grp = reminder?.grp || "";
+  const shift=reminder?.shift||0;
   if (!grp && full) return {d:day,e:'group',l:[]};
   if (!grp) return pack({ d: day, e: "group", l: [] });
   const found = await scheduleOf(grp);
@@ -127,18 +136,24 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
   const startOf = (slot) => bells.get(slot)?.start || "";
 
   const [cancels, changes, overrides] = await Promise.all([
-    env.STATS.prepare("SELECT slots, subject FROM cancels WHERE grp IN (?, '*') AND day = ? AND removed = 0").bind(grp, day).all().then((r) => r.results || []).catch(() => []),
-    env.STATS.prepare("SELECT slots, room FROM changes WHERE grp IN (?, '*') AND day = ? AND removed = 0 AND room != ''").bind(grp, day).all().then((r) => r.results || []).catch(() => []),
+    env.STATS.prepare("SELECT slots, subject, subgroup FROM cancels WHERE grp IN (?, '*') AND day = ? AND removed = 0").bind(grp, day).all().then((r) => r.results || []).catch(() => []),
+    env.STATS.prepare("SELECT slots, room, start, teacher, from_teacher FROM changes WHERE grp IN (?, '*') AND day = ? AND removed = 0 ORDER BY id DESC").bind(grp, day).all().then((r) => r.results || []).catch(() => []),
     env.STATS.prepare("SELECT slot, subject, room FROM room_overrides WHERE grp = ? AND weekday = ? AND removed = 0").bind(grp, ((weekday + 6) % 7) + 1).all().then((r) => r.results || []).catch(() => []),
   ]);
   const slotsOf = (row) => String(row.slots || "").split(",").map(Number).filter(Boolean);
-  const cancelledAt = (start, subject) =>
-    cancels.some((c) => (!c.slots || slotsOf(c).some((n) => startOf(n) === start)) && (!c.subject || c.subject === subject));
-  const roomAt = (start, subject) => {
-    const change = changes.find((c) => slotsOf(c).some((n) => startOf(n) === start));
-    if (change) return change.room;
-    const fixed = overrides.find((o) => startOf(o.slot) === start && (!o.subject || o.subject === subject));
-    return fixed?.room || "";
+  const replacements=changes.map(c=>({...c,day,slots:slotsOf(c)}));
+  const adjust = r => {
+    // Session entries are already filtered by the app and have their own time.
+    // A cancelled class at the same bell must not cancel a student's exam.
+    if(r.kind)return r;
+    const subject=r.raw||r.subject;
+    const slot=r.slot??found?.schedule.bells?.find(b=>b.start===r.start)?.n;
+    const off=r.off||cancels.some(c=>(!c.slots||slotsOf(c).includes(slot))&&
+      (!c.subject||c.subject===subject)&&(!c.subgroup||c.subgroup===r.subgroup));
+    const fixed=overrides.find(o=>o.slot===slot&&(!o.subject||o.subject===subject));
+    const base={...r,slot,off,room:fixed?.room||r.room};
+    const adjusted=found&&slot&&replacements.length?withChange(found.schedule,replacements,day,base):base;
+    return {...adjusted,once:!!(r.once||fixed||adjusted!==base)};
   };
 
   // Личный план (языки, курсы по выбору уже учтены приложением).
@@ -149,13 +164,13 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
     .catch(() => []);
   const hasPlan = plan.length
     ? true
-    : Boolean(await env.STATS.prepare("SELECT 1 FROM reminder_plan WHERE tg_id = ? AND day >= ? LIMIT 1").bind(tgId, iso(new Date())).first().catch(() => null));
+    : Boolean(await env.STATS.prepare("SELECT 1 FROM reminder_plan WHERE tg_id = ? AND day >= ? LIMIT 1").bind(tgId, iso(new Date(Date.now()+(3+shift)*3600000))).first().catch(() => null));
 
   let rows = [];
   const session = await sessionForDay(env.STATS, tgId, grp, day);
   const weekly = found && weeklyAllowed(found.schedule, day);
   if (hasPlan) {
-    const calendar = plan.length && found ? compileCalendar(found.schedule, found.tenantId) : null;
+    const calendar = plan.length && found ? calendarOf(found) : null;
     rows = filterPlan(calendar, grp, day, plan, session).map(p => ({...p, subject:titledLesson(p)}));
   } else if (found && (weekly || !session.length)) {
     const parity = (found.schedule.weeks || []).find((w) => w.from <= day && day <= w.to)?.parity || null;
@@ -175,24 +190,24 @@ export async function dayPayload(env, tgId, day, groupTitle = (g) => g, full=fal
         room: l.roomOn?.[day] || l.room || "",
         once: Boolean(l.roomOn?.[day]),
         off: Boolean(l.cancelOn?.includes(day)),
-        raw: l.subject,
+        raw: l.subject, slot:l.slot, teacher:l.teacher, subgroup:l.subgroup,
       });
     }
   }
-  // Untimed session events are visible on request, never timed as a normal lesson.
-  for (const event of session) {
-    if (!rows.some(r => r.start === event.start && (r.kind === event.kind || r.subject === event.subject))) {
-      rows.push({...event, subject:titledLesson(event)});
+  rows=rows.map(adjust);
+  // Only suppress regular classes when the time of an assessment is known.
+  const reserved=new Set(session.map(e=>e.start).filter(Boolean));
+  rows=rows.filter(r=>r.kind||!reserved.has(r.start));
+  for(const event of session){
+    const subject=titledLesson(event);
+    if(!rows.some(r=>r.start===event.start&&r.kind===event.kind&&r.subject===subject)){
+      rows.push({...event,subject});
     }
   }
-  rows.sort((a, b) => a.start.localeCompare(b.start));
-  const l = rows.map((r) => {
-    const moved = roomAt(r.start, r.raw || r.subject);
-    const off = r.off || cancelledAt(r.start, r.raw || r.subject);
-    return [r.start, r.end, r.subject, moved || r.room, off ? 1 : moved || r.once ? 2 : 0];
-  });
+  rows.sort((a,b)=>a.start.localeCompare(b.start));
+  const l=rows.map(r=>[r.start,r.end,r.subject,r.room,r.off?1:r.once?2:0]);
   const data={ d: day, g: groupTitle(grp), l };
-  return full ? data : pack(data);
+  return full ? {...data,shift} : pack(data);
 }
 
 /** /today — прислать виджет. */
@@ -213,7 +228,8 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     sent = await (await callTelegram(env.BOT_TOKEN, "sendMessage", {chat_id:chatId,text:chunk.trim(),parse_mode:"HTML",reply_markup:keyboard})).json();
     return {...sent,viaText:true};
   }
-  const msk = new Date(Date.now() + 3 * 3600000);
+  const shift=(await env.STATS.prepare("SELECT shift FROM reminders WHERE tg_id=?").bind(tgId).first().catch(()=>null))?.shift||0;
+  const msk = new Date(Date.now() + (3+shift) * 3600000);
   let day = iso(msk);
   let chatData = await dayPayload(env, tgId, day, groupTitle);
   const today = JSON.parse(chatData);
@@ -224,6 +240,8 @@ export async function sendDayWidget(env, callTelegram, chatId, tgId, groupTitle,
     day = iso(new Date(msk.getTime() + 86400000));
     chatData = await dayPayload(env, tgId, day, groupTitle);
   }
+  // Telegram cannot turn an existing text console into a native widget.
+  if(env.consoleCall)return sendDayWidget(env,callTelegram,chatId,tgId,groupTitle,appUrl,day);
   const widget={chat_id:chatId,html:WIDGET_HTML,chat_data:chatData,allow_queries:true};
   const keyboard=modeKeyboard(await humanMode(env.STATS,tgId),String(env.OWNER_ID)===String(chatId));
   const post=async payload=>{
@@ -257,8 +275,9 @@ const WEEKDAYS = ["Воскресенье", "Понедельник", "Втор�
 function dayText(p) {
   if (p.e === "group") return "Сначала выберите группу в приложении — кнопка «Расписание» внизу слева.";
   const d = new Date(`${p.d}T12:00:00Z`);
-  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
-  const head = `${p.d === today ? "☀️ Сегодня" : p.d === iso(new Date(Date.now()+27*3600000)) ? "🌙 Завтра" : "📅"} · <b>${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}</b>${p.g ? ` · ${esc(p.g)}` : ""}`;
+  const local = Date.now() + (3+(p.shift||0))*3600000;
+  const today = iso(new Date(local));
+  const head = `${p.d === today ? "☀️ Сегодня" : p.d === iso(new Date(local+86400000)) ? "🌙 Завтра" : "📅"} · <b>${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}</b>${p.g ? ` · ${esc(p.g)}` : ""}`;
   const rows = (p.l || []).map(([start, end, subject, room, flag]) => {
     const line = `<b>${esc(start || "?")}${end ? "–"+esc(end) : ""}</b>  ${esc(subject)}${room ? ` · <i>${esc(room)}</i>` : ""}`;
     return flag === 1 ? `<s>${line}</s>  ❌ отменена` : flag === 2 ? `${line}  ✏️` : line;

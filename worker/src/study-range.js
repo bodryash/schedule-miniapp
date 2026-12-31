@@ -1,4 +1,5 @@
-import {addDays,iso,parseDay,lessonsOn} from "./inline.js";
+import {studyDay,dateError} from "./study-time.js";
+import {addDays,iso,lessonsOn} from "./inline.js";
 import {shownSubject} from "./subjects.js";
 
 const words=s=>s.toLowerCase().replaceAll("ё","е").match(/[\p{L}\d]+/gu)||[];
@@ -12,7 +13,9 @@ export async function rangeQuestion(q,now,getDay,getFile){
   const looking=teacher||/^(?:а )?(?:когда|где|во сколько|в какой аудитор|в каком кабинет)/i.test(q);
   if(!week&&!next&&!looking)return;
   const anchor=new Date(now.day+"T00:00:00Z");
-  const explicit=q.toLowerCase().split(/[\s,?!]+/).map(x=>x==="сегодня"?anchor:x==="завтра"?addDays(anchor,1):x==="послезавтра"?addDays(anchor,2):parseDay(x)).find(Boolean);
+  const requested=studyDay(q,now.day);
+  if(requested===null)return dateError;
+  const explicit=requested?new Date(requested+"T00:00:00Z"):null;
   const terms=stems(q).filter(x=>!/^(когда|сколько|будет|ближайш|следующ|сегодня|завтра|послезавтра|аудитор|кабинет|пар$|занят|како|ведет|препод|читает|меня|перв|последн|нашей|групп|расписан|учеб|снова|опять|недел)/.test(x));
   if(!week&&!next&&!terms.length&&!teacher)return;
   const offset=/следующ|будущ/i.test(q)?7:/прошл/i.test(q)?-7:0;
