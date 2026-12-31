@@ -1,3 +1,4 @@
+import {onDate,occupied} from "./planner.js";
 import {studyDay,dateError} from "./study-time.js";
 export const DAY_LIMIT = 30;
 
@@ -56,10 +57,11 @@ export async function morningNotes(db,uid,grp,day,lessons,escape) {
     .bind(grp,day,tomorrow).all().catch(()=>({results:[]}));
   for(const item of due.results) notes.push("⏳ "+(item.d===day?"Сегодня":"Завтра")+" — "+escape(String(item.title).slice(0,75)));
   const events=await db.prepare("SELECT items FROM bot_events WHERE uid=?").bind(uid).first().catch(()=>null);
-  const mine=events?JSON.parse(events.items).filter(e=>e.date===day).sort((a,b)=>a.start.localeCompare(b.start)):[];
+  const tasks=events?JSON.parse(events.items):[];
+  const mine=onDate(tasks,day);
   for(const item of mine.slice(0,3)) notes.push("• "+item.start+" "+escape(item.title));
   const pref=await db.prepare("SELECT period FROM study_preferences WHERE uid=?").bind(uid).first().catch(()=>null);
-  const slot=windowFor(pref?.period,[...lessons,...mine]);
+  const slot=windowFor(pref?.period,[...lessons,...occupied(tasks,day)]);
   if(slot) notes.push("✦ Можно позаниматься "+slot+". Учёл пары и дела из бота. Проверь личный календарь.");
   return notes.length?["",...notes]:[];
 }

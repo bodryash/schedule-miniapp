@@ -3,7 +3,8 @@ import {agendaReply} from "./study-agenda.js";
 import {displayDay,moveDay,clockMinutes} from "./study-time.js";
 import {datesReply,windowFor} from "./study-tools.js";
 import {remember,humanMode} from "./study-dialog.js";
-import {events,propose} from "./planner.js";
+import {events,propose,onDate,occupied,leads} from "./planner.js";
+import {taskLead,setTaskLead} from "./task-alerts.js";
 import {roomQuestion} from "./room-question.js";
 import {scheduleOf,dayPayload} from "./widget.js";
 
@@ -14,11 +15,11 @@ const days=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const topics={session:"сессия",exams:"экзамены",credits:"зачёты",consult:"консультации",last:"последний экзамен",deadlines:"дедлайны"};
 const daily=new Set(["brief","day","changes","focus","gaps"]);
 const missing="Сначала выбери группу в приложении. Если группа уже выбрана, открой расписание в Telegram для синхронизации.";
-const routes=new Set([...Object.keys(studentCommands),...Object.keys(topics),"day","upload","remaining"]);
+const routes=new Set(["personal",...Object.keys(studentCommands),...Object.keys(topics),"day","upload","remaining"]);
 const pairRows=items=>Array.from({length:Math.ceil(items.length/2)},(_,i)=>items.slice(i*2,i*2+2));
 const safeText = data => data.length>3900 ? data.slice(0,3870).split("\n").slice(0,-1).join("\n")+"\n… Показана часть записей." : data;
 
-// The menu only navigates or reads. Identifiers, recipient and rights come
+// Only reminder preferences can be changed here. Recipient and rights come
 // from the signed private update. No arbitrary command dispatch from callbacks.
 export function menuAction(text){
   if([studentLabel,"/start menu"].includes(text))return "menu";
@@ -74,11 +75,11 @@ async function weekView(day,getDay){
 
 export async function studyWindow(db,id,day,now,data){
   if(data.e)return missing;
-  const mine=(await events(db,id)).items.filter(e=>e.date===day);
+  const mine=occupied((await events(db,id)).items,day);
   const rows=data.l.filter(r=>r[4]!==1).map(([start,end])=>({start,end}));
   const busy=[...rows,...mine];
   const title="45 минут на учёбу · "+displayDay(day)+"\n\n";
-  if(busy.some(e=>!(clockMinutes(e.end)>clockMinutes(e.start))))return title+"У части занятий нет точного времени. Не могу надёжно подобрать окно.";
+  if(busy.some(e=>!((e.end==="24:00"?1440:clockMinutes(e.end))>clockMinutes(e.start))))return title+"У части занятий нет точного времени. Не могу надёжно подобрать окно.";
   if(day<now.day)return title+"Выбери сегодняшний или будущий день.";
   const notBefore=day===now.day?clockMinutes(now.hhmm):0;
   const slots=["утром","днём","вечером"].map(period=>windowFor(period,busy,notBefore)).filter(Boolean);
@@ -92,9 +93,23 @@ async function render(env,actor,route,services){
   if(action==="menu")return root(await humanMode(db,id));
   if(action==="help")return {text:"Напиши или запиши голосовое до 30 секунд.\n\n«Что у меня сейчас?»\n«Есть ли завтра окно на час?»\n«Когда последний экзамен?» → «А зачёт?»\n«Добавь тренировку завтра с 18:00 до 19:00»\n\nИзменения дел требуют подтверждения. /reset очищает контекст диалога. Если включена связь с командой, сначала нажми «Включить ИИ».",rows:[[button("Как подключить расписание","upload")],back]};
   if(action==="upload")return {text:"Пришли сюда PDF, таблицу, ссылку или чёткие скриншоты. Несколько страниц можно отправить одним альбомом.\n\nУкажи вуз, факультет, курс, группу и период. У таблицы должны быть видны шапка, даты и номера групп. Публикацию подтверждает владелец.",rows:[back]};
-  if(action==="tasks")return {text:(await propose(db,id,{action:"list"})).message+"\n\nЧтобы запланировать дело, напиши «Добавь встречу завтра в 16:00».",rows:[[button("Найти 45 минут","focus")],back]};
-  if(action==="reminders")return {text:(await reminders(env,id,true))+"\n\nИзменить можно в настройках уведомлений приложения.",rows:[[button("Обновить","reminders")],back]};
+  if(action==="personal"){
+    const lead=await taskLead(db,id);
+    const title=lead?"По умолчанию напомню за "+lead+" мин до начала.":"Все напоминания о делах выключены.";
+    const choices=leads.map(n=>button((lead===n?"✓ ":"")+n+" мин","personal:"+n));
+    choices.push(button((!lead?"✓ ":"")+"Выключить все","personal:0"));
+    return {text:"🔔 Личные дела\n\n"+title+"\n\nРаботают и в выходные, и на каникулах. Для отдельного дела можно выбрать своё время в приложении. Отключение здесь остановит все напоминания о делах.\n\nНа уведомления о парах это не влияет.",
+      rows:[...pairRows(choices),[button("‹ Уведомления","reminders"),button("Мои дела","tasks")],back]};
+  }
+  if(action==="reminders"){
+    const lead=await taskLead(db,id);
+    const personal=lead?"за "+lead+" мин по умолчанию":"выключены";
+    return {text:"🔔 Личные дела · "+personal+"\n\n"+(await reminders(env,id,true))+"\n\nНапоминания о парах можно изменить в настройках приложения.",
+      rows:[[button("Настроить личные дела","personal")],[button("Обновить","reminders")],back]};
+  }
   const settings=await db.prepare("SELECT grp,shift FROM reminders WHERE tg_id=?").bind(id).first();
+  if(action==="tasks")return {text:(await propose(db,id,{action:"list"},{shift:settings?.shift||0})).message+"\n\nЧтобы запланировать дело, напиши «Добавь встречу завтра в 16:00 и напомни за 10 минут».",
+    rows:[[button("Напоминания о делах","personal")],[button("Найти 45 минут","focus")],back]};
   if(!settings?.grp)return {text:missing,rows:[[button("Как подключить расписание","upload")],back]};
   const now=clock(settings.shift||0),day=date||now.day;
   if(!Number.isFinite(Date.parse(day))||moveDay(day,0)!==day||day<moveDay(now.day,-90)||day>moveDay(now.day,180))return {text:"Эта дата вне доступного периода. Выбери день заново.",rows:[back]};
@@ -127,7 +142,7 @@ async function render(env,actor,route,services){
   if(action==="focus")result={text:await studyWindow(db,id,day,now,await getDay(day))};
   else result=await agendaReply({action,on:day,explicit:!!date,remaining:true},now,getDay);
   if(action==="brief"){
-    const mine=(await events(db,id)).items.filter(e=>e.date===day).sort((a,b)=>a.start.localeCompare(b.start));
+    const mine=onDate((await events(db,id)).items,day);
     if(mine.length)result.text+="\n\nМои дела из бота\n"+mine.map(e=>e.start+"–"+e.end+" · "+e.title).join("\n");
     const due=await datesReply(db,id,"дедлайны "+displayDay(day),clock);
     if(due.startsWith("Дедлайны группы"))result.text+="\n\n"+due;
@@ -155,7 +170,10 @@ export async function studentMenu(env,update,call,services){
   const name=action.split(":")[0];
   let panel;
   try{
-    if(!/^[a-z]+(?::\d{4}-\d\d-\d\d(?::(?:now|\d{1,2}))?)?$/.test(action)||!routes.has(name))panel={text:"Кнопка устарела. Вернись в меню.",rows:[back]};
+    if(/^personal:(?:0|5|10|15|30|60)$/.test(action)){
+      await setTaskLead(env.STATS,id,Number(action.split(":")[1]));
+      panel=await render(env,actor,"personal",services);
+    }else if(!/^[a-z]+(?::\d{4}-\d\d-\d\d(?::(?:now|\d{1,2}))?)?$/.test(action)||!routes.has(name))panel={text:"Кнопка устарела. Вернись в меню.",rows:[back]};
     else panel=await render(env,actor,action,services);
   }catch{
     panel={text:"Не удалось загрузить данные. Попробуй ещё раз.",rows:[[button("Повторить",action)],back],failed:true};
