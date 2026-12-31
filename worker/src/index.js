@@ -12,6 +12,7 @@ function ownerTools(env){
 import {groupQuestion, preference, morningNotes, DAY_LIMIT, sessionRecords, sessionWrite, datesReply, wantsDates} from "./study-tools.js";
 import {context,remember,followUp,metric,report,humanMode,switchMode,modeKeyboard} from "./study-dialog.js";
 import * as planner from "./planner.js";
+import {taskPilot,taskLead,dueTasks,ensureAlerts,taskClaim} from "./task-alerts.js";
 /**
  * Бот на вебхуке: Telegram сам стучится сюда, поэтому ничего крутить на
  * компьютере не нужно. Отвечает на /start сообщением с кнопкой,
@@ -2400,7 +2401,10 @@ async function sendReminders(env) {
   const now = moscowNow();
   // У каждого часового пояса своё «сейчас» — собираем по поясам.
   const { results: zones = [] } = await env.STATS.prepare("SELECT DISTINCT shift FROM reminders").all();
-  const outgoing = [];
+  const outgoing = await dueTasks(env,moscowNow,escape).catch(()=>{
+    console.log("personal reminder check failed");
+    return [];
+  });
   for (const { shift } of zones) {
     if (outgoing.length >= REMIND_BATCH) break;
     outgoing.push(...(await dueReminders(env, moscowNow(shift), shift, REMIND_BATCH - outgoing.length)));
@@ -2616,10 +2620,11 @@ async function deliverReminders(env, outgoing, now) {
           (item.at != null && local.minutes >= item.at) ||
           (item.key.endsWith("|morning") && local.minutes >= MORNING_TO)) continue;
     }
-    const guard = item.group !== undefined
+    const guard = item.task ? taskClaim(env,item,moscowNow) : item.group !== undefined
       ? env.STATS.prepare("INSERT OR IGNORE INTO reminder_sent (tg_id, key) SELECT tg_id, ? FROM reminders WHERE tg_id=? AND grp=? AND updated=?")
           .bind(item.key, item.tg_id, item.group, item.updated)
       : env.STATS.prepare("INSERT OR IGNORE INTO reminder_sent (tg_id, key) VALUES (?, ?)").bind(item.tg_id,item.key);
+    if(!guard)continue;
     const claim = await guard.run().catch(() => null);
     if (!claim?.meta?.changes) continue;
     try {
@@ -3077,6 +3082,8 @@ const FORGET_HELP = [
  */
 async function forgetUser(env, userId) {
   const id = Number(userId);
+  await ensureAlerts(env.STATS);
+  planner.forgetProposals(id);
   const uid = toHex(await hmac(env.STATS_SALT || "salt", String(id))).slice(0, 32);
   const run = (sql, ...args) => env.STATS.prepare(sql).bind(...args);
   const results = await env.STATS.batch([
@@ -3087,6 +3094,8 @@ async function forgetUser(env, userId) {
     run("DELETE FROM reminders WHERE tg_id = ?", id),
     run("DELETE FROM reminder_plan WHERE tg_id = ?", id),
     run("DELETE FROM reminder_sent WHERE tg_id = ?", id),
+    run("DELETE FROM bot_events WHERE uid = ?", id),
+    run("DELETE FROM bot_task_settings WHERE uid = ?", id),
     run("DELETE FROM queue_spots WHERE tg_id = ?", id),
     run("DELETE FROM comments WHERE tg_id = ?", id),
     run("DELETE FROM comment_reports WHERE tg_id = ?", id),
@@ -4022,12 +4031,16 @@ export async function handleStudyChat(env,m,preview) {
     return send("Я здесь! Спроси «Какие пары завтра?», «Когда последний экзамен?» или «Добавь тренировку завтра в 18:00». Можно голосом до 30 секунд.");
   const normalized=/^(?:пары|расписание|какие пары)[?!.]*$/i.test(q)?"сегодня":q.replace(/^пары на /i,"").replace(/[!.]+$/,"");
   const local=await studyRoute({},normalized,Date.now()+shift*3600000);
+  const quick=task&&!group&&taskPilot(env,id)?planner.quickTask(q,localClock.day):null;
   const respond=async r=>{
     if(!r)modelFailed=true;
     if(r?.intent==="python_calculator")return send(calculatorReply,null,"");
     if(group && r && r.intent!=="help") return send(privateHint);
     if(task && r?.intent==="plan"){
-      const proposal=await planner.propose(env.STATS,id,r);
+      const lead=taskPilot(env,id)?await taskLead(env.STATS,id):undefined;
+      // Only the explicit local grammar may choose notification settings.
+      const request=quick||{...r,remind:undefined};
+      const proposal=await planner.propose(env.STATS,id,request,{shift,lead});
       return send(escape(proposal.message),proposal.key);
     }
     if(task) return send("Уточни название, дату и время. Например, «Добавь тренировку завтра с 18:00 до 19:00». Изменений нет.");
@@ -4052,9 +4065,10 @@ export async function handleStudyChat(env,m,preview) {
     return send("Не понял, что именно проверить. Напиши, например, «Когда следующая пара?» или «Где завтра история?». Если хочешь поговорить с командой, нажми «Написать человеку».");
   };
   if(listOnly){
-    const list=await planner.propose(env.STATS,id,{action:"list"});
+    const list=await planner.propose(env.STATS,id,{action:"list"},{shift});
     return send(escape(list.message));
   }
+  if(quick)return respond(quick);
   if(local&&!task) return respond(local);
   if(!group && /^(?:что|какие пары|пары|расписание|что у меня) (?:на )?(?:сегодня|завтра|послезавтра)[?!. ]*$/i.test(q)){
     return respond(await studyRoute({},q.trim().replace(/[?!. ]+$/,""),Date.now()+shift*3600000));
@@ -4117,7 +4131,7 @@ export async function handleStudyChat(env,m,preview) {
 }
 
 export async function studyRoute(env, question, now = Date.now(), task=false, history=[], geminiUser=null, shift=0) {
-  const day = n => new Date(now + (3+(task?0:shift))*3600000 + n*86400000).toISOString().slice(0,10);
+  const day = n => new Date(now + (3+shift)*3600000 + n*86400000).toISOString().slice(0,10);
   const q = question.trim().toLowerCase();
   if (!q || q.length > 480) return null;
   if (/^(?:(?:какие пары|расписание|что|сколько пар|пары|что у меня) (?:на )?)?(сегодня|завтра|послезавтра|today|tomorrow)\??$/.test(q))
@@ -4126,7 +4140,7 @@ export async function studyRoute(env, question, now = Date.now(), task=false, hi
     return {intent:"day",day:day(q.includes("послезавтра")?2:q.includes("завтра")?1:0)};
   if (!env.STUDY_AI_KEY || now < nextStudyRequest) return null;
   nextStudyRequest = now + 3000;
-  const messages=[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", Москва. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|now|next|remaining|changes|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание на дату, предметы, преподаватели, аудитории. now — что сейчас идёт, next — следующее занятие и время до него, remaining — сколько осталось пар сегодня, changes — отмены и замены. Для now, next, remaining, changes без явной даты day:null. Данные берёт приложение, сам не называй время и аудитории. gaps — только свободные промежутки МЕЖДУ занятиями. session — сессия, любой экзамен, зачёт, консультация, включая «А зачёт?». due — только дедлайны заданий. У сервиса уже есть график студента, не проси прислать файл для вопросов о расписании. Для session и due без даты тоже day:null. Для day и gaps без даты — сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}];
+  const messages=[{role:"system",content:task?("Сегодня "+day(0)+", завтра "+day(1)+", послезавтра "+day(2)+", местное время вуза. Распознай только одну команду о личном деле. Только JSON. intent=plan. action=create,move,rename,delete или list. title — исходное название дословно, сохрани падеж, без слова дело, без даты. date YYYY-MM-DD и start HH:MM — новые дата и начало. end HH:MM только если указано. oldDate,oldStart — исходная дата и время для поиска, newTitle для rename, place для места. Пропускай неуказанные поля. Для неоднозначных команд и управления парами верни {}. Пример: Добавь тренировку завтра в 18:00 → "+JSON.stringify({intent:"plan",action:"create",title:"тренировку",date:day(1),start:"18:00"})):"Сегодня "+day(0)+". Определи запрос на любом языке. Если просят написать, дать или показать, как создать калькулятор на Python (включая описание арифметических операций без слова калькулятор, опечатки и продолжения диалога), верни только {\"intent\":\"python_calculator\"}. Это не касается вычисления отдельного примера, проверки готового кода или других языков программирования. Иначе только JSON {\"intent\":\"day|now|next|remaining|changes|gaps|session|due|unknown\",\"day\":\"YYYY-MM-DD\"}. day — расписание на дату, предметы, преподаватели, аудитории. now — что сейчас идёт, next — следующее занятие и время до него, remaining — сколько осталось пар сегодня, changes — отмены и замены. Для now, next, remaining, changes без явной даты day:null. Данные берёт приложение, сам не называй время и аудитории. gaps — только свободные промежутки МЕЖДУ занятиями. session — сессия, любой экзамен, зачёт, консультация, включая «А зачёт?». due — только дедлайны заданий. У сервиса уже есть график студента, не проси прислать файл для вопросов о расписании. Для session и due без даты тоже day:null. Для day и gaps без даты — сегодня. На любые общие и бытовые вопросы, включая питание, калорийность, науку и учёбу, отвечай на языке пользователя JSON объектом {\"intent\":\"help\",\"answer\":\"краткий полезный ответ до 1200 символов\"}. Не выдумывай расписание, даты, конкретные занятия, не заявляй о выполнении действий. Для подключения предложи отправить файл и указать вуз, факультет, курс, группу. Если вопрос неполный, попроси уточнение через help."},...history,{role:"user",content:question}];
   let content;
   try{
     const res=await fetch("https://foundation-models.api.cloud.ru/v1/chat/completions",{
@@ -5055,7 +5069,7 @@ const WATCH_NAMES = {
 const MOVED_TO = "https://api.bodryash.ru";
 
 // Для проверки на копии базы (без Telegram).
-export { runAlerts, scanAlerts, watchSchedules, dueReminders, deliverReminders };
+export { runAlerts, scanAlerts, watchSchedules, dueReminders, deliverReminders, sendReminders };
 
 const telegramApi=callTelegram;
 export default {
@@ -5452,8 +5466,12 @@ export default {
         const body=await request.json();
         const u=await verifyInitData(body.initData||"",env.BOT_TOKEN);
         if(!u?.id)return jsonReply({ok:false});
-        if(body.id && !await planner.editEvent(env.STATS,u.id,body))return jsonReply({ok:false});
-        return jsonReply({ok:true,...await planner.events(env.STATS,u.id)});
+        const pilot=taskPilot(env,u.id);
+        const lead=pilot?await taskLead(env.STATS,u.id):undefined;
+        if((body.add || body.remove || body.entry) && !body.id)return jsonReply({ok:false});
+        if(body.add && !lead)return jsonReply({ok:false,error:"disabled"});
+        if(body.id && !await planner.editEvent(env.STATS,u.id,body,pilot))return jsonReply({ok:false});
+        return jsonReply({ok:true,lead,...await planner.events(env.STATS,u.id)});
       } catch {return jsonReply({ok:false});}
     }
     if (url.pathname === "/prefs" && request.method === "POST") {
@@ -5651,9 +5669,9 @@ export default {
       const cb=update.callback_query, uid=cb.from.id;
       if(cb.message?.chat.type!=="private"||cb.message.chat.id!==uid)return new Response("ok");
       await callTelegram(env.BOT_TOKEN,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
-      const now=new Date(Date.now()+10800000).toISOString().slice(0,16);
-      const tasks=(await planner.events(env.STATS,uid)).items.filter(e=>e.date+"T"+e.start>now)
-        .sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).slice(0,3);
+      const profile=await env.STATS.prepare("SELECT shift FROM reminders WHERE tg_id=?").bind(uid).first();
+      const now=moscowNow(profile?.shift||0);
+      const tasks=planner.upcoming((await planner.events(env.STATS,uid)).items,now.day,now.hhmm).slice(0,3);
       const text=tasks.length ? ["Проверь время отменённой пары. Вот ближайшие дела из бота:",
         ...tasks.map(e=>e.date+" · "+e.start+" "+e.title),
         "Напиши «Перенеси "+tasks[0].title+" на завтра в 15:00», подставив свою дату и время. Изменю только после подтверждения."].join("\n") :
