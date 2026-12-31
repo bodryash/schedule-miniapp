@@ -105,7 +105,7 @@ async function checkSessionDates(){
 void checkSessionDates().catch(()=>console.warn("Session dates check failed"));
 function studyStatus(){
   const limited=existsSync("/usr/bin/prlimit");
-  return {gemini:env.geminiStatus,intakeVersion:23,reminderVersion:2,consoleVersion:4,assistantMenuVersion:1,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
+  return {gemini:env.geminiStatus,intakeVersion:23,reminderVersion:2,taskReminderVersion:1,consoleVersion:4,assistantMenuVersion:1,intakeConfigured:Boolean(env.GITHUB_TOKEN),cardReady:existsSync("/usr/lib/python3/dist-packages/PIL/Image.py")&&existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),sessionReady,limit:DAY_LIMIT,modelConfigured:Boolean(env.STUDY_AI_KEY),
     pdf:limited&&existsSync("/usr/bin/pdftotext"),
     ocr:limited&&existsSync("/usr/bin/tesseract")&&["rus","eng"].every(lang=>existsSync("/usr/share/tesseract-ocr/5/tessdata/"+lang+".traineddata"))};
 }
