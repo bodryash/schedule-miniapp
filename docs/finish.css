@@ -165,6 +165,10 @@ body:not(.neon,.neon-day,.nokia) #schedule #lessons article.card:not(.card--now,
     border-color:var(--faint)!important;
   }
   #tabs .tab span:not(.tab-icon) {font-family:var(--ui-type);font-weight:760;letter-spacing:-.02em}
+  #tabs > .tab-flow {
+    position:absolute;inset:5px 0;pointer-events:none;z-index:0;
+    background:var(--accent);contain:strict;
+  }
 }
 
 /* Shared forms, panels and controls, including the lazily loaded feed. */
@@ -223,40 +227,16 @@ body #forum.fm :is(.fm-name,.fm-author,.fm-title) {font-weight:760;letter-spacin
 body #forum.fm .fm-post {border-radius:21px}
 body #forum.fm .fm-text {line-height:1.46}
 
-/* The fog can never intercept a tap, even if the WebView suspends its clock. */
-.launch-mist {
-  position:fixed;inset:0;overflow:hidden;z-index:90;pointer-events:none;
-  contain:strict;
+/* The moving light is confined to the texture, behind the controls. */
+#schedule .paper-grain {overflow:hidden}
+#schedule .launch-light {
+  position:absolute;inset:0;
+  background:radial-gradient(ellipse 49% 59% at 43% 62%,color-mix(in srgb,var(--accent) 15%,transparent),transparent);
+  pointer-events:none;
 }
-.launch-mist > i {
-  position:absolute;inset:3% 24% 14% -4%;
-  --vapor:var(--bg);
-  --edge:color-mix(in srgb,var(--accent) 9%,var(--bg));
-  background:
-    radial-gradient(ellipse 46% 24% at 13% 31%,var(--vapor),transparent),
-    radial-gradient(ellipse 36% 15% at 39% 43%,var(--edge),transparent),
-    radial-gradient(ellipse 59% 32% at 19% 66%,var(--vapor),transparent),
-    radial-gradient(ellipse 36% 17% at 47% 84%,var(--edge),transparent);
-}
-.launch-mist.launch-mist--tint > i {
-  --vapor:color-mix(in srgb,var(--accent) 13%,transparent);
-  --edge:color-mix(in srgb,var(--accent) 19%,transparent);
-}
-body[data-tone="dark"] .launch-mist:not(.launch-mist--tint) > i {
-  --vapor:color-mix(in srgb,var(--bg) 90%,white);
-  --edge:color-mix(in srgb,var(--bg) 83%,var(--accent));
-}
-
-.launch-mist > i + i {
-  inset:10% -4% 2% 24%;
-  background:
-    radial-gradient(ellipse 42% 24% at 88% 17%,var(--vapor),transparent),
-    radial-gradient(ellipse 50% 18% at 74% 38%,var(--edge),transparent),
-    radial-gradient(ellipse 32% 14% at 57% 57%,var(--vapor),transparent),
-    radial-gradient(ellipse 58% 32% at 82% 73%,var(--vapor),transparent);
-}
+#schedule:not(.screen-slide) > :is(#nowcard,#ribbon,#pvn-offer,#next) {animation:none!important}
 @media (prefers-reduced-motion:reduce) {
-  .launch-mist,.launch-wash {display:none}
+  .launch-light,.launch-wash {display:none}
 }
 
 /* Keep the live status in normal flow even when the role has just one tool. */
@@ -316,8 +296,7 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   #schedule #days .days-drop:not(.days-drop--still) > .days-drop-inner {
     transition:transform 335ms cubic-bezier(.24,.72,.18,1),background-color 220ms ease;
   }
-  #tabs .tab.tab--on .tab-icon {animation:icon-in 280ms var(--touch-ease) backwards}
-  #tabs .tab.tab--on > span:not(.tab-icon) {animation:caption-in 245ms 30ms var(--touch-ease) backwards}
+  #tabs .tab.tab--on .tab-icon {animation:icon-in 260ms var(--touch-ease) backwards}
   body :is(.menu-pop,.pc-more-pop):not(.menu-pop--out,.pc-more-pop--out) {
     animation:pop-arrival 205ms var(--touch-ease) backwards!important;
   }
@@ -350,7 +329,7 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   }
   @media (max-width:899px) {
     body #tabs.tabs .tabs-drop:not(.tabs-drop--still) {
-      transition:transform 320ms cubic-bezier(.25,.76,.2,1),width 300ms var(--touch-ease),background-color 220ms ease!important;
+      transition:transform 250ms var(--touch-ease),width 250ms var(--touch-ease),background-color 200ms ease!important;
     }
   }
 }
@@ -376,7 +355,7 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
 @keyframes pop-departure {to {opacity:0;transform:translate3d(0,-5px,0)}}
 @keyframes caption-in {from {opacity:.28;translate:0 5px;filter:blur(1.7px)}}
 @keyframes soft-fade {to {opacity:.34;filter:blur(1.3px)}}
-@keyframes icon-in {from {scale:.84;filter:blur(1.2px)}to {scale:1;filter:blur(0)}}
+@keyframes icon-in {from {scale:.91}to {scale:1}}
 @media(prefers-reduced-motion:reduce) {
   #schedule #lessons.is-swap > *, #days .days-drop,#days .days-drop-inner,
   #tabs.tabs .tabs-drop,.screen-slide > *,body .onboard-page,body :is(.menu-pop,.pc-more-pop),

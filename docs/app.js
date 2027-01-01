@@ -11188,6 +11188,68 @@ let tabsFrame = 0;
 let tabsStill = false;
 let tabsReleaseFrame = 0;
 
+// A waist between two round ends. Keep the same path commands in every
+// keyframe so WebKit and Chromium can interpolate without a per-frame JS loop.
+function liquidContour(l, r, h, radius, neck) {
+  const a = l+radius, b = r-radius, mid = (a+b)/2, k = (b-a)*.24;
+  const c = radius*.448;
+  return `path("M ${l} ${radius} C ${l} ${c} ${l+c} 0 ${a} 0 C ${a+k} 0 ${mid-k} ${neck} ${mid} ${neck} C ${mid+k} ${neck} ${b-k} 0 ${b} 0 C ${r-c} 0 ${r} ${c} ${r} ${radius} V ${h-radius} C ${r} ${h-c} ${r-c} ${h} ${b} ${h} C ${b-k} ${h} ${mid+k} ${h-neck} ${mid} ${h-neck} C ${mid-k} ${h-neck} ${a+k} ${h} ${a} ${h} C ${l+c} ${h} ${l} ${h-c} ${l} ${h-radius} Z")`;
+}
+
+let tabPose, stopTabFlow;
+function flowTab(bar, drop, from, to) {
+  const h = to.h;
+  if (!h || !drop.animate || reduceMotion() || !window.CSS?.supports("clip-path", 'path("M0 0H1V1Z")')) return;
+  const flow = el("span", "tab-flow");
+  flow.setAttribute("aria-hidden","true");
+  const shape = (l,r,n) => liquidContour(l,r,h,Math.min((r-l)/2,h/2),h*n);
+  const [a,b] = from.x < to.x ? [from,to] : [to,from];
+  const l=a.x, r=b.x+b.w, reach=Math.min(r-l,Math.max(a.w,b.w)+h*1.38);
+  const mid=(l+r)/2;
+  const frames = [
+    shape(l,l+a.w,0),
+    shape(l,l+reach*.88,.12),
+    shape(mid-reach/2,mid+reach/2,.30),
+    shape(r-reach*.88,r,.12),
+    shape(b.x,r,0)
+  ];
+  if (a!==from) frames.reverse();
+  bar.append(flow);
+  const motions = [];
+  const clear = stopTabFlow = () => {
+    if (stopTabFlow !== clear) return;
+    stopTabFlow = null;
+    flow.remove();
+    drop.style.visibility = "";
+    for (const animation of motions) animation.cancel();
+  };
+  try {
+    const timing = {duration:305, easing:"cubic-bezier(.37,.03,.21,1)"};
+    const move = flow.animate({clipPath:frames}, {...timing, fill:"both"});
+    motions.push(move);
+    drop.style.visibility = "hidden";
+    for (const [icon,x] of to.icons) {
+      const delta = from.icons.get(icon) - x;
+      if (delta) motions.push(icon.animate([{translate:delta+"px 0"},{translate:"0 0"}],
+        {duration:190,easing:"cubic-bezier(.28,.66,.24,1)"}));
+      // Keep the entering glyph visible against the bar until the fill arrives.
+      const muted = "color-mix(in srgb,var(--text) 55%,var(--bg))";
+      const bright = "var(--accent-text,#fff)";
+      const entering = icon.parentElement === to.button;
+      if (entering || icon.parentElement === from.button) {
+        const far = Math.abs(from.x-to.x) > reach*.65;
+        const delay = entering ? (far ? 125 : 49) : (far ? 44 : 102);
+        motions.push((icon.querySelector("svg") || icon).animate({color:entering ? [muted,bright] : [bright,muted]},
+          {duration:60,delay,fill:"both"}));
+      }
+    }
+    const label = to.button.querySelector("span:not(.tab-icon)");
+    if (label) motions.push(label.animate([{opacity:0,translate:"0 2px"},{opacity:1,translate:"0 0"}],
+      {delay:175,duration:125,easing:"ease-out",fill:"backwards"}));
+    move.finished.then(clear,clear);
+  } catch { clear(); }
+}
+
 // One measurement pass for visibility, font changes, resize and tab selection.
 // Keep the last full viewport height when a keyboard slides in.
 function pinTabs() {
@@ -11207,6 +11269,11 @@ function pinTabs() {
   const box = measure || mobile ? bar.getBoundingClientRect() : null;
   const r = mobile && button && drop ? button.getBoundingClientRect() : null;
   const left = r?.width && r.left - box.left - bar.clientLeft;
+  const pose = r?.width && {
+    button, x:left, w:r.width, h:drop.offsetHeight,
+    icons:new Map([...bar.querySelectorAll(".tab .tab-icon")].map(icon =>
+      [icon, icon.offsetLeft + (icon.offsetParent === bar ? 0 : icon.parentElement.offsetLeft)]))
+  };
   if (desktop) {
     tabsPin.width = tabsPin.height = 0;
   } else if (measure && box.height && box.top >= height * .5) {
@@ -11218,6 +11285,10 @@ function pinTabs() {
     tabsPin.width = tabsPin.height = 0; // Hidden during onboarding. Retry when visible.
   }
 
+  const previous = tabPose;
+  tabPose = pose;
+  const switching = previous && pose && previous.button !== button && !tabsStill && !measure;
+  if (!pose || switching || tabsStill || measure) stopTabFlow?.();
   if (!drop) return;
   drop.classList.toggle("tabs-drop--on", !!button);
   if (!button) return;
@@ -11230,6 +11301,7 @@ function pinTabs() {
   if (r?.width) {
     drop.style.setProperty("--x", left + "px");
     drop.style.setProperty("--w", r.width + "px");
+    if (switching) flowTab(bar,drop,previous,pose);
   } else if (!desktop) {
     const buttons = [...bar.querySelectorAll(".tab")].filter(b => !b.hidden);
     drop.style.setProperty("--i", buttons.indexOf(button));
@@ -11694,10 +11766,7 @@ function flowDay(old, active, x, y, w, h) {
   }
   layer.append(inner);
   const radius = Math.min(w/2, h/2, w < 38 ? 12 : 15);
-  function shape(l,r,neck) {
-    const a = l+radius, b = r-radius, mid = (a+b)/2, k = (b-a)*.23;
-    return `path("M ${l} ${radius} Q ${l} 0 ${a} 0 C ${a+k} 0 ${mid-k} ${neck} ${mid} ${neck} C ${mid+k} ${neck} ${b-k} 0 ${b} 0 Q ${r} 0 ${r} ${radius} V ${h-radius} Q ${r} ${h} ${b} ${h} C ${b-k} ${h} ${mid+k} ${h-neck} ${mid} ${h-neck} C ${mid-k} ${h-neck} ${a+k} ${h} ${a} ${h} Q ${l} ${h} ${l} ${h-radius} Z")`;
-  }
+  const shape = (l,r,neck) => liquidContour(l,r,h,radius,neck);
   const frames = [shape(0,w,0),shape(0,w+d*.70,h*.10),shape(0,w+d,h*.29),
     shape(d*.30,w+d,h*.10),shape(d,w+d,0)];
   if (x < from) frames.reverse();
@@ -13479,8 +13548,8 @@ function prepareForum() {
     document.head.append(asset);
   });
   forumAssets = Promise.all([
-    document.querySelector('link[href^="forum.css?ny=4&"]') ? null : load("link", "forum.css?ny=4&v="+v),
-    window.showForum ? null : load("script", "forum.js?lang=6&v="+v)
+    document.querySelector('link[href^="forum.css?ny=5&"]') ? null : load("link", "forum.css?ny=5&v="+v),
+    window.showForum ? null : load("script", "forum.js?lang=7&v="+v)
   ]).then(() => true, error => {
     forumAssets = null;
     console.error("Подслушка не загрузилась:", error);
@@ -14981,107 +15050,83 @@ function revealSchedule() {
     return;
   }
 
-  const effects = [], atmosphere = [], input = ["pointerdown", "wheel", "keydown"];
-  let secondPulse, mist, wash, startFrame, stopped = false, playing = false, touched = false;
-  const finish = () => {
-    if (stopped) return;
-    stopped = true;
+  // The timetable is already in its final position. Only the light behind
+  // the header and the active-date fill change; no paused first pose.
+  const effects = [];
+  const inputs = ["pointerdown","wheel","keydown","pagehide"];
+  let wash, glow, secondPulse, frame, done = false;
+  function finish() {
+    if (done) return;
+    done = true;
     openingSchedule = false;
     clearTimeout(guard);
-    cancelAnimationFrame(startFrame);
     clearTimeout(secondPulse);
-    for (const event of input) window.removeEventListener(event, interact, true);
-    window.removeEventListener("pagehide", finish);
-    mist?.remove();
+    cancelAnimationFrame(frame);
+    for (const event of inputs) window.removeEventListener(event, finish, true);
     wash?.remove();
+    glow?.remove();
     for (const effect of effects) effect.cancel();
-  };
-  // Taps are immediate. Let the paper colour and grain settle independently
-  // instead of snapping the background to its final grey on first contact.
-  const interact = () => {
-    if (stopped) return;
-    if (!playing || !atmosphere.length) return finish();
-    touched = true;
-    for (const event of input) window.removeEventListener(event, interact, true);
-    clearTimeout(secondPulse);
-    mist?.remove();
-    for (const effect of effects) if (!atmosphere.includes(effect)) effect.cancel();
-  };
-  const guard = setTimeout(finish, 3500);
+  }
+  const guard = setTimeout(finish,1500);
   openingSchedule = true;
   try {
-    for (const event of input) window.addEventListener(event, interact, { capture: true, passive: true });
-    window.addEventListener("pagehide", finish);
-    // A white wash would briefly bleach custom palettes, especially volunteer green.
+    for (const event of inputs) window.addEventListener(event, finish, {capture:true, passive:true});
     const themed = Object.values(THEMES).some(cls => document.body.classList.contains(cls)) ||
       document.body.matches(".neon,.neon-day");
     if (!themed && document.documentElement.classList.contains("bg-root") && document.body.dataset.tone === "light") {
-      wash = el("div", "launch-wash");
+      wash = el("div","launch-wash");
       wash.setAttribute("aria-hidden","true");
       document.body.prepend(wash);
-      atmosphere.push(wash.animate([{opacity:1},{opacity:0}], {
-        duration: 620, easing: "cubic-bezier(.33,.04,.32,1)", fill:"forwards"
+      effects.push(wash.animate([{opacity:.86},{opacity:0}], {
+        duration:490, easing:"cubic-bezier(.29,.05,.27,1)", fill:"forwards"
       }));
     }
-    // Moving a CSS mask repaints the entire header every frame in WebView.
-    page.querySelectorAll(".paper-grain > i").forEach((band, i) => {
-      atmosphere.push(band.animate([{opacity:0},{opacity:1}], {
-        delay: 95*i, duration: 350, easing:"ease-out", fill:"backwards"
-      }));
-    });
-    effects.push(...atmosphere);
-    mist = el("div", "launch-mist");
-    if (themed) mist.classList.add("launch-mist--tint");
-    mist.setAttribute("aria-hidden","true");
-    document.body.append(mist);
-    for (const dir of [-1, 1]) {
-      const bank = el("i", "");
-      mist.append(bank);
-      effects.push(bank.animate([
-        { transform: "translate3d(0,4%,0)", opacity: .47 },
-        { transform: "translate3d(" + dir*21 + "%,-9%,0)", opacity: 0 }
-      ], { duration: dir < 0 ? 295 : 340, easing: "cubic-bezier(.24,.35,.32,1)", fill:"forwards" }));
+    const grain = page.querySelector(".paper-grain");
+    if (grain) {
+      glow = el("span","launch-light");
+      grain.append(glow);
+      effects.push(glow.animate([
+        {opacity:.55,transform:"translate3d(-30%,4%,0)"},
+        {opacity:.9,transform:"translate3d(9%,0,0)",offset:.35},
+        {opacity:0,transform:"translate3d(62%,-8%,0)"}
+      ], {duration:425, easing:"cubic-bezier(.26,.48,.35,1)", fill:"forwards"}));
+      grain.querySelectorAll("i").forEach((band,i) => {
+        effects.push(band.animate([{opacity:.08},{opacity:1}], {
+          delay:i*65, duration:285, easing:"ease-out", fill:"backwards"
+        }));
+      });
     }
-    const rise = (node, delay, y) => {
-      if (!node || node.hidden) return;
-      effects.push(node.animate([
-        { opacity: .78, translate: "0 " + y + "px" },
-        { opacity: 1, translate: "0 0" }
-      ], { delay, duration: 245, easing: glideEase, fill: "backwards" }));
-    };
-    rise(els.dateLabel, 0, 3);
-    rise(document.getElementById("ribbon"), 20, 5);
-    rise(examBox?.firstElementChild, 24, 5);
-    rise(els.days, 28, 5);
-    rise(document.getElementById("nowcard"), 36, 6);
-    rise(els.lessons.firstElementChild, 44, 6);
-    // Keep the first pose until the WebView has actually drawn the schedule.
-    // On a cold renderer the first paint can outlast the entire transition.
+    if (dayDropPlaced && dayDrop.isConnected) {
+      // Leave the numeral readable even if the WebView stalls on startup.
+      effects.push(dayDrop.animate([
+        {opacity:.87,scale:".96"},
+        {opacity:1,scale:"1.025",offset:.62},
+        {opacity:1,scale:"1"}
+      ], {duration:270, easing:"ease-out"}));
+    }
+    if (!effects.length) return finish();
+    // Start decorative motion after the first render, without holding back
+    // any content or gestures while a cold graphics context is initialized.
     for (const effect of effects) {
       effect.pause();
       effect.currentTime = 0;
     }
-    // Don't spend the animation clock waiting for the first GPU upload.
-    let paintFrames = 0;
-    const start = () => {
-      if (stopped || document.hidden || page.hidden || tg?.isActive === false) return finish();
-      if (++paintFrames < 3) {
-        startFrame = requestAnimationFrame(start);
+    let paints = 0;
+    const play = () => {
+      if (done || document.hidden || page.hidden || tg?.isActive === false) return finish();
+      if (++paints < 3) {
+        frame = requestAnimationFrame(play);
         return;
       }
-      playing = true;
       for (const effect of effects) effect.play();
-      effects[0].ready.then(() => {
-        if (stopped || touched || document.hidden || page.hidden || tg?.isActive === false) return;
-        const pulseTime = performance.now();
-        haptic("light");
-        secondPulse = setTimeout(() => {
-          if (performance.now() - pulseTime < 200 && !document.hidden && !page.hidden && tg?.isActive !== false) haptic("light");
-        }, 92);
-      }, () => {});
+      const time = performance.now();
+      haptic("light");
+      secondPulse = setTimeout(() => {
+        if (!done && performance.now()-time < 180 && !document.hidden && !page.hidden && tg?.isActive !== false) haptic("light");
+      },92);
     };
-    startFrame = requestAnimationFrame(start);
-    Promise.all(effects.map(effect => effect.finished.catch(() => {}))).then(finish);
+    frame = requestAnimationFrame(play);
+    Promise.all(effects.map(a => a.finished.catch(() => {}))).then(finish);
   } catch {
     finish();
   }

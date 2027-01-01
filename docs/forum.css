@@ -2110,6 +2110,12 @@ body.fm-open .minihead {
     linear-gradient(currentColor 0 0) 0 51px/74% 9px;
   background-repeat:no-repeat;opacity:.07;
 }
+@media (prefers-reduced-motion:no-preference) {
+  #forum.is-checking .fm-page--feed::after {
+    animation:fm-loading-in 140ms 120ms ease-out backwards;
+  }
+  @keyframes fm-loading-in {from {opacity:0}}
+}
 
 /* Сообщение, на которое ведёт ссылка: плавная вспышка цвета акцента. */
 .is-marked {

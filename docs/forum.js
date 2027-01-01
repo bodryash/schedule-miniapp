@@ -676,43 +676,28 @@
       window.forumKillNotice?.(flag);
       return;
     }
+    // Keep a single loading surface until the banner, tabs, avatar and rows
+    // have their final layout. A cached feed can be shown as soon as allowed.
+    const cached = S.order.length > 0 && !!S.feed.querySelector(".fm-row");
+    if (!cached && !opts.thread) {
+      await load(true, { first: true });
+      if (!S.open || visit !== forumVisit) return;
+    }
     S.checking = false;
     S.root.classList.remove("is-checking");
     S.root.removeAttribute("aria-busy");
-    if (opts.instant) reveal();
-    startPolling();
-    if (!S.order.length) {
-      showSkeleton();
-      load(true, { first: true });
-    } else {
-      load(true, { silent: true });
+    if (!REDUCED && !opts.instant && !cached) {
+      animate(S.scroll, [{opacity:0}, {opacity:1}], {duration:155, easing:"ease-out"});
     }
+    startPolling();
+    if (cached) load(true, { silent: true, resume: true });
+    else if (opts.thread) load(true, { first: true });
     if (store(KEY.rules) !== "1") setTimeout(() => {
       if (visit === forumVisit && S.open && !Object.values(S.sheets).some(sheet => sheet?.isOpen)) openRules(true);
     }, 700);
     if (opts.thread) setTimeout(() => {
       if (visit === forumVisit && S.open) openThread({ id: opts.thread }, { mark: opts.reply || "post" });
     }, REDUCED ? 0 : 270);
-  }
-
-  /**
-   * Подслушка под уезжающей игрой: содержимое мягко поднимается по очереди
-   * (шапка, переключатель, плашка, строка поста, первые посты), пока игра
-   * уходит вниз.
-   */
-  function reveal() {
-    if (REDUCED) return;
-    const parts = [
-      S.root.querySelector(".fm-nav"),
-      S.segwrap,
-      S.gameBanner && !S.gameBanner.hidden ? S.gameBanner : null,
-      S.chal && !S.chal.hidden ? S.chal : null,
-      S.prompt,
-      ...[...S.feed.children].slice(0, 4),
-    ].filter(Boolean);
-    parts.forEach((node, i) => {
-      animate(node, [{ opacity: 0, transform: "translate3d(0, 22px, 0) scale(0.985)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 35 + i * 22, fill: "backwards" });
-    });
   }
 
   function forumFrame() {
@@ -729,6 +714,8 @@
     if (!S.open) return;
     const frame = S.slideAnim ? forumFrame() : {transform:"translate3d(0,0,0)"};
     S.open = false;
+    ++S.token;
+    S.loading = false;
     document.body.classList.remove("fm-open");
     if (T.open) closeThread({ instant: true });
     stopPolling();
@@ -1050,7 +1037,7 @@
     S.tail.replaceChildren();
   }
 
-  async function load(reset, { first = false, silent = false } = {}) {
+  async function load(reset, { first = false, silent = false, resume = false } = {}) {
     if (S.loading && !reset) return;
     const token = ++S.token;
     S.loading = true;
@@ -1081,6 +1068,10 @@
       }
       syncSeg();
       setBanned(body.banned || null);
+      // Reusing the existing rows preserves loaded images and expanded text.
+      const unchanged = resume && body.posts.length === S.order.length &&
+        body.posts.every((post, i) => post.id === S.order[i] &&
+          JSON.stringify(post) === JSON.stringify(S.posts.get(post.id)));
       const known = new Set(S.order);
       if (reset) {
         S.posts.clear();
@@ -1095,17 +1086,17 @@
       }
       if (reset) {
         showFresh(0);
-        renderFeed({ stagger: !silent, only: silent ? known : null });
+        if (!unchanged) renderFeed({ stagger: !silent && !first, only: silent && !resume ? known : null });
       } else {
         S.feed.append(...fresh.map(rowNode));
         measureClamps();
       }
       renderTail();
-      if (first && !body.posts.length) renderFeed({ stagger: false });
     } catch (error) {
       window.__report?.("forum-list", error);
       if (token !== S.token) return;
-      if (reset) renderError(error);
+      if (resume && S.order.length) toast(errorText(error), { tone: "bad", icon: "alert" });
+      else if (reset) renderError(error);
       else {
         S.tail.replaceChildren();
         toast(errorText(error), { tone: "bad", icon: "alert" });

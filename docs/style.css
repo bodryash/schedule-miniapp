@@ -16823,7 +16823,7 @@ body:not(.neon):not(.neon-day) #days > .day.day--today:not(.active) {
 }
 @media (max-width: 899px) {
   #tabs .tab.tab--on,
-  #tabs .tab.tab--on * {
+  #tabs .tab.tab--on > span {
     color: var(--accent-text, #fff) !important;
   }
   #tabs .tab {
@@ -16879,7 +16879,7 @@ body:not(.neon):not(.neon-day) #days > .day.day--today:not(.active) {
 @media (max-width: 899px) {
   #tabs .tab.tab--on > span:not(.tab-icon) {
     display: inline !important;
-    opacity: 1 !important;
+    opacity: 1;
     max-width: none !important;
     width: auto !important;
     transform: none !important;
@@ -16928,7 +16928,7 @@ section #remind-ask.ask {
   /* Подпись открытого раздела не прячется при прокрутке. */
   body.tabs-mini #tabs .tab.tab--on > span:not(.tab-icon) {
     max-height: none !important;
-    opacity: 1 !important;
+    opacity: 1;
     display: inline !important;
   }
   body.tabs-mini #tabs .tab {
@@ -17175,7 +17175,7 @@ body::-webkit-scrollbar {
     outline: none;
     transform: none !important;
   }
-  #tabs .tab.tab--on:active * {
+  #tabs .tab.tab--on:active > span {
     color: var(--accent-text, #fff) !important;
   }
   #tabs {
