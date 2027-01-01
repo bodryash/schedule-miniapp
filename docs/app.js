@@ -2007,9 +2007,9 @@ function toHex(color) {
    следующем открытии берёт их до загрузки стилей (см. index.html). */
 let lookTimer = 0;
 
-function rememberLook() {
+function rememberLook(immediate = false) {
   clearTimeout(lookTimer);
-  lookTimer = setTimeout(async () => {
+  const apply = async () => {
     await window.__cssReady;
     // Цвет фона темы меряем у body без «прозрачности» (см. ниже).
     const root = document.documentElement;
@@ -2081,7 +2081,9 @@ function rememberLook() {
     } catch {
       // Без памяти — в следующий раз заставка в цветах Telegram.
     }
-  }, 300);
+  };
+  if (immediate) return apply();
+  lookTimer = setTimeout(apply, 300);
 }
 
 // Темы, привязанные к нику прямо в приложении: работают и без команды
@@ -8452,14 +8454,14 @@ function renderRibbon() {
     if (today && k >= 0) {
       const left = humanLeft(list[k].end - now);
       chips.push(live(k === list.length - 1 ? t("Последняя · ещё {left}", { left }) : t("Идёт · ещё {left}", { left })));
-      chips.push(chip(t("{k} из {n}", { k: [...spans.keys()].filter((st) => st <= now).length || k + 1, n: spans.size })));
-      if (k < list.length - 1) chips.push(chip(t("до {time}", { time: hhmm(to) })));
-      else if (selectedDay >= 5) chips.push(chip(t("потом выходные"), "calm"));
+      const count = t("{k} из {n}", { k: [...spans.keys()].filter((st) => st <= now).length || k + 1, n: spans.size });
+      chips.push(chip(k < list.length - 1 ? count + " · " + t("до {time}", { time: hhmm(to) }) : count));
+      if (k === list.length - 1 && selectedDay >= 5) chips.push(chip(t("потом выходные"), "calm"));
     } else if (today && now >= from && now < to) {
       const nextSpan = list.find((x) => x.start > now);
       chips.push(live(t("Перерыв · ещё {left}", { left: humanLeft(nextSpan.start - now) })));
-      chips.push(chip(t("{k} из {n}", { k: [...spans.keys()].filter((st) => st < nextSpan.start).length + 1, n: spans.size })));
-      chips.push(chip(t("до {time}", { time: hhmm(to) })));
+      const count = t("{k} из {n}", { k: [...spans.keys()].filter((st) => st < nextSpan.start).length + 1, n: spans.size });
+      chips.push(chip(count + " · " + t("до {time}", { time: hhmm(to) })));
     } else if (today && now >= to && !dayLessons.some((lesson) => datedAssessment(lesson) && !timesOf(lesson, bells)?.end && !lessonCancelOn(lesson, date))) {
       chips.push(chip(t("Пары закончились"), "calm"));
       semester();
@@ -10705,6 +10707,7 @@ function applyPlannerMode(on) {
   // и подгружает своё (дела или пары), а не остаётся от прошлого режима.
   const menu = document.getElementById("menu-pop");
   if (menu) menu.hidden = true;
+  els.menu?.setAttribute("aria-expanded", "false");
   const modeRowSwitch = document.querySelector("#menu-pop .menu-mode .mode-switch");
   modeRowSwitch?.setAttribute("aria-checked", String(Boolean(prefs.planner)));
   if (prefs.planner || group) {
@@ -12565,14 +12568,14 @@ function renderTeacherCard(teacher) {
   const facts = [title ? t(title) : null, lessonsCount(teacher.lessons.size)].filter(Boolean);
   body.append(el("div", "teacher-meta", facts.join(" · ")));
   const where = teacherNow(teacher.key);
-  if (where) body.append(el("div", where.now ? "teacher-now teacher-now--on" : "teacher-now", where.text));
+  if (where) body.append(el("div", where.now ? "teacher-now teacher-now--on" : "teacher-now", where.text.replace(/^🟢\s*/, "")));
   const subjects = el("div", "teacher-subjects");
   for (const subject of [...teacher.subjects].slice(0, 6)) subjects.append(el("span", "tag", tr(subject)));
   body.append(subjects);
   body.append(el("div", "groups", [...teacher.groups].sort().join(", ")));
   const email = TEACHER_EMAILS[teacher.key];
   if (email) {
-    const link = el("a", "teacher-email", `✉️ ${email}`);
+    const link = el("a", "teacher-email", email);
     link.href = `mailto:${email}`;
     body.append(link);
   }
@@ -12739,7 +12742,7 @@ function runSearch() {
   const query = els.query.value.trim().toLowerCase();
   if (prefs.planner) return runOwnSearch(query);
   els.searchTabs.hidden = false;
-  els.query.placeholder = t("Преподаватель, аудитория или предмет");
+  els.query.placeholder = ({en:"Name, room or subject",ko:"교수명, 강의실, 과목",zh:"教师、教室或课程"})[LANG] || "Имя, аудитория, предмет";
   if (query.length < 2) {
     // Пустой поиск — не пустой экран: показываем то, что выбрано вкладкой.
     if (searchKind === "room" || searchKind === "subject") {
@@ -13503,18 +13506,29 @@ function renderMenuProfiles(pop) {
 function initMenu() {
   const pop = els.menuPop;
   if (!els.menu || !pop) return;
-  const close = () => {
-    if (pop.hidden) return;
-    pop.classList.add("menu-pop--out");
-    setTimeout(() => {
-      pop.hidden = true;
-      pop.classList.remove("menu-pop--out");
-    }, 200);
+  let closing;
+  const hide = () => {
+    clearTimeout(closing);
+    pop.hidden = true;
+    pop.classList.remove("menu-pop--out");
+    els.menu.setAttribute("aria-expanded", "false");
   };
+  const close = () => {
+    if (pop.hidden || pop.classList.contains("menu-pop--out")) return;
+    if (reduceMotion()) return hide();
+    pop.classList.add("menu-pop--out");
+    closing = setTimeout(hide, 200);
+  };
+  pop.addEventListener("animationend", event => {
+    if (event.target === pop && event.animationName === "pop-departure" && pop.classList.contains("menu-pop--out")) hide();
+  });
   els.menu.addEventListener("click", (event) => {
     event.stopPropagation();
     haptic("light");
-    if (pop.hidden) {
+    if (pop.hidden || pop.classList.contains("menu-pop--out")) {
+      clearTimeout(closing);
+      pop.classList.remove("menu-pop--out");
+      els.menu.setAttribute("aria-expanded", "true");
       renderMenuProfiles(pop);
       // «Мои курсы (МФК)» — сразу в раздел настроек, без хождения по списку.
       if (!pop.querySelector('[data-menu="courses"]')) {
@@ -13574,7 +13588,7 @@ function initMenu() {
     const item = event.target.closest("[data-menu]");
     if (!item) return;
     haptic("select");
-    pop.hidden = true;
+    hide();
     if (item.dataset.menu === "invite") inviteGroup(item);
     if (item.dataset.menu === "ref") openRefFresh();
     if (item.dataset.menu === "rooms") showFree();
@@ -14890,8 +14904,8 @@ function revealSchedule() {
     return;
   }
 
-  const effects = [], input = ["pointerdown", "wheel", "keydown"];
-  let secondPulse, mist, wash, startFrame, stopped = false;
+  const effects = [], atmosphere = [], input = ["pointerdown", "wheel", "keydown"];
+  let secondPulse, mist, wash, startFrame, stopped = false, playing = false, touched = false;
   const finish = () => {
     if (stopped) return;
     stopped = true;
@@ -14899,25 +14913,51 @@ function revealSchedule() {
     clearTimeout(guard);
     cancelAnimationFrame(startFrame);
     clearTimeout(secondPulse);
-    for (const event of input) window.removeEventListener(event, finish, true);
+    for (const event of input) window.removeEventListener(event, interact, true);
     window.removeEventListener("pagehide", finish);
     mist?.remove();
     wash?.remove();
     for (const effect of effects) effect.cancel();
   };
+  // Taps are immediate. Let the paper colour and grain settle independently
+  // instead of snapping the background to its final grey on first contact.
+  const interact = () => {
+    if (stopped) return;
+    if (!playing || !atmosphere.length) return finish();
+    touched = true;
+    for (const event of input) window.removeEventListener(event, interact, true);
+    clearTimeout(secondPulse);
+    mist?.remove();
+    for (const effect of effects) if (!atmosphere.includes(effect)) effect.cancel();
+  };
   const guard = setTimeout(finish, 3500);
   openingSchedule = true;
   try {
-    for (const event of input) window.addEventListener(event, finish, { capture: true, passive: true });
+    for (const event of input) window.addEventListener(event, interact, { capture: true, passive: true });
     window.addEventListener("pagehide", finish);
     if (document.documentElement.classList.contains("bg-root") && document.body.dataset.tone === "light") {
       wash = el("div", "launch-wash");
       wash.setAttribute("aria-hidden","true");
       document.body.prepend(wash);
-      effects.push(wash.animate([{opacity:1},{opacity:0}], {
-        duration: 720, easing: "cubic-bezier(.36,.12,.34,1)", fill:"forwards"
-      }));
+      const glow = el("i", "");
+      wash.append(glow);
+      atmosphere.push(
+        wash.animate([{opacity:1},{opacity:0}], {
+          duration: 1190, easing: "cubic-bezier(.33,.04,.32,1)", fill:"forwards"
+        }),
+        glow.animate([{opacity:1},{opacity:0}], {
+          duration: 820, easing: "cubic-bezier(.34,.12,.49,1)", fill:"forwards"
+        })
+      );
     }
+    const grain = page.querySelector(".paper-grain");
+    if (grain) {
+      atmosphere.push(grain.animate([
+        {opacity:0, maskPosition:"0% 0", webkitMaskPosition:"0% 0"},
+        {opacity:1, maskPosition:"100% 0", webkitMaskPosition:"100% 0"}
+      ], { duration: 950, easing:"cubic-bezier(.22,.45,.37,1)", fill:"both" }));
+    }
+    effects.push(...atmosphere);
     mist = el("div", "launch-mist");
     mist.setAttribute("aria-hidden","true");
     document.body.append(mist);
@@ -14961,9 +15001,10 @@ function revealSchedule() {
         startFrame = requestAnimationFrame(start);
         return;
       }
+      playing = true;
       for (const effect of effects) effect.play();
       effects[0].ready.then(() => {
-        if (stopped || document.hidden || page.hidden || tg?.isActive === false) return;
+        if (stopped || touched || document.hidden || page.hidden || tg?.isActive === false) return;
         const pulseTime = performance.now();
         haptic("light");
         secondPulse = setTimeout(() => {
@@ -15692,14 +15733,32 @@ async function init() {
   els.rooms.addEventListener("click", showFree);
   els.freeClose.addEventListener("click", closeFree);
   els.searchClose.addEventListener("click", closeSearch);
+  els.query.setAttribute("aria-label", t("Поиск"));
   els.query.addEventListener("input", runSearch);
   els.query.addEventListener("input", () => checkEgg(els.query.value));
+  const selection = el("span", "search-selection");
+  selection.setAttribute("aria-hidden", "true");
+  els.searchTabs?.querySelector(".chip--on")?.prepend(selection);
+  let slide;
   for (const chip of els.searchTabs?.querySelectorAll(".chip") || []) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.kind === searchKind));
     chip.addEventListener("click", () => {
-      if (searchKind !== chip.dataset.kind) haptic("select");
+      if (searchKind === chip.dataset.kind) return;
+      haptic("select");
+      const origin = selection.animate && !reduceMotion() && selection.getBoundingClientRect();
+      slide?.cancel();
       searchKind = chip.dataset.kind;
       for (const other of els.searchTabs.querySelectorAll(".chip")) {
         other.classList.toggle("chip--on", other === chip);
+        other.setAttribute("aria-pressed", String(other === chip));
+      }
+      chip.prepend(selection);
+      if (origin?.width) {
+        const dest = selection.getBoundingClientRect();
+        if (dest.width) slide = selection.animate([
+          { transform: `translate3d(${origin.left-dest.left}px,${origin.top-dest.top}px,0) scaleX(${origin.width/dest.width})` },
+          { transform: "none" }
+        ], {duration:245, easing:glideEase});
       }
       runSearch();
     });
@@ -15789,6 +15848,9 @@ async function init() {
     document.body.dataset.parity = weekParity(data.weeks) || "none";
     requestAnimationFrame(() => { document.body.style.transition = previous; });
   }
+  // Resolve surface colours before the reveal checks the tone. The normal
+  // theme debounce otherwise applies grey directly over the first frames.
+  await rememberLook(true);
   if (group?.teacher) {
     openTab("schedule");
     countOpen(teacherVisit(group.teacher));
