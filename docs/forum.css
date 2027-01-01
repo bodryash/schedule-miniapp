@@ -26,6 +26,7 @@
   inset: 0;
   z-index: 30;
   overflow: hidden;
+  overflow: clip;
   color: var(--text);
   background: var(--bg);
   font-size: 15px;
@@ -86,7 +87,7 @@
 .fm-page--thread {
   z-index: 3;
   transform: translate3d(100%, 0, 0);
-  transition: transform 380ms var(--fm-ease), box-shadow 380ms var(--fm-ease);
+  transition: transform 315ms var(--touch-ease,var(--fm-ease));
 }
 
 /* Тень на левом крае есть только у открытой страницы и едет вместе с ней. */
@@ -100,7 +101,7 @@
 }
 
 .fm-page--feed {
-  transition: transform 380ms var(--fm-ease);
+  transition: transform 315ms var(--touch-ease,var(--fm-ease));
 }
 
 .fm-dim {
@@ -110,7 +111,7 @@
   background: #000;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 380ms var(--fm-ease);
+  transition: opacity 300ms var(--touch-ease,var(--fm-ease));
 }
 
 .fm-dim.is-on {
@@ -2097,7 +2098,7 @@ body.fm-open .minihead {
   white-space: nowrap;
 }
 
-/* Подслушка как отдельный режим: открывается кругом из кнопки, а не сдвигом. */
+/* Подслушка входит отдельным слоем с опорой на кнопку открытия. */
 .fm.is-iris {
   transform: none;
   transition: none;

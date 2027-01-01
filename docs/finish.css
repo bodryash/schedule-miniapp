@@ -1,0 +1,475 @@
+/* Shared surface, ink and type. All colours follow the active university theme. */
+body {
+  --ui-type: "Manrope", -apple-system, system-ui, "Segoe UI", sans-serif;
+  --faint: color-mix(in srgb, var(--text) 7%, transparent);
+  --ink-soft: color-mix(in srgb, var(--text) 68%, var(--bg));
+  --paper-tint: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  --ink-action: color-mix(in srgb, var(--accent) 76%, var(--text));
+  --fine-shadow: inset 0 0 0 1px var(--faint), 0 3px 8px -6px #17274314, 0 12px 24px -19px #1727432b;
+  --touch-ease: cubic-bezier(.21,.77,.23,1);
+}
+body[data-tone="dark"] {
+  --ink-action: color-mix(in srgb, var(--accent) 63%, var(--text));
+  --paper-tint: color-mix(in srgb, var(--accent) 12%, var(--card));
+  --fine-shadow: inset 0 0 0 1px var(--faint), 0 9px 18px -14px #0007;
+}
+body[data-shell]:not(.nokia), body[data-shell]:not(.nokia) :is(button, select, textarea, input, .sheet, .lv-scroll, .menu-pop, .onboard) {
+  font-family: var(--ui-type);
+}
+body[data-shell] :is(.sheet-top h2,.sheet-top h3,.onboard-title, .teacher-name, .teacher-avatar,
+  .pc-title, .profiles-title, .dl-title,.free-day-title, .dayend-title, .menu-title, .lv-section-title, .session-subject),
+body[data-shell] #picker :is(h1,h2,legend) {
+  font-family:var(--ui-type);
+  font-weight:780;
+  letter-spacing:-.027em;
+}
+body[data-shell] :is(.hint,.teacher-meta,.teacher-subjects,.teacher-now,.groups,.dayend-hint,.ls-room,.lv-empty,.exam-heading,.session-day-name) {
+  font-weight:550;
+}
+body[data-head="modern"]:not(.nokia) .bar--schedule .date {
+  font-family:var(--ui-type);
+  font-weight:800;
+  letter-spacing:-.052em;
+  font-size:clamp(26px,8.15vw,35px);
+  text-transform:none;
+  height:clamp(34px,10.4vw,45px);
+  line-height:clamp(34px,10.4vw,45px);
+  margin-inline-start:-.035em;
+}
+body[data-head="modern"] .date :is(.date-old,.date-new,.date-probe) {font:inherit!important;letter-spacing:inherit}
+body[data-digits="modern"]:not(.nokia), .digits-chip[data-digits="modern"] {--digits:var(--ui-type)}
+.digits-chip:is([data-digits="modern"], [data-head="modern"]) .digits-sample {
+  font:800 19px/26px var(--ui-type);letter-spacing:-.045em;
+}
+#digits .profiles-row:has(.digits-chip[data-digits]), #digits .profiles-row:has(.digits-chip[data-head]) {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(114px,47%),1fr));gap:7px;
+}
+#digits .digits-chip:is([data-digits],[data-head]) {min-width:0;text-align:center;align-items:center}
+#digits .digits-chip .digits-title {font-size:12px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+body[data-digits="modern"] :is(.day-num,.card-start,.card-end,.wgrid-time,.nowcard-timer b,.session-date-tile b,.exam-date,.mday-time) {
+  font-family:var(--digits);
+  font-variant-numeric:lining-nums tabular-nums;
+  letter-spacing:-.04em;
+  font-weight:760;
+}
+body[data-digits="modern"] #days .day-num {font-size:20px;line-height:1.15}
+body[data-digits="modern"] #schedule .card .card-when {min-width:49px}
+body[data-digits="modern"] #lessons .card-start {font-size:16px;line-height:1.22;font-weight:800}
+body[data-digits="modern"] #lessons .card-end {font-size:14px;line-height:1.22;font-weight:660}
+body[data-digits="modern"] #nowcard .nowcard-timer b:not(.timer-words) {font-size:20px;line-height:1.2;font-weight:800}
+body[data-digits="modern"] #nowcard .nowcard-timer b.timer-long {font-size:15px;letter-spacing:-.025em}
+@media(min-width:1100px) and (hover:hover) and (pointer:fine) {
+  body[data-head="modern"]:not(.nokia) .bar--schedule .date {
+    font-size:clamp(31px,2.8vw,41px)!important;
+    height:clamp(40px,3.6vw,53px);
+    line-height:clamp(40px,3.6vw,53px);
+  }
+  body[data-digits="modern"] #lessons .card-start {font-size:18px!important}
+  body[data-digits="modern"] #schedule .card .card-when {min-width:56px}
+}
+
+/* Fine ink texture on the header. One static paint, no full-screen filter. */
+html:not([data-fx="off"]) body[data-bg=""]:not(.nokia,.neon,.neon-day,.birthday,.msu,.putin,.trump,.devil,[class*="tint-"])
+  :is(#schedule,#week,#search,#deadlines,#queues) > .bar.bar--schedule::before {
+  background-image:
+    radial-gradient(ellipse 245px 155px at 97% calc(100% - 32px), color-mix(in srgb,var(--accent) 10%,transparent), transparent),
+    radial-gradient(ellipse 195px 142px at 69% calc(100% - 148px), color-mix(in srgb,var(--accent) 6%,transparent), transparent),
+    radial-gradient(circle, color-mix(in srgb,var(--text) 4%,transparent) .6px, transparent .95px);
+  background-size:auto,auto,5px 5px;
+  box-shadow:inset 0 -1px var(--faint);
+}
+#schedule .bar-actions :is(.lang-trigger, #menu), #week .bar-actions .icon {
+  color:var(--text);
+  background:color-mix(in srgb,var(--bg) 78%,transparent);
+  box-shadow:inset 0 0 0 1px var(--faint);
+}
+#schedule .bar-actions .sem-ring-num {font-family:var(--ui-type);font-weight:800}
+#schedule .bar-top .group-name, .bar--schedule .context .group-name {
+  font-family:var(--ui-type);font-weight:760;letter-spacing:-.02em;
+}
+#schedule #ribbon .chip {font-family:var(--ui-type);font-weight:700;letter-spacing:-.012em;min-height:29px;height:auto;line-height:1.22}
+#schedule .bar-top .week {font-weight:700;line-height:1.3}
+#schedule .exam-banner {border-radius:15px}
+#schedule .exam-banner .exam-text {font-weight:660;letter-spacing:-.005em}
+#schedule .exam-banner .exam-date {border-radius:8px}
+#schedule #days .day-name {font-weight:700;letter-spacing:.01em;text-transform:none}
+#schedule #days > .day, #schedule #days > .days-drop {border-radius:15px}
+#schedule #nowcard:not([hidden]) {
+  pointer-events:auto;
+  cursor:pointer;
+  border-radius:20px;
+}
+#schedule #nowcard .nowcard-subject {font-weight:760;letter-spacing:-.023em;line-height:1.26}
+#schedule #nowcard .nowcard-head {font-weight:760}
+#schedule #nowcard .nowcard-timer span {font-weight:580}
+#schedule #nowcard .nowcard-label {letter-spacing:.044em}
+body:not(.neon,.neon-day,.nokia,[class*="tint-"]) #schedule #nowcard:not(.nowcard--next,.nowcard--assessment,[hidden]) {
+  background-image:
+    radial-gradient(ellipse 65% 120% at 0 0, #ffffff21,transparent),
+    linear-gradient(108deg,var(--accent),color-mix(in srgb,var(--accent) 79%,#0c1938));
+  box-shadow:inset 0 1px #ffffff36,0 9px 18px -14px var(--accent);
+}
+#schedule #pvn-offer {color:var(--text);font-size:12px}
+#schedule #pvn-offer span, #schedule #pvn-offer small {opacity:1;color:var(--ink-soft);font-weight:580}
+#schedule #pvn-offer strong {font-size:13px;font-weight:800}
+#schedule .card .card-body > .subject, .mday-row:not(.mday-row--own) .mday-subject, .lesson-summary.lv-head h2 {
+  font-family:var(--ui-type);
+  font-weight:780;
+  letter-spacing:-.026em;
+  line-height:1.21;
+  overflow-wrap:anywhere;
+}
+#schedule #lessons .card .card-body > .subject {font-size:17.5px}
+body[data-cards="compact"] #schedule #lessons .card .card-body > .subject {font-size:16px}
+body[data-cards=""] #schedule #lessons article.card:has(> .card-when) {padding-block:12px;gap:12px}
+body:not(.neon,.neon-day,.nokia) #schedule #lessons article.card:not(.card--now,.card--cancelled,.card--mine) {
+  border-radius:22px;
+  box-shadow:var(--fine-shadow)!important;
+}
+#schedule #lessons .card .card-line {width:2px;border-radius:5px}
+#schedule #lessons .card .meta {line-height:1.4;font-weight:500;letter-spacing:-.005em}
+#schedule #lessons .card .slot {font-weight:700;border-radius:7px}
+#schedule #lessons .gap-text {font-weight:620;letter-spacing:0}
+#schedule #lessons .lesson-tools button {border-radius:12px;min-height:35px;min-width:35px}
+#schedule .room-watermark span:last-child {font-family:var(--ui-type)}
+#schedule #lessons .own-add {border-radius:19px}
+#schedule #lessons .own-add-title {font-weight:760}
+#schedule #lessons .own-add-plus {border-radius:14px}
+#schedule .starosta-ask, #schedule .free-day-add {border-radius:16px}
+@media(max-width:359px) {
+  #schedule #lessons .card .card-body > .subject {font-size:16px}
+  body[data-cards=""] #schedule #lessons article.card:has(> .card-when) {gap:8px}
+  body[data-digits="modern"] #nowcard .nowcard-timer b:not(.timer-words) {font-size:16px}
+  body[data-digits="modern"] #nowcard .nowcard-timer b.timer-long {font-size:13px}
+  body[data-digits="modern"] #days .day-num {font-size:18px}
+  #schedule #days > .day,#schedule #days > .days-drop {border-radius:12px}
+}
+@media(min-width:1100px) and (hover:hover) and (pointer:fine) {
+  #pc-aside .pc-card {border-radius:22px;box-shadow:var(--fine-shadow)}
+  #pc-aside .pc-kicker {font-size:11px;color:var(--ink-action);font-weight:780}
+  #pc-aside .pc-row {line-height:1.42;font-weight:530}
+  #pc-aside .pc-title {font-size:18px}
+  #tabs .tab, #tabs .web-settings {border-radius:15px;letter-spacing:-.016em;font-weight:640}
+  #tabs .tab--on {font-weight:780}
+  #tabs .web-brand, #tabs .web-login {font-family:var(--ui-type)}
+}
+@media(max-width:899px) {
+  body #tabs.tabs {
+    box-shadow:inset 0 1px 0 #ffffff22,0 12px 30px -10px #10203b38,0 2px 7px #10203b0b!important;
+    border-color:var(--faint)!important;
+  }
+  #tabs .tab span:not(.tab-icon) {font-family:var(--ui-type);font-weight:760;letter-spacing:-.02em}
+}
+
+/* Shared forms, panels and controls, including the lazily loaded feed. */
+body :is(button, input, textarea, select, [role=button], a):focus-visible {
+  outline:3px solid color-mix(in srgb,var(--accent) 76%,var(--text));outline-offset:3px;
+}
+body .sheet-backdrop .sheet :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select),
+body #picker :is(select,textarea), #search #query, body .fm :is(textarea,input[type=text]) {
+  font-family:var(--ui-type);
+  font-weight:550;
+  letter-spacing:-.01em;
+  border-radius:15px;
+}
+body .sheet :is(input,select,textarea):focus, #search #query:focus, #picker select:focus {
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent), inset 0 0 0 1px var(--accent);
+}
+body :is(.sheet,.menu-pop,.onboard,.pc-more-pop,.lv-group,#picker,.fm) :is(.chip, .ghost,.lv-action,.secondary, .fm-cta, .primary, .form-actions button) {
+  font-family:var(--ui-type);font-weight:680;letter-spacing:-.012em;
+}
+body :is(.primary, .form-actions .primary, #dl-add, #save, .fm .fm-write) {
+  font-family:var(--ui-type);font-weight:760;letter-spacing:-.012em;
+  border-radius:16px;
+  box-shadow:inset 0 1px 0 #ffffff29,0 7px 15px -10px color-mix(in srgb,var(--accent) 70%,transparent);
+}
+body .sheet-backdrop .sheet, body .lv-scroll {font-family:var(--ui-type)}
+body .sheet-top :is(h2, h3), body .sheet .sheet-title, body #session-title {font:790 22px/1.26 var(--ui-type);letter-spacing:-.04em}
+body .sheet .sheet-top .icon,body .lv-back,body .ls-star {box-shadow:inset 0 0 0 1px var(--faint)}
+body .lv-scroll .lv-section,body .lv-scroll .lesson-manage {border-radius:18px;box-shadow:inset 0 0 0 1px var(--faint)}
+body .lesson-summary.lv-head {border-radius:20px}
+body .lesson-summary.lv-head h2 {font-size:23px}
+body .lesson-summary .ls-time {font-weight:710}
+body .lv-scroll .ls-date {color:var(--ink-soft);font-weight:630}
+body .lv-scroll .lv-section-title, body .lv-scroll .lv-strong {letter-spacing:-.015em;font-weight:750}
+body #results .teacher-card, #dl-body .dl-item {border-radius:20px;box-shadow:var(--fine-shadow)}
+body #results .teacher-name {font-size:16px;line-height:1.25}
+body #results .teacher-avatar {background:var(--paper-tint);color:var(--ink-action);border-radius:15px}
+body .sheet .session-switch button, #week-switch .day {font-weight:700}
+body .session-feature {border-radius:20px}
+body .session-feature .session-subject {font-weight:750;letter-spacing:-.02em}
+body .session-feature .session-kind {letter-spacing:.012em}
+#week .wgrid-cell, #week .mgrid-cell {font-family:var(--ui-type)}
+#week .wgrid-room, #week .wgrid-time {font-weight:690}
+#week .wgrid-short {font-weight:725}
+#dl-body .dl-empty p:not(.hint) {font-weight:750;letter-spacing:-.022em}
+body #picker .profiles-title {letter-spacing:-.012em;font-weight:740}
+body .onboard .onboard-title {font-size:34px;letter-spacing:-.05em}
+body .onboard .onboard-sub {font-weight:520;line-height:1.44;color:var(--ink-soft);max-width:35em}
+body .onboard .onboard-option-text strong {font-weight:770;letter-spacing:-.023em}
+body .onboard .onboard-option-icon {color:var(--ink-action)}
+body .onboard .onboard-option:not(.onboard-option--small)::after {
+  content:"";width:6px;height:6px;flex:none;margin-inline:auto 4px;transform:rotate(45deg);
+  border:solid var(--ink-soft);border-width:1.7px 1.7px 0 0;
+}
+body #forum.fm :is(h1,h2,h3,button,.fm-name,.fm-author,.fm-title,.fm-text) {font-family:var(--ui-type)}
+body #forum.fm :is(.fm-name,.fm-author,.fm-title) {font-weight:760;letter-spacing:-.02em}
+body #forum.fm .fm-post {border-radius:21px}
+body #forum.fm .fm-text {line-height:1.46}
+
+/* The fog can never intercept a tap, even if the WebView suspends its clock. */
+.launch-mist {
+  position:fixed;inset:0;overflow:hidden;z-index:90;pointer-events:none;
+  contain:strict;
+}
+.launch-mist > i {
+  position:absolute;inset:-4% -8% 10%;
+  --vapor:var(--bg);
+  --edge:color-mix(in srgb,var(--accent) 9%,var(--bg));
+  background:
+    radial-gradient(ellipse 46% 24% at 13% 31%,var(--vapor),transparent),
+    radial-gradient(ellipse 36% 15% at 39% 43%,var(--edge),transparent),
+    radial-gradient(ellipse 59% 32% at 19% 66%,var(--vapor),transparent),
+    radial-gradient(ellipse 36% 17% at 47% 84%,var(--edge),transparent);
+}
+body[data-tone="dark"] .launch-mist > i {
+  --vapor:color-mix(in srgb,var(--bg) 90%,white);
+  --edge:color-mix(in srgb,var(--bg) 83%,var(--accent));
+}
+body[data-tone="dark"] .launch-mist {opacity:.78}
+.launch-mist > i + i {
+  inset:4% -8% 0;
+  background:
+    radial-gradient(ellipse 42% 24% at 88% 17%,var(--vapor),transparent),
+    radial-gradient(ellipse 50% 18% at 74% 38%,var(--edge),transparent),
+    radial-gradient(ellipse 32% 14% at 57% 57%,var(--vapor),transparent),
+    radial-gradient(ellipse 58% 32% at 82% 73%,var(--vapor),transparent);
+}
+@media (prefers-reduced-motion:reduce) {
+  .launch-mist,.launch-wash {display:none}
+}
+
+/* Keep the live status in normal flow even when the role has just one tool. */
+#schedule #lessons article.card.card--now .card-body:has(> .now) {padding-bottom:0}
+#schedule #lessons .card .card-body > .now {
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:static;
+  padding:0;margin:3px 0 0;min-height:19px;color:var(--ink-action);
+}
+#schedule #lessons .card .now :is(.now-dot,.now-label) {
+  position:static;line-height:1.25;color:inherit;font-weight:700;
+}
+#schedule #lessons .card .now:has(.now-ring) .now-dot {display:none}
+#schedule #lessons .card .now-ring {order:-1}
+#schedule #lessons .card .now-left {color:var(--ink-action);font-weight:700;top:12px}
+body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card--running::after {
+  border-radius:inherit;
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 65%,transparent);
+  animation:none;opacity:.85;
+}
+@media (min-width:376px) and (max-width:540px) {
+  #schedule #ribbon.ribbon .chip {font-size:11.75px;padding-inline:7px}
+}
+@media (max-width:359px) {
+  #schedule #lessons .card:has(.now) .time {padding-inline-end:92px}
+  #schedule #lessons .card .now-left {font-size:11px;max-width:90px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  /* Keep large lists sharp on their own layer. Only the short moving elements
+     need the soft leading edge. Avoid a filter on a whole scrolling page. */
+  .screen-slide:is(#week,#schedule,#deadlines,#search,#queues)>:is(#lessons,#week-body,#results,#dl-body,#next,#days,#week-switch,#nowcard,.dl-add,#queue-body) {
+    animation:page-arrival 320ms var(--touch-ease) backwards!important;
+  }
+  .screen-slide:is(#week,#schedule,#deadlines,#search,#queues)>:is(#lessons,#week-body,#results,#dl-body) {
+    animation-delay:33ms!important;
+  }
+  .screen-slide:is(#week,#schedule,#deadlines,#search,#queues)>.bar.bar--schedule>:is(.date,.bar-top,#query),
+  .screen-slide:is(#week,#schedule,#deadlines,#search,#queues)>.bar.bar--schedule>#ribbon:not([hidden]) {
+    animation:soft-label 295ms var(--touch-ease) backwards!important;
+  }
+  .screen-slide:is(#week,#schedule,#deadlines,#search,#queues)>.bar.bar--schedule>.bar-top {--slide-from:5px}
+  #schedule #lessons.is-swap:not(.no-cascade)>:not(.free-day) {
+    animation:slide-item 340ms var(--touch-ease) backwards!important;
+    animation-delay:min(calc(var(--i,0)*13ms),48ms)!important;
+  }
+  #schedule #lessons.is-swap:not(.no-cascade)>article.card:nth-child(-n+5) {
+    animation-name:soft-item!important;
+  }
+  #schedule #lessons.is-swap>.free-day:not(.free-day--landed) :is(.free-day-title,.free-day-line,.free-day-add) {
+    animation:soft-item 320ms var(--touch-ease) backwards;
+  }
+  #schedule #lessons.is-swap>.free-day:not(.free-day--landed) .free-day-line {animation-delay:32ms}
+  #schedule #lessons.is-swap>.free-day:not(.free-day--landed) .free-day-add {animation-delay:60ms}
+  #schedule #lessons.is-swap .free-day-stage {animation:slide-item 350ms var(--touch-ease) backwards}
+  #schedule #days .days-drop:not(.days-drop--still),
+  #schedule #days .days-drop:not(.days-drop--still) > .days-drop-inner {
+    transition:transform 335ms cubic-bezier(.24,.72,.18,1),background-color 220ms ease;
+  }
+  #tabs .tab.tab--on .tab-icon {animation:icon-in 280ms var(--touch-ease) backwards}
+  #tabs .tab.tab--on > span:not(.tab-icon) {animation:caption-in 245ms 30ms var(--touch-ease) backwards}
+  body :is(.menu-pop,.pc-more-pop):not(.menu-pop--out,.pc-more-pop--out) {
+    animation:pop-arrival 245ms var(--touch-ease) backwards!important;
+  }
+  body :is(.menu-pop--out,.pc-more-pop--out) {animation:pop-departure 150ms ease-in forwards!important}
+  body .onboard-page {animation:page-arrival 300ms var(--touch-ease) backwards;--slide-from:var(--onboard-enter-x)}
+  body .onboard-title {animation:soft-label 330ms var(--touch-ease) backwards}
+  body :is(.sheet,.fm) :is(.sheet-top,.poll-sheet-head,.own-head,.own-heading),
+  body .sheet-backdrop:not(.sheet-backdrop--out) .sheet > h2 {
+    animation:caption-in 250ms 45ms var(--touch-ease) backwards;
+  }
+  body .sheet-backdrop.sheet-backdrop--out :is(.sheet-top,.poll-sheet-head,.own-heading) {
+    animation:soft-fade 160ms ease-in forwards;
+  }
+  body .session-panel:not([inert]) {
+    transition:opacity 225ms 38ms ease-out, transform 315ms var(--touch-ease);
+  }
+  body .session-panel:not([inert]) :is(.exam-heading,.session-day-name) {animation:caption-in 255ms var(--touch-ease) backwards}
+  body .session-switch::before {transition:transform 310ms var(--touch-ease)}
+  body .session-switch button {transition:color 230ms ease}
+  #search .search-top .date, #search #search-tabs, #free #free-date > :not(button) {animation:caption-in 265ms var(--touch-ease) backwards}
+  #results .teacher-card:nth-child(-n+4) .teacher-name {animation:caption-in 250ms var(--touch-ease) backwards}
+  body :is(.onboard-option,.icon,.sheet-x,.lang-trigger,.lesson-tool,.abs-toggle,.interval-add,.free-day-add,
+    .session-feature,.session-shortcut,.fm-act,.lv-action,.lv-back,.ls-star,.month-nav-btn,.mgrid-cell,.form-actions button,.primary,.ghost,
+    .secondary,.menu-item,.dl-add,.own-add,.chip, .wgrid-cell,#nowcard):not(:disabled) {
+    transition:scale .2s var(--touch-ease), background-color .22s ease, color .2s ease, box-shadow .23s ease;
+  }
+  body :is(.onboard-option,.icon,.sheet-x,.lang-trigger,.lesson-tool,.abs-toggle,.interval-add,.free-day-add,
+    .session-feature,.session-shortcut,.fm-act,.lv-action,.lv-back,.ls-star,.month-nav-btn,.mgrid-cell,.form-actions button,.primary,.ghost,
+    .secondary,.menu-item,.dl-add,.own-add,.chip,.wgrid-cell,#nowcard):not(:disabled):active {
+    scale:.974;transition-duration:95ms;
+  }
+  @media (max-width:899px) {
+    body #tabs.tabs .tabs-drop:not(.tabs-drop--still) {
+      transition:transform 320ms cubic-bezier(.25,.76,.2,1),width 300ms var(--touch-ease),background-color 220ms ease!important;
+    }
+  }
+}
+@keyframes page-arrival {
+  from {opacity:.33;transform:translate3d(var(--slide-from,0px),6px,0)}
+  to {opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes soft-label {
+  from {opacity:.3;translate:var(--slide-from,8px) 0;filter:blur(2px)}
+  to {opacity:1;translate:0 0;filter:blur(0)}
+}
+@keyframes slide-item {
+  from {opacity:.35;transform:translate3d(var(--from-x,var(--day-shift,12px)),4px,0)}
+  to {opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes soft-item {
+  from {opacity:.25;transform:translate3d(var(--from-x,var(--day-shift,12px)),4px,0);filter:blur(2.1px)}
+  to {opacity:1;transform:translate3d(0,0,0);filter:blur(0)}
+}
+@keyframes pop-arrival {
+  from {opacity:.12;transform:translate3d(0,-7px,0) scale(.99);filter:blur(1.6px)}
+  to {opacity:1;transform:none;filter:blur(0)}
+}
+@keyframes pop-departure {to {opacity:0;transform:translate3d(0,-5px,0);filter:blur(1.35px)}}
+@keyframes caption-in {from {opacity:.28;translate:0 5px;filter:blur(1.7px)}}
+@keyframes soft-fade {to {opacity:.34;filter:blur(1.3px)}}
+@keyframes icon-in {from {scale:.84;filter:blur(1.2px)}to {scale:1;filter:blur(0)}}
+@media(prefers-reduced-motion:reduce) {
+  #schedule #lessons.is-swap > *, #days .days-drop,#days .days-drop-inner,
+  #tabs.tabs .tabs-drop,.screen-slide > *,body .onboard-page,body :is(.menu-pop,.pc-more-pop),
+  body .sheet-backdrop:not(.sheet-swiped),body .sheet-backdrop:not(.sheet-swiped)>.sheet,
+  .session-panel, .session-switch::before, body .session-switch button {
+    animation:none!important;
+    transition:none!important;
+  }
+}
+
+/* One moving surface, one independent dimmer. Never animate the viewport or
+   apply a second CSS animation while JS is settling an interrupted drag. */
+body[data-shell] .sheet-backdrop.sheet-motion:not([hidden]) {
+  isolation:isolate;
+  background:transparent!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  animation:none!important;
+  transition:none!important;
+}
+body[data-shell] .sheet-backdrop.sheet-motion:not([hidden]) > .sheet:not([hidden]) {
+  animation:none!important;
+  transition:none!important;
+  transform-origin:center bottom;
+}
+.sheet-motion > .sheet-shade {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:rgba(13,19,36,.42);
+  pointer-events:none;
+}
+body[data-shell] .sheet-backdrop.sheet-motion.sheet-backdrop--out {
+  top:var(--exit-top, var(--vv-top, 0px));
+  height:var(--exit-height, var(--vv-height, 100%));
+}
+.sheet-backdrop.sheet-motion.sheet-backdrop--out > .sheet {
+  --vv-height:var(--exit-height,100dvh);
+}
+@media (max-width:899px) {
+  .sheet-backdrop.sheet-motion > .sheet > .sheet-grab {
+    display:block!important;
+    position:relative;
+    inset:auto;
+    flex:0 0 20px;
+    width:76px;
+    height:20px;
+    min-height:20px;
+    margin:-11px auto 2px;
+    background:none;
+    color:var(--text);
+    touch-action:none;
+    cursor:grab;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .sheet-motion .sheet-grab::after {
+    content:"";
+    display:block;
+    position:absolute;
+    left:calc(50% - 17px);
+    top:8px;
+    width:34px;
+    height:4px;
+    background:currentColor;
+    opacity:.2;
+    border-radius:4px;
+  }
+  .sheet-motion .sheet-grab:active {cursor:grabbing}
+  .sheet-motion .sheet-grab:active::after {opacity:.38}
+}
+
+/* Personal tasks opt in to private Telegram reminders, one event at a time. */
+body .sheet.sheet--own .own-alert:not([hidden]) {
+  margin:0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:3px 0 6px;
+  font-size:14px;
+  font-weight:570;
+  letter-spacing:-.015em;
+  line-height:1.3;
+}
+body .sheet.sheet--own .own-alert-title {min-width:0; overflow-wrap:anywhere; color:var(--text); font-weight:610}
+body .sheet.sheet--own .own-alert select.own-remind {
+  margin:0;
+  flex:0 0 auto;
+  width:auto;
+  max-width:52%;
+  min-height:40px;
+  padding:7px 10px;
+  border-radius:13px;
+  font:680 14px/1.4 var(--ui-type);
+  border:0;
+  transition:background-color 190ms ease-out,color 190ms ease-out;
+}
+body .sheet.sheet--own .own-alert--on select.own-remind {
+  color:var(--text);
+  background:color-mix(in srgb,var(--own) 23%, transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--own) 35%, transparent);
+}
+body .sheet.sheet--own .note-private{font-size:12px; line-height:1.4; color:color-mix(in srgb,var(--text) 69%,transparent)}
+.own-card .own-head {flex-wrap:wrap;row-gap:3px}
+.own-card .own-alarm-chip {display:inline-flex;align-items:center;gap:4px;font:670 11px/1.25 var(--ui-type);opacity:.83}

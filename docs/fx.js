@@ -4,9 +4,8 @@
  *   off — без эффектов (настройка «Выкл» или телефон их не тянет);
  *   css — объём на CSS (блики, края): почти бесплатно, у всех;
  *   gl  — поверх ещё один небольшой шейдер: мягкий бегущий свет.
- * Уровень выбирается сам («Авто»): шейдер включается на мощных телефонах и
- * только если пробный замер кадров чистый. Начнёт подлагивать — тихо
- * опустится до css и до конца недели не вернётся.
+ * Авто оставляет лёгкий слой CSS. Шейдер запускается только по явному
+ * выбору «Максимум», чтобы компиляция не попадала на первый жест.
  * Всё, что видно, живёт на атрибутах html: data-fx и data-fx-tone.
  */
 (() => {
@@ -14,10 +13,8 @@
 
   const MODE_KEY = "schedule.fx"; // auto | on | off
   const TIER_KEY = "schedule.fxTier"; // последний уровень — чтобы заставка рисовалась сразу как надо
-  const DOWN_KEY = "schedule.fxDown"; // когда шейдер опускали из-за подлагиваний
-  const WEEK = 7 * 86400000;
   const html = document.documentElement;
-  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
   const read = (key) => {
     try {
@@ -41,7 +38,6 @@
     set(mode) {
       FX.mode = ["auto", "on", "off"].includes(mode) ? mode : "auto";
       write(MODE_KEY, FX.mode === "auto" ? null : FX.mode);
-      if (FX.mode === "on") write(DOWN_KEY, null);
       decide();
     },
   };
@@ -50,17 +46,12 @@
   /* ---------- Тон: светлая или тёмная тема ---------- */
 
   function tone() {
-    // Цвет фона берём из переменной --bg: у body он бывает прозрачным.
-    const probe = document.createElement("i");
-    probe.style.cssText = "position:fixed;width:0;height:0;background:var(--bg)";
-    document.body.append(probe);
-    const color = getComputedStyle(probe).backgroundColor || "";
-    probe.remove();
-    const m = /rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(color);
-    if (!m) return;
-    const lum = (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255;
-    html.dataset.fxTone = lum < 0.5 ? "dark" : "light";
-    gl.dark = lum < 0.5 ? 1 : 0;
+    // The schedule already supplies a resolved light/dark tone. Opening a
+    // modal or scrolling must not insert a probe and force another layout.
+    const dark = document.body.dataset.tone === "dark";
+    if (html.dataset.fxTone === (dark ? "dark" : "light")) return;
+    html.dataset.fxTone = dark ? "dark" : "light";
+    gl.dark = dark ? 1 : 0;
     gl.kick?.();
   }
 
@@ -83,7 +74,7 @@
       gl_FragColor = vec4(vec3(hi), hi + lo);
     }`;
 
-  const gl = { canvas: null, ctx: null, prog: null, u: {}, raf: 0, target: [0.5, 0.2], now: [0.5, 0.2], idleAt: 0, dark: 0, slow: 0, frames: 0, last: 0, kick: null };
+  const gl = { canvas: null, ctx: null, prog: null, u: {}, raf: 0, target: [0.5, 0.2], now: [0.5, 0.2], dark: 0, last: 0, kick: null };
 
   function glStart() {
     if (gl.canvas) {
@@ -153,37 +144,27 @@
     // Свет догоняет цель плавно; пока он движется — кадры идут, потом покой.
     const frame = (time) => {
       gl.raf = 0;
-      // Пока открыта Подслушка, шейдер молчит: ленте нужен чистый экран.
-      if (document.hidden || !gl.canvas || gl.canvas.hidden || document.body.classList.contains("fm-open")) return;
-      const dt = gl.last ? time - gl.last : 16;
-      // Свету хватает 30 кадров в секунду: через кадр не рисуем.
-      if (gl.last && dt < 28) {
-        gl.raf = requestAnimationFrame(frame);
+      if (document.hidden || !gl.canvas || gl.canvas.hidden ||
+          document.body.matches(".fm-open,.sheet-open,.lesson-open")) {
+        gl.last = 0;
         return;
       }
+      // Use actual display refresh. Interpolation is time-based at 60/90/120 Hz.
+      const dt = gl.last ? Math.min(60, time - gl.last) : 16;
       gl.last = time;
-      gl.now[0] += (gl.target[0] - gl.now[0]) * 0.2;
-      gl.now[1] += (gl.target[1] - gl.now[1]) * 0.2;
+      const blend = 1 - Math.exp(-dt / 100);
+      gl.now[0] += (gl.target[0] - gl.now[0]) * blend;
+      gl.now[1] += (gl.target[1] - gl.now[1]) * blend;
       draw(time);
-      // Замер: если кадры тянутся долго — шейдер не по силам телефону.
-      gl.frames += 1;
-      if (dt > 55) gl.slow += 1;
-      if (gl.frames >= 30) {
-        const share = gl.slow / gl.frames;
-        gl.frames = gl.slow = 0;
-        if (share > 0.4 && FX.mode !== "on") return downgrade();
-      }
-      const moving = Math.abs(gl.target[0] - gl.now[0]) + Math.abs(gl.target[1] - gl.now[1]) > 0.002;
-      if (moving || time < gl.idleAt) gl.raf = requestAnimationFrame(frame);
-      else gl.last = 0;
+      if (Math.abs(gl.target[0] - gl.now[0]) + Math.abs(gl.target[1] - gl.now[1]) > .002) {
+        gl.raf = requestAnimationFrame(frame);
+      } else gl.last = 0;
     };
     gl.kick = () => {
-      gl.idleAt = performance.now() + 900;
-      if (!gl.raf && !document.hidden && gl.canvas && !gl.canvas.hidden) gl.raf = requestAnimationFrame(frame);
+      if (!gl.raf && !document.hidden && !gl.canvas.hidden) gl.raf = requestAnimationFrame(frame);
     };
 
     // Откуда падает свет: от прокрутки, от пальца и (на Android) от наклона.
-    let scrollTimer = 0;
     addEventListener(
       "scroll",
       (e) => {
@@ -192,7 +173,6 @@
         const k = Math.min(1, Math.max(0, (node?.scrollTop || 0) / max));
         gl.target = [0.3 + k * 0.4, 0.12 + k * 0.5];
         gl.kick();
-        clearTimeout(scrollTimer);
       },
       { capture: true, passive: true }
     );
@@ -221,76 +201,24 @@
   function glStop() {
     if (gl.canvas) gl.canvas.hidden = true;
     cancelAnimationFrame(gl.raf);
-    gl.raf = 0;
+    gl.raf = gl.last = 0;
   }
 
-  function downgrade() {
-    write(DOWN_KEY, String(Date.now()));
-    glStop();
-    apply("css");
-  }
-
-  /* ---------- Выбор уровня ---------- */
-
-  function capable() {
-    // Мощный телефон: 6+ ядер, не режим экономии трафика, WebGL на месте.
-    if (navigator.connection?.saveData) return false;
-    if ((navigator.hardwareConcurrency || 4) < 6) return false;
-    if (navigator.deviceMemory && navigator.deviceMemory < 4) return false;
-    const down = Number(read(DOWN_KEY)) || 0;
-    if (down && Date.now() - down < WEEK) return false;
-    return true;
-  }
-
-  function apply(tier) {
+  function decide() {
+    let tier = FX.mode === "off" ? "off" : "css";
+    if (!motion?.matches && FX.mode === "on" && glStart()) tier = "gl";
+    if (tier !== "gl") glStop();
     FX.tier = tier;
     html.dataset.fx = tier;
     write(TIER_KEY, tier);
-    if (tier === "gl") {
-      if (!glStart()) apply("css");
-    } else glStop();
     tone();
-  }
-
-  // Пробный замер: 36 кадров в покое. Чистые — можно шейдер.
-  function probe() {
-    return new Promise((resolve) => {
-      let n = 0;
-      let slow = 0;
-      let last = 0;
-      const step = (time) => {
-        if (last) {
-          n += 1;
-          if (time - last > 26) slow += 1;
-        }
-        last = time;
-        if (n < 36) requestAnimationFrame(step);
-        else resolve(slow / n < 0.2);
-      };
-      requestAnimationFrame(step);
-    });
-  }
-
-  let deciding = 0;
-  async function decide() {
-    const token = ++deciding;
-    if (FX.mode === "off") return apply("off");
-    // Спокойное движение или слабый телефон — только CSS (он без анимации).
-    if (calm) return apply("css");
-    if (FX.mode === "on") return apply(document.createElement("canvas").getContext("webgl") ? "gl" : "css");
-    apply("css");
-    if (!capable()) return;
-    if (!(await probe()) || token !== deciding) return;
-    if (FX.mode === "auto") apply("gl");
   }
 
   /* ---------- Старт ---------- */
 
   const start = () => {
-    new MutationObserver(tone).observe(html, { attributes: true, attributeFilter: ["data-scheme", "style", "class"] });
-    new MutationObserver(tone).observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
-    window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", tone);
-    window.Telegram?.WebApp?.onEvent?.("themeChanged", tone);
+    new MutationObserver(tone).observe(document.body, { attributes: true, attributeFilter: ["data-tone"] });
+    motion?.addEventListener?.("change", decide);
     decide();
   };
   if (document.body) start();

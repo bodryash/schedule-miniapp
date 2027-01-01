@@ -403,13 +403,14 @@
     sh.setAttribute("aria-modal", "true");
     backdrop.append(sh);
     const close = () => {
-      backdrop.hidden = true;
+      if (window.slideSheetAway) window.slideSheetAway(backdrop);
+      else backdrop.hidden = true;
     };
     backdrop.addEventListener("click", (event) => {
       if (event.target === backdrop) close();
     });
     document.body.append(backdrop);
-    return { backdrop, sh, open: () => (backdrop.hidden = false), close, get isOpen() { return !backdrop.hidden; } };
+    return { backdrop, sh, open: () => window.presentSheet ? window.presentSheet(backdrop) : (backdrop.hidden = false), close, get isOpen() { return !backdrop.hidden && !backdrop.classList.contains("sheet-backdrop--out"); } };
   }
 
   /** Содержимое окна: ручку для свайпа, которую поставило приложение, оставляем. */
@@ -418,18 +419,18 @@
     sh.replaceChildren(...(grab ? [grab] : []), ...nodes);
   }
 
-  /** Подмена содержимого окна с плавным изменением высоты и появлением. */
+  /** Обновляем содержимое один раз, без перерасчёта высоты на каждом кадре. */
   function swap(sheet, build) {
     const sh = sheet.sh;
     const from = sh.offsetHeight;
     build();
-    const to = sh.offsetHeight;
     if (REDUCED || !sh.animate) return;
-    if (from && from !== to) sh.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 280, easing: EASE });
-    for (const child of sh.children) {
-      if (child.classList.contains("sheet-grab")) continue;
-      child.animate([{ opacity: 0, transform: "translate3d(0, 10px, 0)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE });
-    }
+    const offset = Math.max(-22, Math.min(22, sh.offsetHeight - from)) || 8;
+    const items = [...sh.children].filter(node => !node.matches(".sheet-grab,.sheet-fade"));
+    items.slice(0,4).forEach((child,i) => {
+      child.animate([{ opacity:.2, transform:"translate3d(0,"+offset+"px,0)" }, { opacity:1, transform:"none" }],
+        { duration:245, delay:i*16, easing:EASE, fill:"backwards" });
+    });
   }
 
   /* ---------- Каркас ---------- */
@@ -557,6 +558,7 @@
     dim.className = "fm-dim";
     const threadPage = document.createElement("div");
     threadPage.className = "fm-page fm-page--thread";
+    threadPage.inert = true;
     threadPage.innerHTML = "";
     const tnav = document.createElement("header");
     tnav.className = "fm-nav";
@@ -662,14 +664,16 @@
     void S.root.offsetWidth;
     S.root.classList.add("is-open");
     if (opts.instant) requestAnimationFrame(() => (S.root.style.transition = ""));
+    const previousFrame = S.irisAnim ? forumFrame() : null;
+    cancelForumTransition();
     if (S.iris && !opts.instant) {
       const { x, y } = S.origin;
-      S.irisAnim?.cancel();
-      S.irisAnim = S.root.animate(
-        [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight) + 40}px at ${x}px ${y}px)` }],
-        { duration: 620, easing: "cubic-bezier(0.55, 0, 0.1, 1)" }
+      S.root.style.transformOrigin = x+"px "+y+"px";
+      const a = S.irisAnim = S.root.animate(
+        [previousFrame || {transform:"translate3d(0,14px,0) scale(.972)",opacity:.08}, {transform:"none",opacity:1}],
+        {duration:330, easing:EASE}
       );
-      S.irisAnim.onfinish = () => S.irisAnim?.cancel();
+      a.onfinish = () => { if (S.irisAnim === a) cancelForumTransition(); };
     }
     if (!opts.instant) choreograph();
     else reveal();
@@ -708,22 +712,34 @@
       S.gameBanner && !S.gameBanner.hidden ? S.gameBanner : null,
       S.chal && !S.chal.hidden ? S.chal : null,
       S.prompt,
-      ...[...S.feed.children].slice(0, 6),
+      ...[...S.feed.children].slice(0, 4),
     ].filter(Boolean);
     parts.forEach((node, i) => {
-      animate(node, [{ opacity: 0, transform: "translate3d(0, 22px, 0) scale(0.985)" }, { opacity: 1, transform: "none" }], { duration: 480, delay: 90 + i * 45, fill: "backwards" });
+      animate(node, [{ opacity: 0, transform: "translate3d(0, 22px, 0) scale(0.985)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 35 + i * 22, fill: "backwards" });
     });
   }
 
   /** Открытие по очереди: заголовок, переключатель, лента (она сама), кнопка «+». */
   function choreograph() {
     if (REDUCED) return;
-    const step = (node, from, delay, ms = 460) =>
-      node && animate(node, [{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }], { duration: ms, delay, easing: EASE, fill: "backwards" });
-    step(S.root.querySelector(".fm-nav-title"), "translate3d(0, 10px, 0)", 260);
-    step(S.root.querySelector(".fm-segwrap"), "translate3d(0, 12px, 0)", 340);
+    const step = (node, delay) => node && animate(node, [
+      { opacity:0, transform:"translate3d(0,9px,0)", filter:"blur(1.5px)" },
+      { opacity:1, transform:"none", filter:"blur(0)" }
+    ], {duration:285, delay, easing:EASE, fill:"backwards"});
+    step(S.root.querySelector(".fm-nav-title"), 34);
+    step(S.root.querySelector(".fm-segwrap"), 62);
     const fab = S.root.querySelector(".fm-fab");
-    if (fab) animate(fab, [{ opacity: 0, transform: "scale(0.4) rotate(-40deg)" }, { opacity: 1, transform: "scale(1) rotate(0)" }], { duration: 560, delay: 700, easing: "cubic-bezier(0.34, 1.5, 0.5, 1)", fill: "backwards" });
+    if (fab) animate(fab, [{opacity:0, transform:"scale(.84) rotate(-15deg)"}, {opacity:1, transform:"none"}],
+      {duration:275, delay:110, easing:EASE, fill:"backwards"});
+  }
+  function forumFrame() {
+    const css = getComputedStyle(S.root);
+    return {transform:css.transform,opacity:Number(css.opacity)};
+  }
+  function cancelForumTransition() {
+    clearTimeout(S.irisGuard);
+    S.irisAnim?.cancel();
+    S.irisAnim = null;
   }
 
   /** under — уходим в другой полноэкранный режим (игру): кнопку «назад» и
@@ -734,24 +750,23 @@
     document.body.classList.remove("fm-open");
     if (T.open) closeThread({ instant: true });
     stopPolling();
+    const frame = S.irisAnim ? forumFrame() : {transform:"none", opacity:1};
+    cancelForumTransition();
     if (S.iris && !instant && S.root.animate) {
-      // Режим «схлопывается» обратно в кнопку.
-      const { x, y } = S.origin;
-      S.irisAnim?.cancel();
       detachBackButton();
       tg?.enableVerticalSwipes?.();
-      const a = S.root.animate(
-        [{ clipPath: `circle(${Math.hypot(innerWidth, innerHeight) + 40}px at ${x}px ${y}px)` }, { clipPath: `circle(0px at ${x}px ${y}px)` }],
-        { duration: 460, easing: "cubic-bezier(0.55, 0, 0.1, 1)", fill: "forwards" }
+      const a = S.irisAnim = S.root.animate(
+        [frame, {transform:"translate3d(0,15px,0) scale(.97)", opacity:0}],
+        {duration:240, easing:"cubic-bezier(.34,.04,.45,.99)", fill:"forwards"}
       );
       const end = () => {
-        if (S.open) return;
+        if (S.open || S.irisAnim !== a) return;
         S.root.classList.remove("is-open");
         S.root.hidden = true;
-        a.cancel();
+        cancelForumTransition();
       };
       a.onfinish = end;
-      setTimeout(end, 700);
+      S.irisGuard = setTimeout(end,480);
       return;
     }
     if (instant) {
@@ -1154,13 +1169,13 @@
     const rows = posts.map(rowNode);
     S.feed.replaceChildren(...rows);
     if (stagger) {
-      rows.slice(0, 7).forEach((row, i) => {
-        animate(row, [{ opacity: 0, transform: "translate3d(0, 16px, 0)" }, { opacity: 1, transform: "none" }], { duration: 440, delay: i * 45, fill: "backwards" });
+      rows.slice(0, 4).forEach((row, i) => {
+        animate(row, [{ opacity: 0, transform: "translate3d(0, 16px, 0)" }, { opacity: 1, transform: "none" }], { duration: 290, delay: i * 22, fill: "backwards" });
       });
     } else if (only) {
       // Обновили на месте: въезжают только по-настоящему новые.
       rows.filter((row) => !only.has(Number(row.dataset.id))).slice(0, 5).forEach((row, i) => {
-        animate(row, [{ opacity: 0, transform: "translate3d(0, -12px, 0)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: i * 50, fill: "backwards" });
+        animate(row, [{ opacity: 0, transform: "translate3d(0, -12px, 0)" }, { opacity: 1, transform: "none" }], { duration: 265, delay: i * 19, fill: "backwards" });
       });
     }
     measureClamps();
@@ -1906,11 +1921,13 @@
     T.scroll.scrollTop = 0;
     T.dim.classList.add("is-on");
     S.feedPage.classList.add("is-under");
+    S.feedPage.inert = true;
+    T.page.inert = false;
     T.page.classList.add("is-open");
     // «Ответить» из ленты: поле в фокусе сразу, в том же касании — клавиатура
     // выезжает вместе со страницей, а не через две секунды после загрузки.
     if (focus) T.area.focus({ preventScroll: true });
-    const slide = sleep(REDUCED ? 0 : 390);
+    const slide = sleep(REDUCED ? 0 : 295);
     try {
       const body = await request("replies", { post: seed.id }, { retry: true });
       if (token !== T.token) return;
@@ -1928,6 +1945,7 @@
     } catch (error) {
       if (token !== T.token) return;
       await slide;
+      if (token !== T.token) return;
       T.wrap.replaceChildren(
         state({
           art: "lost",
@@ -1946,6 +1964,8 @@
     T.area.blur();
     T.dim.classList.remove("is-on");
     S.feedPage.classList.remove("is-under");
+    T.page.inert = true;
+    S.feedPage.inert = false;
     T.page.classList.remove("is-open");
     if (instant) {
       T.page.style.transition = "none";

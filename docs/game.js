@@ -513,14 +513,16 @@
     // Само окно выезжает и уезжает общей механикой приложения (одним
     // движением, со свайпом вниз); здесь — только содержимое по очереди.
     const open = () => {
-      back.hidden = false;
+      if (window.presentSheet) window.presentSheet(back);
+      else back.hidden = false;
       if (REDUCED) return;
-      [...sh.children].forEach((child, i) => {
-        child.animate([{ opacity: 0, transform: "translate3d(0, 16px, 0)" }, { opacity: 1, transform: "none" }], { duration: 400, delay: 60 + i * 40, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
+      [...sh.children].filter(node => !node.classList.contains("sheet-grab")).slice(0, 3).forEach((child, i) => {
+        child.animate([{ opacity: 0, transform: "translate3d(0, 16px, 0)" }, { opacity: 1, transform: "none" }], { duration: 255, delay: 40 + i * 22, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
       });
     };
     const close = () => {
-      back.hidden = true;
+      if (window.slideSheetAway) window.slideSheetAway(back);
+      else back.hidden = true;
     };
     back.addEventListener("click", (e) => {
       if (e.target === back) close();
