@@ -10999,7 +10999,6 @@ function showPicker() {
   els.search.hidden = true;
   els.free.hidden = true;
   if (els.tabs) els.tabs.hidden = true;
-  els.picker.hidden = false;
   // Возвращаться некуда, пока группа не выбрана хотя бы раз.
   els.close.hidden = !activeGroup();
   fillProfiles();
@@ -11014,6 +11013,7 @@ function showPicker() {
   loadMfk().then(renderMfkPicker);
   renderMfkPicker();
   buildSettingsNav();
+  els.picker.hidden = false;
   // Первый запуск — по шагам, а не лентой настроек.
   if (onboardingWanted()) openOnboarding();
 }
@@ -11113,6 +11113,12 @@ function settingsSummary(id) {
 }
 
 function openSettingsPage(id) {
+  // Reset scroll before switching the visible subtree. Avoid a second layout
+  // of the full settings form, especially when navigating back to its list.
+  if (!els.picker.hidden) {
+    if (els.picker.scrollTop) els.picker.scrollTop = 0;
+    if (window.scrollY) window.scrollTo(0, 0);
+  }
   settingsNav.open = id;
   const student = !prefs.teacher && !prefs.planner && els.role?.value !== "teacher" && els.role?.value !== "planner";
   for (const [key, page] of Object.entries(settingsNav.pages)) page.hidden = key !== id;
@@ -11128,8 +11134,6 @@ function openSettingsPage(id) {
     row.hidden = !settingsPageHasContent(page) || (key === "courses" && !student) || (prefs.planner && (key === "study" || key === "courses"));
     row.querySelector(".settings-row-sub").textContent = settingsSummary(key);
   }
-  els.picker.scrollTop = 0;
-  window.scrollTo(0, 0);
 }
 
 /* ---------- Разделы ---------- */
@@ -11521,6 +11525,7 @@ function refitDate() {
 document.fonts?.ready.then(refitDate);
 document.fonts?.addEventListener?.("loadingdone", refitDate);
 
+let ribbonMotion;
 function animateDayHeaderIn(node, direction) {
   return node.animate(
     [
@@ -11615,8 +11620,8 @@ function showSchedule() {
     renderRibbon();
     const ribbon = document.getElementById("ribbon");
     if (ribbon) {
-      for (const animation of ribbon.getAnimations()) animation.cancel();
-      if (!ribbon.hidden) animateDayHeaderIn(ribbon, direction);
+      ribbonMotion?.cancel();
+      if (!ribbon.hidden) ribbonMotion = animateDayHeaderIn(ribbon, direction);
     }
   }
   renderSeason();
@@ -11647,7 +11652,9 @@ function placeDayDrop(rebuild = true) {
   dayDrop.classList.toggle("days-drop--assessment", active.classList.contains("day--assessment"));
   // Первый раз ставим без движения — иначе капля выезжала бы из угла.
   if (!dayDropPlaced) dayDrop.classList.add("days-drop--still");
-  // Копии плиток стоят в капле на тех же местах, что и сами плитки.
+  const x = active.offsetLeft, y = active.offsetTop;
+  const w = active.offsetWidth, h = active.offsetHeight;
+  // Read all day positions before changing the moving indicator.
   if (rebuild) {
     const ghosts = [...els.days.querySelectorAll(":scope > .day")].map((tile) => {
       const ghost = tile.cloneNode(true);
@@ -11662,10 +11669,8 @@ function placeDayDrop(rebuild = true) {
     });
     dayDropInner.replaceChildren(...ghosts);
   }
-  const x = active.offsetLeft;
-  const y = active.offsetTop;
-  dayDrop.style.width = `${active.offsetWidth}px`;
-  dayDrop.style.height = `${active.offsetHeight}px`;
+  dayDrop.style.width = w + "px";
+  dayDrop.style.height = h + "px";
   dayDrop.style.transform = `translate(${x}px, ${y}px)`;
   // Содержимое едет навстречу ровно на столько же: копии остаются над
   // своими плитками, пока сама капля скользит.
@@ -13398,11 +13403,11 @@ async function openForum(opts) {
     const done = () => (--left === 0 ? resolve() : null);
     const css = document.createElement("link");
     css.rel = "stylesheet";
-    css.href = `forum.css?ny=2&v=${v}`;
+    css.href = `forum.css?ny=3&v=${v}`;
     css.onload = done;
     css.onerror = reject;
     const js = document.createElement("script");
-    js.src = `forum.js?lang=4&v=${v}`;
+    js.src = `forum.js?lang=5&v=${v}`;
     js.onload = done;
     js.onerror = reject;
     document.head.append(css, js);
@@ -13526,6 +13531,19 @@ function initMenu() {
     event.stopPropagation();
     haptic("light");
     if (pop.hidden || pop.classList.contains("menu-pop--out")) {
+      // The trigger and popover share the schedule's positioning context.
+      // Resolve its anchor before building the rows or displaying the menu.
+      const parent = pop.parentElement;
+      let x = 0, y = 0;
+      for (let node = els.menu; node && node !== parent; node = node.offsetParent) {
+        x += node.offsetLeft;
+        y += node.offsetTop;
+      }
+      const center = x + els.menu.offsetWidth / 2;
+      const distance = parent.clientWidth - center;
+      pop.style.right = Math.max(0, distance - 24) + "px";
+      pop.style.top = (y + els.menu.offsetHeight + 10) + "px";
+      pop.style.setProperty("--nose-x", Math.min(distance,24) + "px");
       clearTimeout(closing);
       pop.classList.remove("menu-pop--out");
       els.menu.setAttribute("aria-expanded", "true");
@@ -13562,26 +13580,7 @@ function initMenu() {
         const groupOnly = ["invite", "rooms", "queues", "poll", "absences", "exams", "meet", "semester", "courses"].includes(item.dataset.menu);
         if (groupOnly) item.classList.toggle("menu-off", Boolean(prefs.planner));
       }
-      // Меню встаёт под кнопкой, а носик смотрит ровно в её середину —
-      // так видно, откуда оно выросло. Считаем по месту кнопки на экране.
-      // Считаем по раскладке, а не по экрану: экранные координаты
-      // искажает масштаб страницы.
       pop.hidden = false;
-      const parent = pop.offsetParent || document.body;
-      let x = 0;
-      let y = 0;
-      for (let node = els.menu; node && node !== parent; node = node.offsetParent) {
-        x += node.offsetLeft;
-        y += node.offsetTop;
-      }
-      // Носик — по возможности в 24 px от края меню. За край колонки меню
-      // не выходит: там его обрезает; правый верхний угол у него поэтому
-      // скруглён меньше, чтобы носик у самого края в скругление не упирался.
-      const center = x + els.menu.offsetWidth / 2;
-      const right = Math.max(0, parent.clientWidth - (center + 24));
-      pop.style.right = `${right}px`;
-      pop.style.top = `${y + els.menu.offsetHeight + 10}px`;
-      pop.style.setProperty("--nose-x", `${parent.clientWidth - right - (x + els.menu.offsetWidth / 2)}px`);
     } else close();
   });
   pop.addEventListener("click", (event) => {
@@ -14887,7 +14886,8 @@ function dropSplash() {
 // First paint is the real timetable. Only the date uses a small blur;
 // the mist itself moves as two translucent layers without sampling the page.
 let openingSchedule = false;
-const reduceMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+const reduceMotion = () => !!reducedMotionQuery?.matches;
 const glideEase = "cubic-bezier(.2,.76,.22,1)";
 function revealSchedule() {
   const page = els.schedule;
@@ -14943,10 +14943,10 @@ function revealSchedule() {
       wash.append(glow);
       atmosphere.push(
         wash.animate([{opacity:1},{opacity:0}], {
-          duration: 1190, easing: "cubic-bezier(.33,.04,.32,1)", fill:"forwards"
+          duration: 850, easing: "cubic-bezier(.33,.04,.32,1)", fill:"forwards"
         }),
         glow.animate([{opacity:1},{opacity:0}], {
-          duration: 820, easing: "cubic-bezier(.34,.12,.49,1)", fill:"forwards"
+          duration: 570, easing: "cubic-bezier(.34,.12,.49,1)", fill:"forwards"
         })
       );
     }
@@ -14955,7 +14955,7 @@ function revealSchedule() {
       atmosphere.push(grain.animate([
         {opacity:0, maskPosition:"0% 0", webkitMaskPosition:"0% 0"},
         {opacity:1, maskPosition:"100% 0", webkitMaskPosition:"100% 0"}
-      ], { duration: 950, easing:"cubic-bezier(.22,.45,.37,1)", fill:"both" }));
+      ], { duration: 680, easing:"cubic-bezier(.22,.45,.37,1)", fill:"both" }));
     }
     effects.push(...atmosphere);
     mist = el("div", "launch-mist");
@@ -14968,7 +14968,7 @@ function revealSchedule() {
         { transform: "translate3d(0,5%,0) scale(1.06)", opacity: .72 },
         { transform: "translate3d(" + dir*11 + "%,-3%,0) scale(1.12)", opacity: .46, offset: .48 },
         { transform: "translate3d(" + dir*24 + "%,-13%,0) scale(1.2)", opacity: 0 }
-      ], { duration: dir < 0 ? 585 : 680, easing: "cubic-bezier(.24,.35,.32,1)", fill:"forwards" }));
+      ], { duration: dir < 0 ? 410 : 480, easing: "cubic-bezier(.24,.35,.32,1)", fill:"forwards" }));
     }
     const rise = (node, delay, y) => {
       if (!node || node.hidden) return;
@@ -14976,15 +14976,15 @@ function revealSchedule() {
       effects.push(node.animate([
         { opacity: soft ? .82 : .67, translate: "0 " + y + "px", ...(soft ? {filter:"blur(1.65px)"} : {}) },
         { opacity: 1, translate: "0 0", ...(soft ? {filter:"blur(0px)"} : {}) }
-      ], { delay, duration: 415, easing: glideEase, fill: "backwards" }));
+      ], { delay, duration: 310, easing: glideEase, fill: "backwards" }));
     };
-    rise(els.dateLabel, 0, 4);
+    rise(els.dateLabel, 0, 3);
     rise(document.getElementById("ribbon"), 20, 5);
     rise(examBox?.firstElementChild, 36, 6);
-    rise(els.days, 50, 7);
-    rise(document.getElementById("nowcard"), 72, 9);
-    rise(document.getElementById("pvn-offer"), 85, 9);
-    for (const [i,node] of Array.from(els.lessons.children).slice(0,4).entries()) rise(node, 95 + i*14, 11);
+    rise(els.days, 38, 6);
+    rise(document.getElementById("nowcard"), 48, 7);
+    rise(document.getElementById("pvn-offer"), 56, 7);
+    for (const [i,node] of Array.from(els.lessons.children).slice(0,4).entries()) rise(node, 62 + i*10, 8);
     // Keep the first pose until the WebView has actually drawn the schedule.
     // On a cold renderer the first paint can outlast the entire transition.
     for (const effect of effects) {
@@ -15031,6 +15031,7 @@ function finishSplash() {
 // One transition per panel. Its dimmer animates separately, so a long form
 // is never composited twice or hidden and brought back just to animate out.
 const sheetRuns = new WeakMap();
+const wideSheetQuery = matchMedia("(min-width:900px)");
 const panelRest = { transform:"translate3d(0,0,0)", opacity:1 };
 function installSheet(back) {
   const pane = back?.querySelector(":scope > .sheet");
@@ -15064,6 +15065,7 @@ function stopSheet(state) {
   run?.dim.cancel();
 }
 function sheetFrame(state) {
+  if (state.phase === "open") return {...panelRest, shade:1};
   const style = getComputedStyle(state.pane);
   return {
     transform:style.transform === "none" ? panelRest.transform : style.transform,
@@ -15080,7 +15082,7 @@ function settleSheet(state, action, after) {
   const {pane, back, shade} = state;
   const leaving = action === "closing";
   const starting = state.phase === "hidden";
-  const centered = matchMedia("(min-width:900px)").matches;
+  const centered = wideSheetQuery.matches;
   const input = back.classList.contains("sheet-backdrop--input");
   const pulled = state.phase === "dragging";
   const below = !centered && (!input || (leaving && pulled));
@@ -15112,8 +15114,8 @@ function settleSheet(state, action, after) {
   // The current computed position is the first frame, even when another
   // gesture interrupts an entrance, a snap-back or an unfinished dismissal.
   const duration = leaving
-    ? pulled ? Math.max(155, Math.min(260, Math.round(285 / Math.max(1,speed)))) : below ? 265 : 215
-    : action === "returning" ? 265 : below ? 355 : 305;
+    ? pulled ? Math.max(155, Math.min(260, Math.round(285 / Math.max(1,speed)))) : below ? 225 : 190
+    : action === "returning" ? 235 : below ? 310 : 265;
   const easing = leaving ? (pulled ? "cubic-bezier(.18,.49,.35,1)" : "cubic-bezier(.34,.04,.45,.99)") : glideEase;
   try {
     const motion = pane.animate([
@@ -15134,12 +15136,14 @@ function settleSheet(state, action, after) {
 
 function presentSheet(back) {
   if (!back) return;
+  // Read the background position while the new form is still hidden.
+  const scroll = back.hidden && !document.body.classList.contains("sheet-open") ? window.scrollY : undefined;
   const state = installSheet(back);
   back.hidden = false;
   if (!state || (state.phase !== "hidden" && state.phase !== "closing")) return;
   back.style.removeProperty("--exit-height");
   back.style.removeProperty("--exit-top");
-  lockBehindSheets();
+  lockBehindSheets(scroll);
   settleSheet(state, "opening");
 }
 
@@ -15209,13 +15213,13 @@ pinSheetsToViewport();
 let frozenAt = 0;
 const behindSheets = new Set();
 
-function lockBehindSheets() {
+function lockBehindSheets(scroll) {
   const open = sheetOpen();
   if (document.body.classList.contains("sheet-open") === open) return;
   // Один замок до закрытия последнего окна, в том числе при переходе
   // из подробностей дня к своему делу. Не сбрасываем чужие inert.
   if (open) {
-    frozenAt = window.scrollY;
+    frozenAt = scroll ?? window.scrollY;
     document.body.style.top = `${-frozenAt}px`;
     document.body.classList.add("sheet-open");
     for (const node of document.body.children) {
@@ -15273,7 +15277,6 @@ function addSheetGrab(back) {
       t.origin = frame.transform.startsWith("matrix") && typeof DOMMatrixReadOnly === "function" ? new DOMMatrixReadOnly(frame.transform).m42 : 0;
       t.shade=frame.shade;
       t.alpha=frame.opacity;
-      if (state.phase === "open") {t.origin=0; t.alpha=t.shade=1;}
       stopSheet(state);
       state.phase = "dragging";
       t.drag = true;

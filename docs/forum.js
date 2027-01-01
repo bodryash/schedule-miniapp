@@ -422,10 +422,9 @@
   /** Обновляем содержимое один раз, без перерасчёта высоты на каждом кадре. */
   function swap(sheet, build) {
     const sh = sheet.sh;
-    const from = sh.offsetHeight;
     build();
     if (REDUCED || !sh.animate) return;
-    const offset = Math.max(-22, Math.min(22, sh.offsetHeight - from)) || 8;
+    const offset = 10;
     const items = [...sh.children].filter(node => !node.matches(".sheet-grab,.sheet-fade"));
     items.slice(0,4).forEach((child,i) => {
       child.animate([{ opacity:.2, transform:"translate3d(0,"+offset+"px,0)" }, { opacity:1, transform:"none" }],
@@ -641,19 +640,22 @@
 
   /* ---------- Открытие и закрытие ---------- */
 
+  let forumVisit = 0;
   async function showForum(opts = {}) {
     if (!tg?.initData) return;
-    build();
     if (S.open) {
       if (opts.thread) openThread({ id: opts.thread }, { mark: opts.reply || "post" });
       return;
     }
+    // Read the source before exposing the feed or locking the background.
+    const previousFrame = S.irisAnim ? forumFrame() : null;
+    const fab = document.getElementById("forum-fab");
+    S.origin = opts.origin || originOf(fab && !fab.hidden ? fab : document.getElementById("forum-btn"));
+    build();
     S.open = true;
+    forumVisit++;
     document.body.classList.add("fm-open");
     S.root.hidden = false;
-    // Раскрывается из той кнопки, что видна: на телефоне — круглая внизу.
-    const fab = document.getElementById("forum-fab");
-    S.origin = opts.origin || originOf(fab && !fab.hidden && fab.getBoundingClientRect().width ? fab : document.getElementById("forum-btn"));
     // instant — появиться сразу, без анимации: так Подслушка встаёт под
     // уезжающей игрой, и расписание между ними не мелькает.
     // Закрываться Подслушка должна одинаково красиво, как бы её ни открыли:
@@ -661,17 +663,15 @@
     S.iris = !REDUCED && Boolean(S.root.animate);
     S.root.classList.toggle("is-iris", S.iris || Boolean(opts.instant));
     if (opts.instant) S.root.style.transition = "none";
-    void S.root.offsetWidth;
     S.root.classList.add("is-open");
     if (opts.instant) requestAnimationFrame(() => (S.root.style.transition = ""));
-    const previousFrame = S.irisAnim ? forumFrame() : null;
     cancelForumTransition();
     if (S.iris && !opts.instant) {
       const { x, y } = S.origin;
       S.root.style.transformOrigin = x+"px "+y+"px";
       const a = S.irisAnim = S.root.animate(
         [previousFrame || {transform:"translate3d(0,14px,0) scale(.972)",opacity:.08}, {transform:"none",opacity:1}],
-        {duration:330, easing:EASE}
+        {duration:280, easing:EASE}
       );
       a.onfinish = () => { if (S.irisAnim === a) cancelForumTransition(); };
     }
@@ -723,9 +723,9 @@
   function choreograph() {
     if (REDUCED) return;
     const step = (node, delay) => node && animate(node, [
-      { opacity:0, transform:"translate3d(0,9px,0)", filter:"blur(1.5px)" },
-      { opacity:1, transform:"none", filter:"blur(0)" }
-    ], {duration:285, delay, easing:EASE, fill:"backwards"});
+      { opacity:0, transform:"translate3d(0,7px,0)" },
+      { opacity:1, transform:"none" }
+    ], {duration:235, delay, easing:EASE, fill:"backwards"});
     step(S.root.querySelector(".fm-nav-title"), 34);
     step(S.root.querySelector(".fm-segwrap"), 62);
     const fab = S.root.querySelector(".fm-fab");
@@ -746,11 +746,11 @@
    *  запрет системного свайпа не трогаем, они нужны уже ему. */
   function closeForum({ instant = false, under = false } = {}) {
     if (!S.open) return;
+    const frame = S.irisAnim ? forumFrame() : {transform:"none", opacity:1};
     S.open = false;
     document.body.classList.remove("fm-open");
     if (T.open) closeThread({ instant: true });
     stopPolling();
-    const frame = S.irisAnim ? forumFrame() : {transform:"none", opacity:1};
     cancelForumTransition();
     if (S.iris && !instant && S.root.animate) {
       detachBackButton();
@@ -1463,12 +1463,19 @@
     return bar;
   }
 
+  let clampFrame;
   function measureClamps() {
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(clampFrame);
+    clampFrame = requestAnimationFrame(() => {
+      if (!S.open) return;
+      const measured = [];
       for (const text of S.feed.querySelectorAll(".fm-text.is-clamped")) {
         const row = text.closest(".fm-row");
         if (!row || row.querySelector(".fm-readmore")) continue;
-        if (text.scrollHeight > text.clientHeight + 2) {
+        measured.push([text, text.scrollHeight > text.clientHeight + 2]);
+      }
+      for (const [text, overflowing] of measured) {
+        if (overflowing) {
           const more = document.createElement("button");
           more.type = "button";
           more.className = "fm-readmore";
@@ -1712,6 +1719,7 @@
     let pull = 0;
     let active = false;
     let busy = false;
+    let frame = 0, reset, x0;
     const THRESHOLD = 68;
     const paint = (px, spin) => {
       S.wrap.style.transform = px ? `translate3d(0, ${px}px, 0)` : "";
@@ -1721,32 +1729,39 @@
       S.ptr.classList.toggle("is-spin", Boolean(spin));
     };
     scroll.addEventListener("touchstart", (e) => {
-      if (busy || scroll.scrollTop > 0 || e.touches.length !== 1) return;
+      if (busy || scroll.scrollTop > 0 || e.touches.length !== 1 || e.touches[0].clientX <= 26) return;
+      clearTimeout(reset);
+      x0 = e.touches[0].clientX;
       y0 = e.touches[0].clientY;
       active = true;
       pull = 0;
     }, { passive: true });
     scroll.addEventListener("touchmove", (e) => {
       if (!active) return;
+      if (e.touches.length !== 1) return end(e);
       const dy = e.touches[0].clientY - y0;
-      if (dy <= 0 || scroll.scrollTop > 0) {
-        if (pull) paint(0);
-        pull = 0;
+      if (!pull && (dy < 0 || Math.abs(e.touches[0].clientX - x0) > dy + 5 || scroll.scrollTop > 0)) {
+        active = false;
         return;
       }
+      if (!pull && dy < 2) return;
       if (e.cancelable) e.preventDefault();
       // Чем дальше тянут, тем тяжелее: резинка.
-      pull = Math.min(130, dy * 0.5 * (1 - Math.min(dy, 400) / 1200));
-      S.wrap.style.transition = "none";
-      S.ptr.style.transition = "none";
-      paint(pull);
+      pull = clamp(dy * .5 * (1 - Math.min(dy,400) / 1200),0,130);
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        S.wrap.style.transition = S.ptr.style.transition = "none";
+        paint(pull);
+      });
     }, { passive: false });
-    const end = async () => {
+    const end = async event => {
       if (!active) return;
       active = false;
-      S.wrap.style.transition = `transform 380ms ${EASE}`;
-      S.ptr.style.transition = `transform 380ms ${EASE}, opacity 200ms`;
-      if (pull >= THRESHOLD * 0.9 && !busy) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      S.wrap.style.transition = REDUCED ? "none" : `transform 280ms ${EASE}`;
+      S.ptr.style.transition = REDUCED ? "none" : `transform 280ms ${EASE}, opacity 180ms`;
+      if (event.type === "touchend" && pull >= THRESHOLD * .9 && !busy) {
         busy = true;
         haptic("medium");
         paint(52, true);
@@ -1757,10 +1772,10 @@
       }
       paint(0);
       pull = 0;
-      setTimeout(() => {
+      reset = setTimeout(() => {
         S.wrap.style.transition = "";
         S.ptr.style.transition = "";
-      }, 400);
+      }, 300);
     };
     scroll.addEventListener("touchend", end);
     scroll.addEventListener("touchcancel", end);
@@ -1769,110 +1784,85 @@
   /* ---------- Свайп от края: назад ---------- */
 
   function wireEdgeSwipe(page, { onPop, under, dim, isOpen, thread }) {
-    let id = null;
-    let x0 = 0;
-    let y0 = 0;
-    let dx = 0;
-    let locked = false;
-    let t0 = 0;
-    const host = thread ? page : S.root;
-    const target = thread ? page : page;
     const mover = thread ? page : S.root;
-    host.addEventListener("pointerdown", (e) => {
-      if (!isOpen() || (e.pointerType === "mouse" && e.button !== 0)) return;
-      if (e.clientX > 26) return;
+    let id = null, x0, y0, t0, width, dx, locked, frame = 0, settling = false;
+    const draw = () => {
+      frame = 0;
+      mover.style.transform = `translate3d(${dx}px,0,0)`;
+      const left = 1 - dx / width;
+      if (under) under.style.transform = `translate3d(${-22 * left}%,0,0)`;
+      if (dim) dim.style.opacity = String(.14 * left);
+    };
+    mover.addEventListener("pointerdown", e => {
+      if (id !== null || settling || !isOpen() || !e.isPrimary || e.button !== 0 || e.clientX > 26) return;
       id = e.pointerId;
       x0 = e.clientX;
       y0 = e.clientY;
-      dx = 0;
-      locked = false;
       t0 = performance.now();
+      locked = false;
+      dx = 0;
     });
-    host.addEventListener("pointermove", (e) => {
+    mover.addEventListener("pointermove", e => {
       if (e.pointerId !== id) return;
-      dx = e.clientX - x0;
-      const dy = e.clientY - y0;
+      const x = e.clientX - x0, y = Math.abs(e.clientY - y0);
       if (!locked) {
-        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
-          id = null;
-          return;
-        }
-        if (dx < 8) return;
+        if ((y > 7 && y > x) || x < -7 || !isOpen()) { id = null; return; }
+        if (x < 8) return;
+        width = mover.clientWidth || 1;
         locked = true;
-        try { host.setPointerCapture(id); } catch { /* уже отпущен */ }
+        try { mover.setPointerCapture(id); } catch { /* already released */ }
         mover.style.transition = "none";
         if (under) under.style.transition = "none";
         if (dim) dim.style.transition = "none";
         mover.style.willChange = "transform";
       }
-      const w = mover.offsetWidth || 1;
-      const p = clamp(dx / w, 0, 1);
-      mover.style.transform = `translate3d(${Math.max(0, dx)}px, 0, 0)`;
-      if (under) under.style.transform = `translate3d(${-22 * (1 - p)}%, 0, 0)`;
-      if (dim) dim.style.opacity = String(0.14 * (1 - p));
+      dx = clamp(x, 0, width);
+      if (!frame) frame = requestAnimationFrame(draw);
     });
-    const finish = (e) => {
+    const finish = e => {
       if (e.pointerId !== id) return;
       id = null;
       if (!locked) return;
       locked = false;
-      const w = mover.offsetWidth || 1;
+      cancelAnimationFrame(frame);
+      frame = 0;
       const velocity = dx / Math.max(1, performance.now() - t0);
-      const pop = dx > w * 0.38 || velocity > 0.55;
-      const set = `transform 340ms ${EASE}`;
-      mover.style.transition = set;
-      if (under) under.style.transition = set;
-      if (dim) dim.style.transition = `opacity 340ms ${EASE}`;
-      if (pop) {
-        haptic("light");
-        mover.style.transform = "translate3d(100%, 0, 0)";
-        // Цель нижней страницы — «на месте» (0), а не её состояние «под обсуждением»:
-        // иначе она бы на конце жеста поехала обратно под обсуждение и скакнула.
-        if (under) under.style.transform = "translate3d(0, 0, 0)";
-        if (dim) dim.style.opacity = "0";
-        setTimeout(() => {
-          // Сначала состояние (страница закрыта), и только потом снимаем
-          // временные стили: иначе страница на кадр прыгнула бы обратно.
-          onPop({ instant: true });
-          requestAnimationFrame(() => {
-            mover.style.transition = "";
-            mover.style.transform = "";
-            mover.style.willChange = "";
-            if (under) {
-              under.style.transition = "";
-              under.style.transform = "";
-            }
-            if (dim) {
-              dim.style.transition = "";
-              dim.style.opacity = "";
-            }
-          });
-        }, 340);
-      } else {
-        mover.style.transform = thread ? "translate3d(0, 0, 0)" : "translate3d(0, 0, 0)";
-        if (under) under.style.transform = "translate3d(-22%, 0, 0)";
-        if (dim) dim.style.opacity = "0.14";
-        setTimeout(() => {
-          mover.style.transition = "";
-          mover.style.transform = "";
-          mover.style.willChange = "";
-          if (under) {
-            under.style.transition = "";
-            under.style.transform = "";
-          }
-          if (dim) {
-            dim.style.transition = "";
-            dim.style.opacity = "";
-          }
-        }, 360);
+      const pop = e.type === "pointerup" && (dx > width * .38 || (dx > 25 && velocity > .55));
+      const duration = REDUCED ? 0 : Math.round(180 + 95 * (pop ? 1 - dx/width : dx/width));
+      const transition = `transform ${duration}ms ${EASE}`;
+      settling = true;
+      mover.style.transition = transition;
+      mover.style.transform = pop ? "translate3d(100%,0,0)" : "translate3d(0,0,0)";
+      if (under) {
+        under.style.transition = transition;
+        under.style.transform = pop ? "translate3d(0,0,0)" : "translate3d(-22%,0,0)";
       }
+      if (dim) {
+        dim.style.transition = `opacity ${duration}ms ${EASE}`;
+        dim.style.opacity = pop ? "0" : ".14";
+      }
+      if (pop) haptic("light");
+      const token = thread ? T.token : forumVisit;
+      const complete = () => {
+        if (pop && isOpen() && (thread ? token === T.token : token === forumVisit)) onPop({instant:true});
+        for (const layer of [mover,under,dim]) {
+          if (!layer) continue;
+          layer.style.transition = "none";
+          if (layer === dim) layer.style.opacity = "";
+          else layer.style.transform = "";
+        }
+        mover.style.willChange = "";
+        requestAnimationFrame(() => {
+          settling = false;
+          for (const layer of [mover,under,dim]) if (layer) layer.style.transition = "";
+        });
+      };
+      setTimeout(complete, duration);
     };
-    host.addEventListener("pointerup", finish);
-    host.addEventListener("pointercancel", finish);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) mover.addEventListener(type, finish);
   }
 
   /* ---------- Клавиатура ---------- */
-
   function trackKeyboard() {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -1990,9 +1980,11 @@
       const top = node.getBoundingClientRect().top - T.scroll.getBoundingClientRect().top + T.scroll.scrollTop - 90;
       smoothScroll(T.scroll, Math.max(0, top));
     }
-    node.classList.remove("is-marked");
-    void node.offsetWidth;
-    node.classList.add("is-marked");
+    if (node.classList.contains("is-marked")) {
+      for (const animation of node.getAnimations?.() || []) {
+        if (animation.animationName === "fm-mark") animation.currentTime = 0;
+      }
+    } else node.classList.add("is-marked");
     haptic("light");
     setTimeout(() => node.classList.remove("is-marked"), 2600);
   }
@@ -3011,11 +3003,14 @@
     const close = Object.assign(document.createElement("button"), { type: "button", className: "fm-photo-close" });
     close.setAttribute("aria-label", t("Закрыть"));
     close.append(icon("close"));
-    layer.append(img, close);
-    let gone = false;
+    const shade = document.createElement("div");
+    shade.className = "fm-photo-shade";
+    layer.append(shade, img, close);
+    let gone = false, photoFrame = 0;
     const done = () => {
       if (gone) return;
       gone = true;
+      cancelAnimationFrame(photoFrame);
       layer.classList.add("is-out");
       setTimeout(() => layer.remove(), 220);
     };
@@ -3034,29 +3029,37 @@
       t0 = performance.now();
       dy = 0;
       img.style.transition = "none";
-      layer.style.transition = "none";
+      shade.style.transition = "none";
     }, { passive: true });
-    layer.addEventListener("touchmove", (e) => {
-      if (y0 === null) return;
+    layer.addEventListener("touchmove", e => {
+      if (y0 === null || gone) return;
+      if (e.touches.length !== 1) return releasePhoto(e);
       dy = e.touches[0].clientY - y0;
-      img.style.transform = `translate3d(0, ${dy}px, 0) scale(${1 - Math.min(Math.abs(dy) / 1600, 0.12)})`;
-      layer.style.backgroundColor = `rgba(0, 0, 0, ${0.92 * (1 - Math.min(Math.abs(dy) / 400, 0.7))})`;
+      if (!photoFrame) photoFrame = requestAnimationFrame(() => {
+        photoFrame = 0;
+        img.style.transform = `translate3d(0,${dy}px,0) scale(${1 - Math.min(Math.abs(dy)/1600,.12)})`;
+        shade.style.opacity = String(1 - Math.min(Math.abs(dy)/400,.7));
+      });
     }, { passive: true });
-    layer.addEventListener("touchend", () => {
-      if (y0 === null) return;
-      const fast = Math.abs(dy) / Math.max(1, performance.now() - t0) > 0.6;
+    function releasePhoto(event) {
+      if (y0 === null || gone) return;
+      cancelAnimationFrame(photoFrame);
+      photoFrame = 0;
+      const fast = Math.abs(dy) / Math.max(1, performance.now()-t0) > .6;
       y0 = null;
-      img.style.transition = "transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)";
-      layer.style.transition = "background-color 220ms ease";
-      if (Math.abs(dy) > 90 || (fast && Math.abs(dy) > 24)) {
-        img.style.transform = `translate3d(0, ${dy > 0 ? "100vh" : "-100vh"}, 0)`;
+      img.style.transition = REDUCED ? "none" : "transform 215ms " + EASE;
+      shade.style.transition = REDUCED ? "none" : "opacity 215ms ease";
+      if (event.type === "touchend" && (Math.abs(dy) > 90 || (fast && Math.abs(dy) > 24))) {
+        img.style.transform = `translate3d(0,${dy > 0 ? "100vh" : "-100vh"},0)`;
         haptic("light");
         done();
       } else {
         img.style.transform = "";
-        layer.style.backgroundColor = "";
+        shade.style.opacity = "";
       }
-    });
+    }
+    layer.addEventListener("touchend", releasePhoto);
+    layer.addEventListener("touchcancel", releasePhoto);
     document.body.append(layer);
   }
 
