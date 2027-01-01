@@ -505,6 +505,7 @@ async function loadNotices(group, retry = true) {
     notices.members = Number(body.members) || 0;
     showMembers();
     notices.owner = Boolean(body.owner);
+    themeHint = null;
     applyTheme(body.theme || "");
     notices.important = body.important || [];
     saveHello(body.hello || "");
@@ -1926,7 +1927,23 @@ function initVolunteer() {
   });
 }
 
-let grantedTheme = "";
+// A visual hint for the first frame only. Permissions always come from notices.
+const lookUser = String(tg?.initDataUnsafe?.user?.id || "");
+function readThemeHint() {
+  if (!lookUser || !tg?.initData) return null;
+  try {
+    const look = JSON.parse(localStorage.getItem("schedule.look.snow"));
+    if (!look || (look.uid != null && look.uid !== lookUser)) return null;
+    if (look.uid == null) {
+      // Upgrade the existing splash palette on the first launch of this build.
+      const old = Object.keys(THEMES).find(key => look.cls?.includes(THEMES[key]));
+      return old ? { grant: old } : null;
+    }
+    return look;
+  } catch { return null; }
+}
+let themeHint = readThemeHint();
+let grantedTheme = Object.prototype.hasOwnProperty.call(THEMES, themeHint?.grant) ? themeHint.grant : "";
 function ownGlam() {
   try {
     // Раньше гламур хранился по-разному — любую непустую запись считаем «да».
@@ -2073,6 +2090,9 @@ function rememberLook(immediate = false) {
         "schedule.look.snow",
         JSON.stringify({
           cls,
+          uid: lookUser,
+          grant: grantedTheme,
+          preview: notices.owner ? ownerTheme() : themeHint?.preview,
           bg: style.backgroundColor && style.backgroundColor !== "rgba(0, 0, 0, 0)" ? style.backgroundColor : pick("--bg", "#ffffff"),
           text: pick("--text", style.color),
           accent: pick("--accent", "#2ea6ff"),
@@ -2137,7 +2157,9 @@ function renderViceSky(on) {
 function applyTheme(granted = grantedTheme) {
   rememberLook();
   grantedTheme = giftedTheme() || granted || "";
-  const tried = notices.owner ? ownerTheme() : null;
+  const preview = themeHint?.preview;
+  const tried = notices.owner ? ownerTheme() :
+    (preview != null && preview === ownerTheme() && (preview === "" || Object.prototype.hasOwnProperty.call(THEMES, preview)) ? preview : null);
   if (tried !== null) {
     document.body.classList.remove("neon", "neon-day", "donor-days");
     for (const cls of Object.values(THEMES)) document.body.classList.toggle(cls, THEMES[tried] === cls);
@@ -2581,10 +2603,10 @@ function renderVolunteer(on) {
 
 /** Листопад: листья летят сверху, качаясь, каждый со своей скоростью. */
 function showLeaves() {
-  if (document.querySelector(".leaves")) return;
+  if (reduceMotion() || document.querySelector(".leaves")) return;
   const box = el("div", "leaves");
   const kinds = ["🍃", "🌿", "🍀", "🍃", "🌱"];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 10; i++) {
     const leaf = el("i", "", kinds[i % kinds.length]);
     leaf.style.left = `${Math.random() * 96}%`;
     leaf.style.fontSize = `${16 + Math.random() * 16}px`;
@@ -3218,24 +3240,25 @@ function weekPush(direction, render, fromShift = 0) {
   if (!direction || !parent || reduce || !box.animate) return render();
   const width = box.offsetWidth || document.documentElement.clientWidth;
   const gap = width + 24;
+  const height = box.offsetHeight;
   const ghost = el("div", "week-ghost");
   ghost.style.cssText = `position:absolute;left:${box.offsetLeft}px;top:${box.offsetTop}px;width:${width}px;pointer-events:none;z-index:1`;
   ghost.append(...box.childNodes);
   parent.append(ghost);
-  box.style.minHeight = `${ghost.offsetHeight}px`;
+  box.style.minHeight = `${height}px`;
   box.classList.add("no-cascade");
   const range = document.getElementById("week-range");
   const before = range?.textContent;
   render();
   const ease = "cubic-bezier(.24,.7,.2,1)";
-  const duration = 370;
+  const duration = 295;
   ghost
     .animate([{ transform: `translateX(${fromShift}px)` }, { transform: `translateX(${-direction * gap}px)` }], { duration, easing: ease, fill: "forwards" })
     .finished.catch(() => {})
     .finally(() => ghost.remove());
   const slide = box.animate([
-    { transform: `translate3d(${direction * gap + fromShift}px,0,0)`, filter:"blur(1.5px)" },
-    { transform: "translate3d(0,0,0)", filter:"blur(0px)" }
+    { transform: `translate3d(${direction * gap + fromShift}px,0,0)` },
+    { transform: "translate3d(0,0,0)" }
   ], { duration, easing: ease });
   box._weekSlide = slide;
   slide.finished.catch(() => {}).finally(() => {
@@ -3250,7 +3273,7 @@ function weekPush(direction, render, fromShift = 0) {
         { transform: `translateY(${direction * 55}%)`, opacity: 0, filter: "blur(3px)" },
         { transform: "none", opacity: 1, filter: "none" },
       ],
-      { duration: 360, easing: ease }
+      { duration, easing: ease }
     );
   }
 }
@@ -8947,7 +8970,9 @@ function showCard() {
   };
   inner.addEventListener("pointerup", stopDrag);
   inner.addEventListener("pointercancel", stopDrag);
-  inner.addEventListener("lostpointercapture", stopDrag);
+  inner.addEventListener("lostpointercapture", e => {
+    if (e.target === inner) stopDrag(e);
+  });
 
   const buttons = el("div", "flash-buttons");
   const again = el("button", "flash-btn flash-btn--again", t("Следующая"));
@@ -11187,7 +11212,7 @@ function pinTabs() {
   } else if (measure && box.height && box.top >= height * .5) {
     tabsPin.width = width;
     tabsPin.height = height;
-    document.documentElement.style.setProperty("--tabs-top", Math.round(box.top) + "px");
+    bar.style.setProperty("--tabs-top", Math.round(box.top) + "px");
     document.body.classList.add("tabs-pinned");
   } else if (measure) {
     tabsPin.width = tabsPin.height = 0; // Hidden during onboarding. Retry when visible.
@@ -11248,7 +11273,7 @@ function openTab(name, { scrollToTop = true } = {}) {
   els.schedule.hidden = name !== "schedule";
   els.search.hidden = name !== "search";
   if (els.tabs) els.tabs.hidden = false;
-  if (scrollToTop) window.scrollTo(0, 0);
+  if (scrollToTop && !firstShow) window.scrollTo(0, 0);
   const screen = { schedule: els.schedule, week: els.week, queues: els.queues, search: els.search, deadlines: document.getElementById("deadlines") }[name];
   // A hidden section restarts its CSS transition when it is shown again.
   // Clear the previous section instead of forcing a synchronous layout.
@@ -11532,7 +11557,7 @@ function animateDayHeaderIn(node, direction) {
       { transform: `translate3d(${18 * direction}px,0,0)`, opacity: .05, filter: "blur(2.8px)" },
       { transform: "translateX(0)", opacity: 1, filter: "blur(0)" },
     ],
-    { duration: 305, delay: 62, easing: glideEase, fill: "backwards" }
+    { duration: 245, delay: 38, easing: glideEase, fill: "backwards" }
   );
 }
 
@@ -11646,7 +11671,54 @@ let dayDropPlaced = false;
 let daysShown = false;
 let lastDayIndex = -1;
 
-function placeDayDrop(rebuild = true) {
+// Stretch the coloured surface between adjacent dates. The two labels stay
+// fixed in the strip; only a two-tile clip moves, without an SVG blur pass.
+let liquidDay = null;
+function flowDay(old, active, x, y, w, h) {
+  if (!old || !dayDrop.animate || reduceMotion() || !window.CSS?.supports("clip-path", 'path("M0 0H1V1Z")')) return;
+  const from = old.offsetLeft;
+  const d = Math.abs(from - x);
+  if (!w || !h || old.offsetTop !== y || d < w || d > w * 1.5 ||
+      old.classList.contains("day--assessment") !== active.classList.contains("day--assessment")) return;
+  const left = Math.min(from, x);
+  const layer = dayDrop.cloneNode(false);
+  layer.classList.add("days-drop--still", "day-flow");
+  layer.inert = true;
+  layer.style.cssText = `width:${w+d}px;height:${h}px;transform:translate3d(${left}px,${y}px,0)`;
+  const inner = dayDropInner.cloneNode(false);
+  inner.style.transform = `translate3d(${-left}px,${-y}px,0)`;
+  for (const tile of [old,active]) {
+    const copy = dayDropInner.querySelector(`[data-index="${tile.dataset.index}"]`)?.cloneNode(true);
+    if (!copy) return;
+    inner.append(copy);
+  }
+  layer.append(inner);
+  const radius = Math.min(w/2, h/2, w < 38 ? 12 : 15);
+  function shape(l,r,neck) {
+    const a = l+radius, b = r-radius, mid = (a+b)/2, k = (b-a)*.23;
+    return `path("M ${l} ${radius} Q ${l} 0 ${a} 0 C ${a+k} 0 ${mid-k} ${neck} ${mid} ${neck} C ${mid+k} ${neck} ${b-k} 0 ${b} 0 Q ${r} 0 ${r} ${radius} V ${h-radius} Q ${r} ${h} ${b} ${h} C ${b-k} ${h} ${mid+k} ${h-neck} ${mid} ${h-neck} C ${mid-k} ${h-neck} ${a+k} ${h} ${a} ${h} Q ${l} ${h} ${l} ${h-radius} Z")`;
+  }
+  const frames = [shape(0,w,0),shape(0,w+d*.70,h*.10),shape(0,w+d,h*.29),
+    shape(d*.30,w+d,h*.10),shape(d,w+d,0)];
+  if (x < from) frames.reverse();
+  els.days.append(layer);
+  try {
+    const anim = layer.animate({clipPath:frames}, {duration:285,easing:"cubic-bezier(.35,.05,.22,1)",fill:"both"});
+    dayDrop.classList.add("days-drop--still");
+    dayDrop.style.visibility = "hidden";
+    const clear = liquidDay = () => {
+      if (liquidDay !== clear) return;
+      liquidDay = null;
+      layer.remove();
+      dayDrop.style.visibility = "";
+      dayDrop.classList.remove("days-drop--still");
+    };
+    anim.onfinish = anim.oncancel = clear;
+  } catch { layer.remove(); }
+}
+
+function placeDayDrop(rebuild = true, old = null) {
+  liquidDay?.();
   const active = els.days.querySelector(":scope > .day.active");
   if (!active) return;
   dayDrop.classList.toggle("days-drop--assessment", active.classList.contains("day--assessment"));
@@ -11669,6 +11741,7 @@ function placeDayDrop(rebuild = true) {
     });
     dayDropInner.replaceChildren(...ghosts);
   }
+  if (!rebuild) flowDay(old,active,x,y,w,h);
   dayDrop.style.width = w + "px";
   dayDrop.style.height = h + "px";
   dayDrop.style.transform = `translate(${x}px, ${y}px)`;
@@ -11764,7 +11837,7 @@ function selectVisibleDay() {
   visible?.classList.remove("day--pop");
   dayDropInner.querySelector(`[data-index="${dayIndex()}"]`)?.classList.add("day--pop");
   lastDayIndex = dayIndex();
-  placeDayDrop(false);
+  placeDayDrop(false, old);
   if (els.month) {
     const month = MONTH_NAME.format(dateOfDay(selectedDay));
     els.month.textContent = month[0].toUpperCase() + month.slice(1);
@@ -13391,31 +13464,36 @@ window.forumKill = forumKill;
 window.forumKillNotice = (flag) =>
   toast(`🛠 ${t("Подслушка закрыта на ремонт.")} ${flag?.message ? flag.message : t("Скоро вернёмся.")}`);
 
-async function openForum(opts) {
-  if (!tg?.initData) return;
-  // Выключатель только закрывает: если проверка сама сломалась — открываем.
-  const flag = await forumKill().catch(() => null);
-  if (flag?.off) return window.forumKillNotice(flag);
-  if (typeof window.showForum === "function") return window.showForum(opts);
-  forumAssets ||= new Promise((resolve, reject) => {
-    const v = window.__v || Date.now();
-    let left = 2;
-    const done = () => (--left === 0 ? resolve() : null);
-    const css = document.createElement("link");
-    css.rel = "stylesheet";
-    css.href = `forum.css?ny=3&v=${v}`;
-    css.onload = done;
-    css.onerror = reject;
-    const js = document.createElement("script");
-    js.src = `forum.js?lang=5&v=${v}`;
-    js.onload = done;
-    js.onerror = reject;
-    document.head.append(css, js);
-  }).catch((error) => {
+// Load static assets independently from the access check. Never prefetch posts.
+function prepareForum() {
+  if (forumAssets) return forumAssets;
+  const v = encodeURIComponent(window.__v || Date.now());
+  const load = (tag, src) => new Promise((resolve, reject) => {
+    const asset = document.createElement(tag);
+    if (tag === "link") {
+      asset.rel = "stylesheet";
+      asset.href = src;
+    } else asset.src = src;
+    asset.onload = resolve;
+    asset.onerror = () => { asset.remove(); reject(new Error(src)); };
+    document.head.append(asset);
+  });
+  forumAssets = Promise.all([
+    document.querySelector('link[href^="forum.css?ny=4&"]') ? null : load("link", "forum.css?ny=4&v="+v),
+    window.showForum ? null : load("script", "forum.js?lang=6&v="+v)
+  ]).then(() => true, error => {
     forumAssets = null;
     console.error("Подслушка не загрузилась:", error);
+    return false;
   });
-  return forumAssets.then(() => window.showForum?.(opts));
+  return forumAssets;
+}
+
+async function openForum(opts) {
+  if (!tg?.initData) return;
+  const status = forumKill().catch(() => null);
+  if (!await prepareForum()) return toast(t("Не получилось. Попробуйте чуть позже."));
+  return window.showForum(opts, status);
 }
 
 /** Слой материалов: объём и свет (fx.js). Сам выбирает уровень по телефону. */
@@ -14883,8 +14961,7 @@ function dropSplash() {
   }, 350);
 }
 
-// First paint is the real timetable. Only the date uses a small blur;
-// the mist itself moves as two translucent layers without sampling the page.
+// Keep the first pose readable. Only move pre-painted layers during entry.
 let openingSchedule = false;
 const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 const reduceMotion = () => !!reducedMotionQuery?.matches;
@@ -14935,69 +15012,60 @@ function revealSchedule() {
   try {
     for (const event of input) window.addEventListener(event, interact, { capture: true, passive: true });
     window.addEventListener("pagehide", finish);
-    if (document.documentElement.classList.contains("bg-root") && document.body.dataset.tone === "light") {
+    // A white wash would briefly bleach custom palettes, especially volunteer green.
+    const themed = Object.values(THEMES).some(cls => document.body.classList.contains(cls)) ||
+      document.body.matches(".neon,.neon-day");
+    if (!themed && document.documentElement.classList.contains("bg-root") && document.body.dataset.tone === "light") {
       wash = el("div", "launch-wash");
       wash.setAttribute("aria-hidden","true");
       document.body.prepend(wash);
-      const glow = el("i", "");
-      wash.append(glow);
-      atmosphere.push(
-        wash.animate([{opacity:1},{opacity:0}], {
-          duration: 850, easing: "cubic-bezier(.33,.04,.32,1)", fill:"forwards"
-        }),
-        glow.animate([{opacity:1},{opacity:0}], {
-          duration: 570, easing: "cubic-bezier(.34,.12,.49,1)", fill:"forwards"
-        })
-      );
+      atmosphere.push(wash.animate([{opacity:1},{opacity:0}], {
+        duration: 620, easing: "cubic-bezier(.33,.04,.32,1)", fill:"forwards"
+      }));
     }
-    const grain = page.querySelector(".paper-grain");
-    if (grain) {
-      atmosphere.push(grain.animate([
-        {opacity:0, maskPosition:"0% 0", webkitMaskPosition:"0% 0"},
-        {opacity:1, maskPosition:"100% 0", webkitMaskPosition:"100% 0"}
-      ], { duration: 680, easing:"cubic-bezier(.22,.45,.37,1)", fill:"both" }));
-    }
+    // Moving a CSS mask repaints the entire header every frame in WebView.
+    page.querySelectorAll(".paper-grain > i").forEach((band, i) => {
+      atmosphere.push(band.animate([{opacity:0},{opacity:1}], {
+        delay: 95*i, duration: 350, easing:"ease-out", fill:"backwards"
+      }));
+    });
     effects.push(...atmosphere);
     mist = el("div", "launch-mist");
+    if (themed) mist.classList.add("launch-mist--tint");
     mist.setAttribute("aria-hidden","true");
     document.body.append(mist);
     for (const dir of [-1, 1]) {
       const bank = el("i", "");
       mist.append(bank);
       effects.push(bank.animate([
-        { transform: "translate3d(0,5%,0) scale(1.06)", opacity: .72 },
-        { transform: "translate3d(" + dir*11 + "%,-3%,0) scale(1.12)", opacity: .46, offset: .48 },
-        { transform: "translate3d(" + dir*24 + "%,-13%,0) scale(1.2)", opacity: 0 }
-      ], { duration: dir < 0 ? 410 : 480, easing: "cubic-bezier(.24,.35,.32,1)", fill:"forwards" }));
+        { transform: "translate3d(0,4%,0)", opacity: .47 },
+        { transform: "translate3d(" + dir*21 + "%,-9%,0)", opacity: 0 }
+      ], { duration: dir < 0 ? 295 : 340, easing: "cubic-bezier(.24,.35,.32,1)", fill:"forwards" }));
     }
     const rise = (node, delay, y) => {
       if (!node || node.hidden) return;
-      const soft = node === els.dateLabel;
       effects.push(node.animate([
-        { opacity: soft ? .82 : .67, translate: "0 " + y + "px", ...(soft ? {filter:"blur(1.65px)"} : {}) },
-        { opacity: 1, translate: "0 0", ...(soft ? {filter:"blur(0px)"} : {}) }
-      ], { delay, duration: 310, easing: glideEase, fill: "backwards" }));
+        { opacity: .78, translate: "0 " + y + "px" },
+        { opacity: 1, translate: "0 0" }
+      ], { delay, duration: 245, easing: glideEase, fill: "backwards" }));
     };
     rise(els.dateLabel, 0, 3);
     rise(document.getElementById("ribbon"), 20, 5);
-    rise(examBox?.firstElementChild, 36, 6);
-    rise(els.days, 38, 6);
-    rise(document.getElementById("nowcard"), 48, 7);
-    rise(document.getElementById("pvn-offer"), 56, 7);
-    for (const [i,node] of Array.from(els.lessons.children).slice(0,4).entries()) rise(node, 62 + i*10, 8);
+    rise(examBox?.firstElementChild, 24, 5);
+    rise(els.days, 28, 5);
+    rise(document.getElementById("nowcard"), 36, 6);
+    rise(els.lessons.firstElementChild, 44, 6);
     // Keep the first pose until the WebView has actually drawn the schedule.
     // On a cold renderer the first paint can outlast the entire transition.
     for (const effect of effects) {
       effect.pause();
       effect.currentTime = 0;
     }
-    let previousPaint = 0, frames = 0;
+    // Don't spend the animation clock waiting for the first GPU upload.
+    let paintFrames = 0;
     const start = () => {
       if (stopped || document.hidden || page.hidden || tg?.isActive === false) return finish();
-      const now = performance.now();
-      const gap = now - previousPaint;
-      previousPaint = now;
-      if (++frames < 3 || (gap > 48 && frames < 5)) {
+      if (++paintFrames < 3) {
         startFrame = requestAnimationFrame(start);
         return;
       }
@@ -15311,7 +15379,10 @@ function addSheetGrab(back) {
     if (e.pointerId===track?.id) move(e.clientX,e.clientY);
   });
   for (const name of ["pointerup","pointercancel","lostpointercapture"]) {
-    grab.addEventListener(name,e => { if (e.pointerId===track?.id) finish(name!=="pointerup"); });
+    grab.addEventListener(name,e => {
+      if (name==="lostpointercapture" && e.target!==grab) return;
+      if (e.pointerId===track?.id) finish(name!=="pointerup");
+    });
   }
   // Native scrolling, selection and horizontal controls have priority. Never
   // dismiss a scrolled list when the reader is just moving back to the top.
@@ -15866,6 +15937,13 @@ async function init() {
   // До первого кадра наблюдатель списка успевает собрать Midterm и «Сейчас».
   await Promise.resolve();
   finishSplash();
+  if (tg?.initData && !navigator.connection?.saveData) {
+    setTimeout(() => {
+      if (document.hidden || forumAssets) return;
+      if (window.requestIdleCallback) requestIdleCallback(prepareForum, { timeout: 1500 });
+      else prepareForum();
+    }, 950);
+  }
   // Материалы (объём, свет, шейдер) — после заставки, чтобы не мешать ей.
   setTimeout(function loadWhenStill() {
     if (openingSchedule) setTimeout(loadWhenStill, 250);
@@ -16195,6 +16273,7 @@ function closeDonor() {
   // В открытой Подслушке та же кнопка — «написать пост» (карандаш).
   fab.addEventListener("click", () => {
     if (document.body.classList.contains("fm-open")) {
+      if (document.querySelector("#forum.is-checking")) return;
       haptic("medium");
       return document.querySelector(".fm-page--feed .fm-fab, .fm-fab")?.click();
     }

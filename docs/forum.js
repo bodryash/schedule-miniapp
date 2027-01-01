@@ -1,6 +1,6 @@
 /* Подслушка — общий форум студентов всех вузов.
  *
- * Загружается только когда форум открывают (см. openForum в app.js), вместе
+ * Загружается после запуска или по нажатию кнопки, вместе
  * с forum.css. Пользуется общими именами приложения: tg, el, t, haptic,
  * API_URL, LOCALE, tenant. Серверная часть и правила модерации —
  * worker/src/forum.js.
@@ -8,7 +8,7 @@
  * Как устроено движение (чтобы ничего не рвалось):
  *  - только transform и opacity; перестановки в ленте — FLIP;
  *  - страницы (лента → обсуждение) двигаются как в нативных приложениях, их
- *    можно отпустить свайпом от левого края;
+ *    можно закрыть свайпом вправо;
  *  - всё, что пользователь трогает, отвечает сразу (лайк, ответ), а сервер
  *    подтверждает потом; ошибка откатывает и объясняет.
  */
@@ -442,6 +442,9 @@
     root.className = "fm";
     root.id = "forum";
     root.hidden = true;
+    root.addEventListener("dragstart", e => {
+      if (e.target.closest("img")) e.preventDefault();
+    });
     root.setAttribute("role", "region");
     root.setAttribute("aria-label", t("Подслушка"));
 
@@ -618,7 +621,7 @@
     wireEdgeSwipe(threadPage, { onPop: closeThread, under: feedPage, dim, isOpen: () => T.open, thread: true });
     trackKeyboard();
     document.addEventListener("visibilitychange", () => {
-      if (S.open && !document.hidden) pollNow();
+      if (S.open && !S.checking && !document.hidden) pollNow();
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && S.open && !document.querySelector(".sheet-backdrop:not([hidden])")) back();
@@ -641,44 +644,42 @@
   /* ---------- Открытие и закрытие ---------- */
 
   let forumVisit = 0;
-  async function showForum(opts = {}) {
+  async function showForum(opts = {}, status = window.forumKill?.()) {
     if (!tg?.initData) return;
     if (S.open) {
-      if (opts.thread) openThread({ id: opts.thread }, { mark: opts.reply || "post" });
+      if (opts.thread && !S.checking) openThread({ id: opts.thread }, { mark: opts.reply || "post" });
       return;
     }
-    // Read the source before exposing the feed or locking the background.
-    const previousFrame = S.irisAnim ? forumFrame() : null;
-    const fab = document.getElementById("forum-fab");
-    S.origin = opts.origin || originOf(fab && !fab.hidden ? fab : document.getElementById("forum-btn"));
+    const previousFrame = S.slideAnim ? forumFrame() : null;
     build();
-    S.open = true;
-    forumVisit++;
-    document.body.classList.add("fm-open");
-    S.root.hidden = false;
-    // instant — появиться сразу, без анимации: так Подслушка встаёт под
-    // уезжающей игрой, и расписание между ними не мелькает.
-    // Закрываться Подслушка должна одинаково красиво, как бы её ни открыли:
-    // iris остаётся, при instant пропускаем только анимацию открытия.
-    S.iris = !REDUCED && Boolean(S.root.animate);
-    S.root.classList.toggle("is-iris", S.iris || Boolean(opts.instant));
-    if (opts.instant) S.root.style.transition = "none";
-    S.root.classList.add("is-open");
-    if (opts.instant) requestAnimationFrame(() => (S.root.style.transition = ""));
     cancelForumTransition();
-    if (S.iris && !opts.instant) {
-      const { x, y } = S.origin;
-      S.root.style.transformOrigin = x+"px "+y+"px";
-      const a = S.irisAnim = S.root.animate(
-        [previousFrame || {transform:"translate3d(0,14px,0) scale(.972)",opacity:.08}, {transform:"none",opacity:1}],
-        {duration:280, easing:EASE}
-      );
-      a.onfinish = () => { if (S.irisAnim === a) cancelForumTransition(); };
-    }
-    if (!opts.instant) choreograph();
-    else reveal();
+    const visit = ++forumVisit;
+    S.open = S.checking = true;
+    S.root.hidden = false;
+    S.root.classList.add("is-checking", "is-open");
+    S.root.setAttribute("aria-busy","true");
+    document.body.classList.add("fm-open");
     tg?.disableVerticalSwipes?.();
     attachBackButton();
+    if (!REDUCED && !opts.instant && S.root.animate) {
+      const a = S.slideAnim = S.root.animate(
+        [previousFrame || {transform:"translate3d(100%,0,0)"}, {transform:"translate3d(0,0,0)"}],
+        {duration:265, easing:"cubic-bezier(.22,.72,.16,1)"}
+      );
+      a.onfinish = () => { if (S.slideAnim === a) cancelForumTransition(); };
+    }
+    // Only a blank shell with Back is visible until the maintenance check completes.
+    const flag = await status;
+    if (!S.open || visit !== forumVisit) return;
+    if (flag?.off) {
+      closeForum();
+      window.forumKillNotice?.(flag);
+      return;
+    }
+    S.checking = false;
+    S.root.classList.remove("is-checking");
+    S.root.removeAttribute("aria-busy");
+    if (opts.instant) reveal();
     startPolling();
     if (!S.order.length) {
       showSkeleton();
@@ -687,16 +688,11 @@
       load(true, { silent: true });
     }
     if (store(KEY.rules) !== "1") setTimeout(() => {
-      if (S.open && !Object.values(S.sheets).some(sheet => sheet?.isOpen)) openRules(true);
+      if (visit === forumVisit && S.open && !Object.values(S.sheets).some(sheet => sheet?.isOpen)) openRules(true);
     }, 700);
-    if (opts.thread) setTimeout(() => openThread({ id: opts.thread }, { mark: opts.reply || "post" }), 450);
-  }
-
-  /** Центр кнопки, из которой «раскрывается» режим; без неё — правый верхний угол. */
-  function originOf(node) {
-    const r = node?.getBoundingClientRect?.();
-    if (r && r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    return { x: innerWidth - 40, y: 44 };
+    if (opts.thread) setTimeout(() => {
+      if (visit === forumVisit && S.open) openThread({ id: opts.thread }, { mark: opts.reply || "post" });
+    }, REDUCED ? 0 : 270);
   }
 
   /**
@@ -719,61 +715,24 @@
     });
   }
 
-  /** Открытие по очереди: заголовок, переключатель, лента (она сама), кнопка «+». */
-  function choreograph() {
-    if (REDUCED) return;
-    const step = (node, delay) => node && animate(node, [
-      { opacity:0, transform:"translate3d(0,7px,0)" },
-      { opacity:1, transform:"none" }
-    ], {duration:235, delay, easing:EASE, fill:"backwards"});
-    step(S.root.querySelector(".fm-nav-title"), 34);
-    step(S.root.querySelector(".fm-segwrap"), 62);
-    const fab = S.root.querySelector(".fm-fab");
-    if (fab) animate(fab, [{opacity:0, transform:"scale(.84) rotate(-15deg)"}, {opacity:1, transform:"none"}],
-      {duration:275, delay:110, easing:EASE, fill:"backwards"});
-  }
   function forumFrame() {
-    const css = getComputedStyle(S.root);
-    return {transform:css.transform,opacity:Number(css.opacity)};
-  }
-  function cancelForumTransition() {
-    clearTimeout(S.irisGuard);
-    S.irisAnim?.cancel();
-    S.irisAnim = null;
+    return {transform:getComputedStyle(S.root).transform};
   }
 
-  /** under — уходим в другой полноэкранный режим (игру): кнопку «назад» и
-   *  запрет системного свайпа не трогаем, они нужны уже ему. */
+  function cancelForumTransition() {
+    clearTimeout(S.slideGuard);
+    S.slideAnim?.cancel();
+    S.slideAnim = null;
+  }
+
   function closeForum({ instant = false, under = false } = {}) {
     if (!S.open) return;
-    const frame = S.irisAnim ? forumFrame() : {transform:"none", opacity:1};
+    const frame = S.slideAnim ? forumFrame() : {transform:"translate3d(0,0,0)"};
     S.open = false;
     document.body.classList.remove("fm-open");
     if (T.open) closeThread({ instant: true });
     stopPolling();
     cancelForumTransition();
-    if (S.iris && !instant && S.root.animate) {
-      detachBackButton();
-      tg?.enableVerticalSwipes?.();
-      const a = S.irisAnim = S.root.animate(
-        [frame, {transform:"translate3d(0,15px,0) scale(.97)", opacity:0}],
-        {duration:240, easing:"cubic-bezier(.34,.04,.45,.99)", fill:"forwards"}
-      );
-      const end = () => {
-        if (S.open || S.irisAnim !== a) return;
-        S.root.classList.remove("is-open");
-        S.root.hidden = true;
-        cancelForumTransition();
-      };
-      a.onfinish = end;
-      S.irisGuard = setTimeout(end,480);
-      return;
-    }
-    if (instant) {
-      S.root.style.transition = "none";
-      requestAnimationFrame(() => (S.root.style.transition = ""));
-    }
-    S.root.classList.remove("is-open");
     if (under) {
       if (tg?.BackButton && S.backHandler) tg.BackButton.offClick(S.backHandler);
       S.backHandler = null;
@@ -782,15 +741,18 @@
       tg?.enableVerticalSwipes?.();
     }
     const done = () => {
-      if (!S.open) S.root.hidden = true;
+      S.root.classList.remove("is-open");
+      S.root.hidden = true;
+      cancelForumTransition();
     };
-    if (REDUCED || instant) done();
-    else S.root.addEventListener("transitionend", function once(e) {
-      if (e.target !== S.root) return;
-      S.root.removeEventListener("transitionend", once);
-      done();
-    });
-    setTimeout(done, 520);
+    if (instant || REDUCED || !S.root.animate) return done();
+    const a = S.slideAnim = S.root.animate(
+      [frame, {transform:"translate3d(100%,0,0)"}],
+      {duration:215, easing:"cubic-bezier(.32,.02,.42,1)", fill:"forwards"}
+    );
+    const end = () => { if (!S.open && S.slideAnim === a) done(); };
+    a.onfinish = end;
+    S.slideGuard = setTimeout(end,420);
   }
 
   function back() {
@@ -1677,7 +1639,7 @@
   }
 
   async function pollNow() {
-    if (!S.open || document.hidden) return;
+    if (!S.open || S.checking || document.hidden) return;
     // Аварийный выключатель: закрыли на ремонт — выходим из режима.
     const flag = await window.forumKill?.();
     if (flag?.off && S.open) {
@@ -1781,7 +1743,7 @@
     scroll.addEventListener("touchcancel", end);
   }
 
-  /* ---------- Свайп от края: назад ---------- */
+  /* ---------- Свайп вправо: назад ---------- */
 
   function wireEdgeSwipe(page, { onPop, under, dim, isOpen, thread }) {
     const mover = thread ? page : S.root;
@@ -1794,7 +1756,9 @@
       if (dim) dim.style.opacity = String(.14 * left);
     };
     mover.addEventListener("pointerdown", e => {
-      if (id !== null || settling || !isOpen() || !e.isPrimary || e.button !== 0 || e.clientX > 26) return;
+      if (id !== null || settling || !isOpen() || !e.isPrimary || e.button !== 0) return;
+      if (e.target.closest("textarea,input,select,[contenteditable=true],.fm-photo-full,.sheet-backdrop")) return;
+      if (Object.values(S.sheets).some(sheet => sheet?.isOpen)) return;
       id = e.pointerId;
       x0 = e.clientX;
       y0 = e.clientY;
@@ -1806,9 +1770,14 @@
       if (e.pointerId !== id) return;
       const x = e.clientX - x0, y = Math.abs(e.clientY - y0);
       if (!locked) {
-        if ((y > 7 && y > x) || x < -7 || !isOpen()) { id = null; return; }
-        if (x < 8) return;
+        if ((y > 6 && y * 1.35 > x) || x < -7 || !isOpen()) { id = null; return; }
+        if (x < 9 || x < y * 1.35) return;
         width = mover.clientWidth || 1;
+        if (!thread && S.slideAnim) {
+          const pos = mover.getBoundingClientRect().left;
+          cancelForumTransition();
+          x0 -= Math.max(0, pos);
+        }
         locked = true;
         try { mover.setPointerCapture(id); } catch { /* already released */ }
         mover.style.transition = "none";
@@ -1816,10 +1785,13 @@
         if (dim) dim.style.transition = "none";
         mover.style.willChange = "transform";
       }
-      dx = clamp(x, 0, width);
+      dx = clamp(e.clientX - x0, 0, width);
       if (!frame) frame = requestAnimationFrame(draw);
     });
     const finish = e => {
+      // Touch starts with implicit capture on the post or icon. Taking it
+      // onto the whole page fires a bubbling loss from that child.
+      if (e.type === "lostpointercapture" && e.target !== mover) return;
       if (e.pointerId !== id) return;
       id = null;
       if (!locked) return;
@@ -1827,8 +1799,8 @@
       cancelAnimationFrame(frame);
       frame = 0;
       const velocity = dx / Math.max(1, performance.now() - t0);
-      const pop = e.type === "pointerup" && (dx > width * .38 || (dx > 25 && velocity > .55));
-      const duration = REDUCED ? 0 : Math.round(180 + 95 * (pop ? 1 - dx/width : dx/width));
+      const pop = e.type === "pointerup" && (dx > width * .31 || (dx > 45 && velocity > .55));
+      const duration = REDUCED ? 0 : Math.round(125 + 115 * (pop ? 1 - dx/width : dx/width));
       const transition = `transform ${duration}ms ${EASE}`;
       settling = true;
       mover.style.transition = transition;
@@ -2982,6 +2954,7 @@
     img.loading = "lazy";
     img.decoding = "async";
     img.alt = "";
+    img.draggable = false;
     img.src = photoUrl(post.photo);
     img.addEventListener("load", () => box.classList.add("is-loaded"), { once: true });
     img.addEventListener("error", () => box.remove(), { once: true });
