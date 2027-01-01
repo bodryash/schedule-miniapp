@@ -14891,12 +14891,13 @@ function revealSchedule() {
   }
 
   const effects = [], input = ["pointerdown", "wheel", "keydown"];
-  let secondPulse, mist, wash, stopped = false;
+  let secondPulse, mist, wash, startFrame, stopped = false;
   const finish = () => {
     if (stopped) return;
     stopped = true;
     openingSchedule = false;
     clearTimeout(guard);
+    cancelAnimationFrame(startFrame);
     clearTimeout(secondPulse);
     for (const event of input) window.removeEventListener(event, finish, true);
     window.removeEventListener("pagehide", finish);
@@ -14904,7 +14905,7 @@ function revealSchedule() {
     wash?.remove();
     for (const effect of effects) effect.cancel();
   };
-  const guard = setTimeout(finish, 950);
+  const guard = setTimeout(finish, 3500);
   openingSchedule = true;
   try {
     for (const event of input) window.addEventListener(event, finish, { capture: true, passive: true });
@@ -14944,11 +14945,33 @@ function revealSchedule() {
     rise(document.getElementById("nowcard"), 72, 9);
     rise(document.getElementById("pvn-offer"), 85, 9);
     for (const [i,node] of Array.from(els.lessons.children).slice(0,4).entries()) rise(node, 95 + i*14, 11);
-    const started = performance.now();
-    haptic("light");
-    secondPulse = setTimeout(() => {
-      if (performance.now() - started < 200 && !document.hidden && !page.hidden && tg?.isActive !== false) haptic("light");
-    }, 92);
+    // Keep the first pose until the WebView has actually drawn the schedule.
+    // On a cold renderer the first paint can outlast the entire transition.
+    for (const effect of effects) {
+      effect.pause();
+      effect.currentTime = 0;
+    }
+    let previousPaint = 0, frames = 0;
+    const start = () => {
+      if (stopped || document.hidden || page.hidden || tg?.isActive === false) return finish();
+      const now = performance.now();
+      const gap = now - previousPaint;
+      previousPaint = now;
+      if (++frames < 3 || (gap > 48 && frames < 5)) {
+        startFrame = requestAnimationFrame(start);
+        return;
+      }
+      for (const effect of effects) effect.play();
+      effects[0].ready.then(() => {
+        if (stopped || document.hidden || page.hidden || tg?.isActive === false) return;
+        const pulseTime = performance.now();
+        haptic("light");
+        secondPulse = setTimeout(() => {
+          if (performance.now() - pulseTime < 200 && !document.hidden && !page.hidden && tg?.isActive !== false) haptic("light");
+        }, 92);
+      }, () => {});
+    };
+    startFrame = requestAnimationFrame(start);
     Promise.all(effects.map(effect => effect.finished.catch(() => {}))).then(finish);
   } catch {
     finish();
