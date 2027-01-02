@@ -297,10 +297,6 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
     transition:transform 335ms cubic-bezier(.24,.72,.18,1),background-color 220ms ease;
   }
   #tabs .tab.tab--on .tab-icon {animation:icon-in 260ms var(--touch-ease) backwards}
-  body :is(.menu-pop,.pc-more-pop):not(.menu-pop--out,.pc-more-pop--out) {
-    animation:pop-arrival 205ms var(--touch-ease) backwards!important;
-  }
-  body :is(.menu-pop--out,.pc-more-pop--out) {animation:pop-departure 135ms ease-in forwards!important}
   body .onboard-page {animation:page-arrival 300ms var(--touch-ease) backwards;--slide-from:var(--onboard-enter-x)}
   body .onboard-title {animation:soft-label 330ms var(--touch-ease) backwards}
   body .session-panel:not([inert]) {
@@ -339,13 +335,16 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   to {opacity:1;transform:translate3d(0,0,0)}
 }
 @keyframes soft-item {
-  from {opacity:.25;transform:translate3d(var(--from-x,var(--day-shift,12px)),4px,0);filter:blur(2.1px)}
-  to {opacity:1;transform:translate3d(0,0,0);filter:blur(0)}
+  from {opacity:.25;transform:translate3d(var(--from-x,var(--day-shift,12px)),4px,0)}
+  to {opacity:1;transform:translate3d(0,0,0)}
 }
 @keyframes settings-in {from {opacity:.35;transform:translate3d(var(--settings-shift,16px),0,0)}}
-@keyframes pop-arrival {from {opacity:.12;transform:translate3d(0,-7px,0) scale(.99)}}
-@keyframes pop-departure {to {opacity:0;transform:translate3d(0,-5px,0)}}
-@keyframes caption-in {from {opacity:.28;translate:0 5px;filter:blur(1.7px)}}
+/* A single animation on the anchored surface. Don't restart each row. */
+body[data-shell] :is(.menu-pop,.pc-more-pop),
+body[data-shell] :is(.menu-pop,.pc-more-pop) button {animation:none!important}
+body[data-shell] .menu-pop {transform-origin:calc(100% - var(--nose-x,22px)) top}
+body[data-shell] .pc-more-pop {transform-origin:left bottom}
+@keyframes caption-in {from {opacity:.28;translate:0 5px}}
 @keyframes soft-fade {to {opacity:.34;filter:blur(1.3px)}}
 @keyframes icon-in {from {scale:.91}to {scale:1}}
 @media(prefers-reduced-motion:reduce) {

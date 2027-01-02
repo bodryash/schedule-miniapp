@@ -13376,16 +13376,54 @@ if (!tg?.initData) document.getElementById("forum-btn")?.setAttribute("hidden", 
  */
 let pcMore = null;
 let pcMoreBtn = null;
+// Re-target a menu from its displayed frame, including during a quick
+// close/reopen. Only the current motion may hide the menu when it finishes.
+const popMotions = new WeakMap();
+function moveMenu(panel, trigger, open, instant = false) {
+  const previous = popMotions.get(panel);
+  const desktop = panel === pcMore;
+  const closed = {opacity:0,transform:desktop ? "translate3d(-8px,0,0) scale(.97)" : "translate3d(0,-7px,0) scale(.97)"};
+  const shown = {opacity:1,transform:"translate3d(0,0,0) scale(1)"};
+  let from = open ? closed : shown;
+  if (previous) {
+    const style = getComputedStyle(panel);
+    from = {opacity:Number(style.opacity),transform:style.transform};
+    popMotions.delete(panel);
+    previous.cancel();
+  }
+  trigger?.setAttribute("aria-expanded",String(open));
+  panel.inert = !open;
+  if (instant || reduceMotion() || !panel.animate || document.hidden) {
+    panel.hidden = !open;
+    return;
+  }
+  panel.hidden = false;
+  const motion = panel.animate([from,open ? shown : closed],{
+    duration:open ? 205 : 135, easing:open ? "cubic-bezier(.21,.77,.23,1)" : "ease-in", fill:"both"
+  });
+  // Start on this document frame even when the compositor is still busy
+  // finishing a cancelled animation on the same layer.
+  if (document.timeline?.currentTime != null) motion.startTime = document.timeline.currentTime;
+  popMotions.set(panel,motion);
+  const done = () => {
+    if (popMotions.get(panel) !== motion) return;
+    popMotions.delete(panel);
+    panel.hidden = !open;
+    motion.cancel();
+  };
+  motion.finished.then(done,done);
+}
 function closePcMore() {
-  if (!pcMore || pcMore.hidden || pcMore.classList.contains("pc-more-pop--out")) return;
-  pcMore.classList.add("pc-more-pop--out");
+  if (!pcMore || pcMore.hidden || pcMore.inert) return;
   pcMoreBtn?.classList.remove("web-settings--on");
-  setTimeout(() => {
-    pcMore.hidden = true;
-    pcMore.classList.remove("pc-more-pop--out");
-  }, 160);
+  moveMenu(pcMore,pcMoreBtn,false);
 }
 function openPcMore() {
+  if (pcMore && !pcMore.hidden) {
+    if (pcMore.inert) moveMenu(pcMore,pcMoreBtn,true);
+    pcMoreBtn.classList.add("web-settings--on");
+    return;
+  }
   const src = els.menuPop;
   if (!src) return;
   if (!pcMore) {
@@ -13434,7 +13472,7 @@ function openPcMore() {
   const fit = room >= 360 ? bottom : 16;
   pcMore.style.bottom = `${fit}px`;
   pcMore.style.maxHeight = `${innerHeight - fit - 16}px`;
-  pcMore.hidden = false;
+  moveMenu(pcMore,pcMoreBtn,true);
   pcMoreBtn.classList.add("web-settings--on");
 }
 document.addEventListener(
@@ -13458,7 +13496,7 @@ function webSettingsButton() {
   btn.append(el("span", "", t("Ещё")));
   btn.addEventListener("click", (event) => {
     event.stopPropagation();
-    if (pcMore && !pcMore.hidden) closePcMore();
+    if (pcMore && !pcMore.hidden && !pcMore.inert) closePcMore();
     else openPcMore();
   });
   return btn;
@@ -13809,26 +13847,15 @@ function initMenu() {
     preview.append(el("span","","▶"),el("span","",demoLabel()));
     pop.prepend(preview);
   }
-  let closing;
-  const hide = () => {
-    clearTimeout(closing);
-    pop.hidden = true;
-    pop.classList.remove("menu-pop--out");
-    els.menu.setAttribute("aria-expanded", "false");
-  };
+  const hide = () => moveMenu(pop,els.menu,false,true);
   const close = () => {
-    if (pop.hidden || pop.classList.contains("menu-pop--out")) return;
-    if (reduceMotion()) return hide();
-    pop.classList.add("menu-pop--out");
-    closing = setTimeout(hide, 200);
+    if (!pop.hidden && !pop.inert) moveMenu(pop,els.menu,false);
   };
-  pop.addEventListener("animationend", event => {
-    if (event.target === pop && event.animationName === "pop-departure" && pop.classList.contains("menu-pop--out")) hide();
-  });
   els.menu.addEventListener("click", (event) => {
     event.stopPropagation();
     haptic("light");
-    if (pop.hidden || pop.classList.contains("menu-pop--out")) {
+    if (!pop.hidden && pop.inert) return moveMenu(pop,els.menu,true);
+    if (pop.hidden) {
       // The trigger and popover share the schedule's positioning context.
       // Resolve its anchor before building the rows or displaying the menu.
       const parent = pop.parentElement;
@@ -13842,9 +13869,6 @@ function initMenu() {
       pop.style.right = Math.max(0, distance - 24) + "px";
       pop.style.top = (y + els.menu.offsetHeight + 10) + "px";
       pop.style.setProperty("--nose-x", Math.min(distance,24) + "px");
-      clearTimeout(closing);
-      pop.classList.remove("menu-pop--out");
-      els.menu.setAttribute("aria-expanded", "true");
       renderMenuProfiles(pop);
       // «Мои курсы (МФК)» — сразу в раздел настроек, без хождения по списку.
       if (!pop.querySelector('[data-menu="courses"]')) {
@@ -13878,7 +13902,7 @@ function initMenu() {
         const groupOnly = ["invite", "rooms", "queues", "poll", "absences", "exams", "meet", "semester", "courses"].includes(item.dataset.menu);
         if (groupOnly) item.classList.toggle("menu-off", Boolean(prefs.planner));
       }
-      pop.hidden = false;
+      moveMenu(pop,els.menu,true);
     } else close();
   });
   pop.addEventListener("click", (event) => {
@@ -13940,7 +13964,7 @@ function initMenu() {
   // не прокручивает страницу. Ловим на самом раннем этапе (capture).
   // «Ещё» в левом меню (компьютер) — сама переключает меню, её нажатие не глушим.
   const outside = (event) =>
-    !pop.hidden && !pop.contains(event.target) && !els.menu.contains(event.target) && !event.target.closest?.(".web-settings:not(.web-forum)");
+    !pop.hidden && !pop.inert && !pop.contains(event.target) && !els.menu.contains(event.target) && !event.target.closest?.(".web-settings:not(.web-forum)");
   const swallow = (event) => {
     if (!outside(event)) return;
     event.preventDefault();
@@ -13948,16 +13972,16 @@ function initMenu() {
     event.stopImmediatePropagation();
     // Касание глушим целиком — значит, и «клика» после него не будет:
     // закрываем меню сами, когда палец поднят.
-    if ((event.type === "touchend" || event.type === "mouseup") && !pop.classList.contains("menu-pop--out")) close();
+    if (event.type === "touchend" || event.type === "mouseup") close();
   };
   for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "dblclick"]) {
     document.addEventListener(type, swallow, { capture: true, passive: false });
   }
   document.addEventListener("touchmove", (event) => {
-    if (!pop.hidden && !pop.contains(event.target)) event.preventDefault();
+    if (!pop.hidden && !pop.inert && !pop.contains(event.target)) event.preventDefault();
   }, { capture: true, passive: false });
   document.addEventListener("wheel", (event) => {
-    if (!pop.hidden && !pop.contains(event.target)) event.preventDefault();
+    if (!pop.hidden && !pop.inert && !pop.contains(event.target)) event.preventDefault();
   }, { capture: true, passive: false });
   document.addEventListener("click", (event) => {
     if (!outside(event)) return;
