@@ -382,7 +382,6 @@ body[data-shell] .pc-more-pop {transform-origin:left bottom}
   width:min(100%,360px);min-height:2.8em;line-height:1.4;font-size:15px;text-wrap:balance;
   display:block;color:var(--ink-soft);
 }
-.free-day-by {white-space:nowrap;color:var(--ink-action);font-weight:750}
 #lessons .free-day-add {min-height:42px;padding:9px 16px;font-weight:730}
 body.pc-no-emoji #lessons .free-day-mark {inset:0;margin:auto;width:62px;height:62px;font-size:28px}
 @media (prefers-reduced-motion:no-preference) {

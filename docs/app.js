@@ -12163,7 +12163,7 @@ function renderFreeDay() {
   // Значок, подпись и действие входят вместе с небольшим сдвигом во времени.
   const stage = el("button", "free-day-stage");
   stage.type = "button";
-  stage.setAttribute("aria-label",dashboardCopy("Секрет Бодряша","Bodryash’s secret","Bodryash 的小秘密","Bodryash의 비밀"));
+  stage.setAttribute("aria-label",dashboardCopy("Другая фраза","Alternate message","另一句话","다른 문구"));
   stage.setAttribute("aria-pressed","false");
   stage.append(el("span", "free-day-halo"),el("span","free-day-emoji",emoji),el("span","free-day-mark",":P"));
   node.append(stage, el("div", "free-day-title", title));
@@ -12171,13 +12171,11 @@ function renderFreeDay() {
   const message = el("div", "free-day-line", line);
   message.setAttribute("aria-live","polite");
   caption.append(message);
-  const by = LANG === "ru" ? "Бодряш" : "Bodryash";
   stage.addEventListener("click", () => {
     const open = stage.getAttribute("aria-pressed") !== "true";
     stage.setAttribute("aria-pressed", String(open));
     haptic("light");
     message.textContent = open ? secret : line;
-    if (open) message.append(el("span","free-day-by"," — "+by+" :P"));
     if (reduceMotion() || !message.animate) return;
     message.getAnimations().forEach(a => a.cancel());
     message.animate([{opacity:.28,transform:"translate3d(0,5px,0)"},{opacity:1,transform:"none"}],{duration:205,easing:glideEase});
