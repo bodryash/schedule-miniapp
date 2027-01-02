@@ -5,9 +5,25 @@ const sessions = new Map();
 const cookie = "__Host-schedule-beta";
 const gate = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Вход в бету</title>
-<style>html{color-scheme:light dark;font:16px system-ui}body{margin:0;display:grid;place-content:center;text-align:center;min-height:92vh;padding:0 24px}button{font:inherit;border:0;border-radius:18px;background:#e47513;color:white;padding:12px 20px}</style>
-<p id="status" role="status">Открываем расписание…</p><button id="retry" hidden>Повторить вход</button>
+<style>
+html{color-scheme:light dark;font:16px system-ui}
+body{margin:0;display:grid;place-content:center;text-align:center;min-height:100vh;min-height:100dvh;padding:0 24px}
+button{font:inherit;border:0;border-radius:18px;background:#e47513;color:white;padding:12px 20px}
+#status{max-width:25rem;line-height:1.45}
+#status:empty{display:none}
+#pulse:not([hidden]){display:flex;gap:7px;align-items:center;justify-content:center}
+#pulse i{width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.6}
+@media(prefers-reduced-motion:no-preference){
+  #pulse i{animation:lift .94s ease-in-out infinite}
+  #pulse i:nth-child(2){animation-delay:.1s}
+  #pulse i:nth-child(3){animation-delay:.2s}
+  @keyframes lift{0%,65%,100%{transform:translateY(0) scale(.85);opacity:.3}32%{transform:translateY(-5px) scale(1.1);opacity:.86}}
+}
+</style>
+<div id="pulse" role="status" aria-label="Загрузка"><i></i><i></i><i></i></div>
+<p id="status" role="status"></p><button id="retry" hidden>Повторить вход</button>
 <script>
+const pulse = document.getElementById("pulse");
 const label = document.getElementById("status"), retry = document.getElementById("retry");
 // Read the signed launch payload directly. Keep it out of URLs and logs.
 const hash = location.hash.slice(1);
@@ -17,6 +33,7 @@ if (!data) {
   try { data = JSON.parse(sessionStorage.getItem("__telegram__initParams"))?.tgWebAppData; } catch {}
 }
 function show(message) {
+  pulse.hidden = true;
   label.textContent = message;
   retry.hidden = !data;
   try {
@@ -28,7 +45,8 @@ function show(message) {
 async function login() {
   if (!data) return show("Откройте бету кнопкой из команды /beta в боте @FGPshedulebot.");
   retry.hidden = true;
-  label.textContent = "Открываем расписание…";
+  label.textContent = "";
+  pulse.hidden = false;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
   try {
