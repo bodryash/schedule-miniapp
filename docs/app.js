@@ -7341,7 +7341,12 @@ function openExams() {
   }
   renderExams();
   presentSheet(examSheet, {resetScroll:true});
-  examSheet.querySelector(".sheet-top button").focus({ preventScroll: true });
+  // Wait until the first layout rather than forcing a reflow as the list mounts.
+  const back = examSheet;
+  requestAnimationFrame(() => {
+    if (sheetRuns.get(back)?.phase === "closing" || back.hidden || document.activeElement !== document.body) return;
+    back.querySelector(".sheet-top button")?.focus({ preventScroll:true });
+  });
 }
 
 function closeExams(afterClose) {
@@ -12265,11 +12270,89 @@ function showScheduleDigest(group){
   panel.ontoggle=()=>haptic("select");
 }
 
+// A local preview only. No sample ever reaches visible, the sync payload or reminders.
+function canPreviewClasses() {
+  return location.hostname === "beta.bodryash.ru" &&
+    String(tg?.initDataUnsafe?.user?.id || window.__webLogin?.id) === "1144406244";
+}
+const previewKey = "schedule.owner.preview";
+let previewClasses = false;
+try { previewClasses = canPreviewClasses() && sessionStorage.getItem(previewKey) === "1"; } catch {}
+function demoLabel() {
+  return ({
+    ru:["Тестовые пары","Вернуть расписание"],
+    en:["Sample classes","My schedule"],
+    zh:["示例课程","返回课表"],
+    ko:["예시 수업","내 시간표"]
+  }[LANG] || ["Sample classes","My schedule"])[previewClasses ? 1 : 0];
+}
+function toggleClassPreview() {
+  if (!canPreviewClasses()) return;
+  previewClasses = !previewClasses;
+  try { sessionStorage.setItem(previewKey,previewClasses ? "1" : "0"); } catch {}
+  location.reload();
+}
+function previewDay() {
+  const labels = {ru:["Пример","Повторить"],en:["Preview","Replay"],zh:["预览","重播"],ko:["미리보기","다시 보기"]}[LANG];
+  const bar = el("div","preview-actions");
+  const exit = el("button","",demoLabel());
+  exit.onclick = toggleClassPreview;
+  const replay = el("button","",labels[1]);
+  replay.onclick = () => revealSchedule();
+  bar.append(el("strong","",labels[0]),replay,exit);
+  const rows = [
+    ["09:00","10:30","Английский язык","610","семинар"],
+    ["10:45","12:15","Международное право","328Б","лекция"],
+    ["13:00","14:30","Испанский язык","112Б","семинар"],
+    ["14:45","16:15","История России","635","лекция"]
+  ];
+  const cards = rows.map(([start,end,subject,room,type],i) => {
+    const entry = {start,end,subject,room,type,slot:i+1};
+    const card = renderCard([entry],new Map());
+    // Real lesson controls and “now” highlights use these data attributes.
+    for (const key of Object.keys(card.dataset)) delete card.dataset[key];
+    const button = el("button","preview-open");
+    button.type = "button";
+    button.setAttribute("aria-label",shownSubject(entry));
+    button.onclick = e => {
+      e.stopPropagation();
+      const back = el("div","sheet-backdrop");
+      back.hidden = true;
+      const pane = el("div","sheet");
+      pane.setAttribute("role","dialog");
+      pane.setAttribute("aria-modal","true");
+      const top = el("div","sheet-top");
+      const close = el("button","icon","×");
+      close.setAttribute("aria-label",t("Закрыть"));
+      top.append(el("h2","",labels[0]),close);
+      pane.append(top,el("h3","",shownSubject(entry)),el("p","",start+" – "+end+" · "+t("ауд.")+" "+room));
+      back.append(pane);
+      document.body.append(back);
+      close.onclick = () => slideSheetAway(back,()=>back.remove());
+      back.onclick = e => { if (e.target === back) close.click(); };
+      back.onkeydown = e => { if (e.key === "Escape") close.click(); };
+      presentSheet(back);
+      close.focus({preventScroll:true});
+    };
+    card.querySelector(".room-badge")?.removeAttribute("role");
+    card.append(button);
+    return card;
+  });
+  return [bar,...cards];
+}
+
 function renderLessons(group, { quiet = false } = {}) {
   window.WinterRecap?.mount(group);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
+
+  if (previewClasses && canPreviewClasses()) {
+    els.lessons.classList.add("no-cascade");
+    els.lessons.replaceChildren(...previewDay());
+    enterFrom = 0;
+    return;
+  }
 
   if (list.length === 0) {
     // Keep the same short, directional motion on empty and full days.
@@ -13719,6 +13802,13 @@ function renderMenuProfiles(pop) {
 function initMenu() {
   const pop = els.menuPop;
   if (!els.menu || !pop) return;
+  if (canPreviewClasses() && !pop.querySelector('[data-menu="preview"]')) {
+    const preview = el("button");
+    preview.type = "button";
+    preview.dataset.menu = "preview";
+    preview.append(el("span","","▶"),el("span","",demoLabel()));
+    pop.prepend(preview);
+  }
   let closing;
   const hide = () => {
     clearTimeout(closing);
@@ -13797,6 +13887,7 @@ function initMenu() {
     haptic("select");
     hide();
     if (item.dataset.menu === "invite") inviteGroup(item);
+    if (item.dataset.menu === "preview") return toggleClassPreview();
     if (item.dataset.menu === "ref") openRefFresh();
     if (item.dataset.menu === "rooms") showFree();
     if (item.dataset.menu === "queues") openTab("queues");
@@ -15172,7 +15263,25 @@ function revealSchedule() {
     bloom(page.querySelector("#menu svg"), 44, .36, .2);
     [...page.querySelectorAll("#ribbon:not([hidden]) > *")].slice(0,3)
       .forEach((chip,i) => bloom(chip, 42 + 33*i, .84, .55));
-    if (!PC_WIDE?.matches) bloom(document.querySelector("#forum-fab .forum-fab-p"), 100, .44, .15);
+    const free = page.querySelector("#lessons .free-day");
+    if (free) {
+      bloom(free.querySelector(".free-day-stage"), 20, .34, .04);
+      bloom(free.querySelector(".free-day-title"), 84, .85, .06);
+      bloom(free.querySelector(".free-day-line"), 128, .92, .08);
+      bloom(free.querySelector(".free-day-add"), 176, .78, .1);
+    }
+    bloom(page.querySelector("#week-label"), 26, .77, .42);
+    bloom(page.querySelector(".nowcard-timer"), 78, .72, .51);
+    [...page.querySelectorAll("#lessons .card-when")].slice(0,previewClasses ? 4 : 2)
+      .forEach((time,i) => bloom(time, 90 + i*37, .82, .55));
+    bloom(page.querySelector(".own-add-plus"), 149, .32, .12);
+    [...page.querySelectorAll("#lessons .card-body .subject")].slice(0,previewClasses ? 4 : 2)
+      .forEach((subject,i) => bloom(subject, 104 + i*38, .94, .28));
+    if (!PC_WIDE?.matches) {
+      document.querySelectorAll("#tabs .tab .tab-icon svg").forEach((icon,i) =>
+        bloom(icon, 98 + i*20, .55, .32));
+      bloom(document.querySelector("#forum-fab .forum-fab-p"), 178, .44, .15);
+    }
     if (!effects.length) return finish();
     // Start decorative motion after the first render, without holding back
     // any content or gestures while a cold graphics context is initialized.
@@ -15237,17 +15346,18 @@ function installSheet(back) {
   return state;
 }
 
+// Keep one interruptible timeline per dialog. Capture a matrix only if a
+// gesture or a second action actually interrupts a running animation.
 function stopSheet(state) {
-  clearTimeout(state.guard);
-  if (state.frame) cancelAnimationFrame(state.frame);
-  state.frame = 0;
   const run = state.run;
   state.run = null;
-  run?.motion.cancel();
-  run?.dim.cancel();
+  if (!run) return;
+  clearTimeout(run.timeout);
+  for (const animation of run.animations) animation.cancel();
 }
 function sheetFrame(state) {
   if (state.phase === "open") return {...panelRest, shade:1};
+  if (state.phase === "dragging" && state.dragPose) return state.dragPose;
   const style = getComputedStyle(state.pane);
   return {
     transform:style.transform === "none" ? panelRest.transform : style.transform,
@@ -15255,68 +15365,82 @@ function sheetFrame(state) {
     shade:Number(getComputedStyle(state.shade).opacity)
   };
 }
-function restingSheet(state) {
-  state.pane.style.transform = "";
-  state.pane.style.opacity = "";
-  state.shade.style.opacity = "";
+function completeSheet(state, leaving, after) {
+  const {pane,back} = state;
+  stopSheet(state);
+  state.phase = leaving ? "hidden" : "open";
+  if (!leaving) {
+    keepSheetFieldVisible();
+    return;
+  }
+  if (state.resetScroll && pane.scrollTop) pane.scrollTop = 0;
+  back.hidden = true;
+  back.classList.remove("sheet-backdrop--out");
+  back.style.removeProperty("--exit-height");
+  back.style.removeProperty("--exit-top");
+  lockBehindSheets();
+  if (typeof after === "function") after();
 }
+
+// The entrance has a short, fixed travel independent of content height.
+// A 90vh semester sheet should not move ten times faster than a small menu.
 function settleSheet(state, action, after) {
-  const {pane, back, shade} = state;
-  const leaving = action === "closing";
-  const starting = state.phase === "hidden";
-  const centered = wideSheetQuery.matches;
-  const input = back.classList.contains("sheet-backdrop--input");
-  const pulled = state.phase === "dragging";
-  const below = !centered && (!input || (leaving && pulled));
-  const travel = below
-    ? {transform:input ? "translate3d(0,105dvh,0)" : "translate3d(0,calc(100% + 20px),0)", opacity:1}
-    : {transform:"translate3d(0,24px,0) scale(.982)", opacity:0};
-  const from = starting ? {...travel, shade:0} : sheetFrame(state);
-  const speed = state.speed || 0;
+  const {pane,back,shade,phase} = state;
+  const exiting = action === "closing";
+  const fresh = phase === "hidden";
+  const pulled = phase === "dragging";
+  const centered = wideSheetQuery.matches || back.classList.contains("sheet-backdrop--input");
+  const travel = centered ? 24 : 84;
+  const speed = Math.max(0,state.speed || 0);
+  const at = y => "translate3d(0," + y + "px,0)";
+  const from = fresh ? {transform:at(travel), opacity:.005, shade:.005} : sheetFrame(state);
   stopSheet(state);
   state.phase = action;
   state.speed = 0;
-  restingSheet(state);
-  back.classList.toggle("sheet-backdrop--out", leaving);
-  const end = () => {
-    // Reset scrolled forms at the end of the exit, before hiding them.
-    // Writing scrollTop after displaying a fresh form forces a full layout.
-    if (leaving && state.resetScroll && pane.scrollTop) pane.scrollTop = 0;
-    stopSheet(state);
-    state.phase = leaving ? "hidden" : "open";
-    if (!leaving) {
-      keepSheetFieldVisible();
-      return;
-    }
-    back.hidden = true;
-    back.classList.remove("sheet-backdrop--out");
-    back.style.removeProperty("--exit-height");
-    back.style.removeProperty("--exit-top");
-    lockBehindSheets();
-    if (typeof after === "function") after();
-  };
-  if (reduceMotion() || !pane.animate || document.hidden) return end();
-  // The current computed position is the first frame, even when another
-  // gesture interrupts an entrance, a snap-back or an unfinished dismissal.
-  const duration = leaving
-    ? pulled ? Math.max(155, Math.min(260, Math.round(285 / Math.max(1,speed)))) : below ? 225 : 190
-    : action === "returning" ? 215 : below ? 255 : 220;
-  const easing = leaving ? (pulled ? "cubic-bezier(.18,.49,.35,1)" : "cubic-bezier(.34,.04,.45,.99)") : glideEase;
-  try {
-    const motion = pane.animate([
-      {transform:from.transform, opacity:from.opacity},
-      leaving ? travel : panelRest
-    ], {duration,easing,fill:"both"});
-    const dim = shade.animate([{opacity:from.shade},{opacity:leaving?0:1}], {
-      duration:leaving ? duration : Math.min(duration,190),easing:"ease-out",fill:"both"
-    });
-    const run = state.run = {motion,dim};
-    const done = () => { if (state.run === run) end(); };
-    motion.finished.then(done,done);
-    state.guard = setTimeout(done,duration+220);
-  } catch {
-    end();
+  state.dragPose = null;
+  pane.style.transform = pane.style.opacity = shade.style.opacity = "";
+  back.classList.toggle("sheet-backdrop--out",exiting);
+  if (reduceMotion() || !pane.animate || document.hidden) {
+    completeSheet(state,exiting,after);
+    return;
   }
+
+  const run = state.run = {animations:[]};
+  const finish = () => {
+    if (state.run === run) completeSheet(state,exiting,after);
+  };
+  const duration = exiting ? (pulled ? Math.max(145,240 - speed*42) : 198)
+    : fresh ? (centered ? 255 : 320) : 230;
+  const start = {transform:from.transform,opacity:from.opacity};
+  let frames;
+  if (exiting) {
+    // Keep velocity on a flick. On a tap, dissolve down from the actual
+    // presentation position, including when opening hasn't finished yet.
+    const dest = pulled ? "translate3d(0,calc(100% + 24px),0)" : at(travel + 12);
+    frames = [
+      {...start,easing:pulled ? "cubic-bezier(.14,.4,.36,1)" : "cubic-bezier(.38,.04,.68,.94)"},
+      {transform:dest,opacity:0}
+    ];
+  } else if (fresh) {
+    frames = [
+      {...start,easing:"cubic-bezier(.26,.1,.48,.77)"},
+      {offset:.42,transform:at(travel*.27),opacity:.965,easing:"cubic-bezier(.28,.48,.5,1)"},
+      panelRest
+    ];
+  } else {
+    frames = [{...start,easing:"cubic-bezier(.18,.7,.26,1)"},panelRest];
+  }
+  try {
+    // Both animations share the document timeline. No per-frame layout,
+    // JS interpolation, nested heading animations or live background blur.
+    const motion = pane.animate(frames,{duration,fill:"both"});
+    run.animations.push(motion);
+    run.animations.push(shade.animate([{opacity:from.shade},{opacity:exiting?0:1}],{
+      duration:exiting ? duration : 213, fill:"both", easing:"cubic-bezier(.28,.18,.36,1)"
+    }));
+    motion.finished.then(finish,finish);
+    run.timeout = setTimeout(finish,duration+450);
+  } catch { finish(); }
 }
 
 function presentSheet(back, {resetScroll = false} = {}) {
@@ -15409,7 +15533,7 @@ function lockBehindSheets(scroll) {
   // из подробностей дня к своему делу. Не сбрасываем чужие inert.
   if (open) {
     frozenAt = scroll ?? window.scrollY;
-    document.body.style.top = `${-frozenAt}px`;
+    document.documentElement.classList.add("sheet-locked");
     document.body.classList.add("sheet-open");
     for (const node of document.body.children) {
       if (node.inert || node.matches(".sheet-backdrop, #flash, #photo-view, script, style, link")) continue;
@@ -15418,10 +15542,10 @@ function lockBehindSheets(scroll) {
     }
   } else {
     document.body.classList.remove("sheet-open");
-    document.body.style.top = "";
+    document.documentElement.classList.remove("sheet-locked");
     behindSheets.forEach((node) => { node.inert = false; });
     behindSheets.clear();
-    window.scrollTo(0, frozenAt);
+    if (window.scrollY !== frozenAt) window.scrollTo({top:frozenAt,behavior:"instant"});
   }
   syncOverlaySwipes();
 }
@@ -15444,13 +15568,17 @@ function addSheetGrab(back) {
   };
   function paint(t) {
     const state = t.state;
-    state.frame = 0;
     if (state.phase !== "dragging") return;
     const y = t.origin + Math.min(t.last,125) + Math.max(0,t.last-125)*.91;
     const progress = Math.min(1,t.last/t.distance);
-    pane.style.transform = "translate3d(0,"+y.toFixed(2)+"px,0)";
-    pane.style.opacity = String(t.alpha*(1-progress*.09));
-    state.shade.style.opacity = String(t.shade*(1-progress*.58));
+    const pose = state.dragPose = {
+      transform:"translate3d(0,"+y.toFixed(2)+"px,0)",
+      opacity:t.alpha*(1-progress*.09),
+      shade:t.shade*(1-progress*.58)
+    };
+    pane.style.transform = pose.transform;
+    pane.style.opacity = pose.opacity;
+    state.shade.style.opacity = pose.shade;
   }
   function move(x,y) {
     if (!track) return false;
@@ -15471,11 +15599,12 @@ function addSheetGrab(back) {
       t.drag = true;
     }
     const now = performance.now();
-    const last = Math.max(0,dy);
-    t.speed = (last-t.last)/Math.max(8,now-t.at);
+    const last = Math.max(0,dy-5);
+    const velocity = (last-t.last)/Math.max(5,now-t.at);
+    t.speed = t.last ? t.speed*.35 + velocity*.65 : velocity;
     t.at = now;
     t.last = last;
-    if (!state.frame) state.frame = requestAnimationFrame(() => paint(t));
+    paint(t);
     return true;
   }
   function finish(cancel) {
@@ -15484,7 +15613,6 @@ function addSheetGrab(back) {
     if (!t?.drag || t.state.phase !== "dragging") return;
     const {state,last} = t;
     const speed = performance.now()-t.at < 85 ? t.speed : 0;
-    if (state.frame) { cancelAnimationFrame(state.frame); paint(t); }
     if (cancel || last < 80 && !(last>30 && speed>.62)) return settleSheet(state,"returning");
     state.speed = speed;
     // Use each panel's regular close handler, including cleanup and validation.

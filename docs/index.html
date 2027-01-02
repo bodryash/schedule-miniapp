@@ -40,8 +40,8 @@
         link.href = path + encodeURIComponent(window.__v);
         document.head.appendChild(link);
       }
-      resource("style.css?session=31&v=", "style");
-      resource("app.js?session=48&v=", "script");
+      resource("style.css?session=32&v=", "style");
+      resource("app.js?session=49&v=", "script");
       if (!window.fetch || !window.AbortController) return;
       request("data/tenants.json", 4800);
       var faculty = prefs.tenant || "msu-fgp";
@@ -364,12 +364,12 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?session=31&v=" + encodeURIComponent(window.__v);
+      link.href = "style.css?session=32&v=" + encodeURIComponent(window.__v);
       link.onload = function () { resolve(true); };
       link.onerror = function () {
         // При частичном обновлении один раз запрашиваем стили заново.
         link.onerror = function () { resolve(false); };
-        link.href = "style.css?session=31&v=" + Date.now();
+        link.href = "style.css?session=32&v=" + Date.now();
       };
       document.head.appendChild(link);
     });
@@ -387,7 +387,7 @@
   <link rel="stylesheet" href="themes/session.css?v=13">
   <link rel="stylesheet" href="language.css?v=1">
   <link rel="stylesheet" href="agenda.css?v=3">
-  <link rel="stylesheet" href="finish.css?v=6">
+  <link rel="stylesheet" href="finish.css?v=7">
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
       #tabs :is(.tab, .web-settings) {
@@ -1064,7 +1064,7 @@
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?rev=21&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
     document.write('<link rel="stylesheet" href="recap.css?rev=3&v=' + encodeURIComponent(window.__v) + '"><scr' + 'ipt src="recap.js?season=2&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=48&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=49&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
   </script>
   <script>
     // Если сам файл приложения не загрузился, его обработчик ошибки

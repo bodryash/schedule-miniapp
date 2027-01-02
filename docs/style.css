@@ -6321,17 +6321,19 @@ body[data-head="pixel"] .splash-day {
 
 /* Под открытым окном ничего не движется: ни прокрутка, ни листание дней.
    Само затемнение жесты не пропускает, прокручивается только окно. */
-body:is(.sheet-open,.fm-open,.g2-open,.lesson-open) .season {
+body:is(.fm-open,.g2-open,.lesson-open) .season {
   visibility: hidden;
 }
 body:is(.sheet-open,.fm-open,.g2-open,.lesson-open) .season-bit {
   animation-play-state: paused;
 }
-body.sheet-open {
-  position: fixed;
-  left: 0;
-  right: 0;
+/* Keep the page in flow while a sheet owns scrolling. */
+html.sheet-locked {
   overflow: hidden;
+  overscroll-behavior: none;
+}
+@media (pointer:fine) {
+  html { scrollbar-gutter: stable; }
 }
 
 .sheet-backdrop {

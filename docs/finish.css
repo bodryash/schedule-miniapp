@@ -283,7 +283,7 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   }
   #schedule #lessons.is-swap:not(.no-cascade)>:nth-child(n+8):not(.free-day) {animation:none!important}
   body #picker:not([hidden]) :is(.settings-page,.settings-nav):not([hidden]) {
-    animation:settings-in 245ms var(--touch-ease) backwards;
+    animation:settings-in 260ms cubic-bezier(.24,.16,.28,1) backwards;
   }
   body #picker .settings-nav {--settings-shift:-12px}
   #schedule #lessons.is-swap>.free-day:not(.free-day--landed) :is(.free-day-title,.free-day-line,.free-day-add) {
@@ -303,13 +303,6 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   body :is(.menu-pop--out,.pc-more-pop--out) {animation:pop-departure 135ms ease-in forwards!important}
   body .onboard-page {animation:page-arrival 300ms var(--touch-ease) backwards;--slide-from:var(--onboard-enter-x)}
   body .onboard-title {animation:soft-label 330ms var(--touch-ease) backwards}
-  body :is(.sheet,.fm) :is(.sheet-top,.poll-sheet-head,.own-head,.own-heading),
-  body .sheet-backdrop:not(.sheet-backdrop--out) .sheet > h2 {
-    animation:panel-label 205ms 25ms var(--touch-ease) backwards;
-  }
-  body .sheet-backdrop.sheet-backdrop--out :is(.sheet-top,.poll-sheet-head,.own-heading) {
-    animation:panel-label 125ms ease-in reverse forwards;
-  }
   body .session-panel:not([inert]) {
     transition:opacity 225ms 38ms ease-out, transform 315ms var(--touch-ease);
   }
@@ -350,7 +343,6 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   to {opacity:1;transform:translate3d(0,0,0);filter:blur(0)}
 }
 @keyframes settings-in {from {opacity:.35;transform:translate3d(var(--settings-shift,16px),0,0)}}
-@keyframes panel-label {from {opacity:.35;translate:0 4px}}
 @keyframes pop-arrival {from {opacity:.12;transform:translate3d(0,-7px,0) scale(.99)}}
 @keyframes pop-departure {to {opacity:0;transform:translate3d(0,-5px,0)}}
 @keyframes caption-in {from {opacity:.28;translate:0 5px;filter:blur(1.7px)}}
@@ -366,6 +358,22 @@ body:not(.neon,.neon-day,.nokia,.volunteer,[class*="tint-"]) #lessons .card.card
   }
 }
 
+/* The date strip has a 30px transparent overhang for tile shadows. */
+#schedule > #lessons:has(.preview-actions) {position:relative;z-index:3}
+.preview-actions {
+  position:relative;z-index:3;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+  padding:6px 10px 6px 14px;background:var(--card);border-radius:18px;font-size:13px;
+}
+.preview-actions button {
+  color:var(--ink-action,var(--accent));font:inherit;font-weight:650;border:0;
+  background:var(--faint);border-radius:12px;padding:0 9px;min-height:40px;
+}
+#lessons .card .preview-open {
+  position:absolute;inset:0;z-index:9;background:transparent;border:0;border-radius:inherit;
+}
+#lessons .card:has(.preview-open:active) {opacity:.82}
+
 /* One moving surface, one independent dimmer. Never animate the viewport or
    apply a second CSS animation while JS is settling an interrupted drag. */
 body[data-shell] .sheet-backdrop.sheet-motion:not([hidden]) {
@@ -380,12 +388,17 @@ body[data-shell] .sheet-backdrop.sheet-motion:not([hidden]) > .sheet:not([hidden
   animation:none!important;
   transition:none!important;
   transform-origin:center bottom;
+  will-change:transform,opacity;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  box-shadow:0 -5px 24px -12px rgba(9,20,48,.23),0 0 0 1px var(--faint)!important;
 }
 .sheet-motion > .sheet-shade {
   position:absolute;
   inset:0;
   z-index:-1;
   background:rgba(13,19,36,.42);
+  will-change:opacity;
   pointer-events:none;
 }
 body[data-shell] .sheet-backdrop.sheet-motion.sheet-backdrop--out {
