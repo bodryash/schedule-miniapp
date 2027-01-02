@@ -553,7 +553,12 @@
     fresh.className = "fm-new";
     fresh.addEventListener("click", () => refresh({ toTop: true }));
 
-    feedPage.append(nav, scroll, fab, fresh);
+    const placeholders = document.createElement("div");
+    placeholders.className = "fm-placeholders";
+    placeholders.setAttribute("aria-hidden","true");
+    placeholders.inert = true;
+    placeholders.append(...forumSkeletonRows());
+    feedPage.append(nav, placeholders, scroll, fab, fresh);
 
     /* обсуждение */
     const dim = document.createElement("div");
@@ -668,7 +673,7 @@
       );
       a.onfinish = () => { if (S.slideAnim === a) cancelForumTransition(); };
     }
-    // Only a blank shell with Back is visible until the maintenance check completes.
+    // Back and anonymous placeholders stay available during the maintenance check.
     const flag = await status;
     if (!S.open || visit !== forumVisit) return;
     if (flag?.off) {
@@ -687,7 +692,7 @@
     S.root.classList.remove("is-checking");
     S.root.removeAttribute("aria-busy");
     if (!REDUCED && !opts.instant && !cached) {
-      animate(S.scroll, [{opacity:0}, {opacity:1}], {duration:155, easing:"ease-out"});
+      animate(S.scroll, [{opacity:.48}, {opacity:1}], {duration:135, easing:"ease-out"});
     }
     startPolling();
     if (cached) load(true, { silent: true, resume: true });
@@ -1026,14 +1031,7 @@
   /* ---------- Загрузка ленты ---------- */
 
   function showSkeleton() {
-    const rows = [];
-    for (let i = 0; i < 5; i++) {
-      const s = document.createElement("div");
-      s.className = "fm-skel";
-      s.innerHTML = "<i></i><div><b></b><u></u><u></u><u></u></div>";
-      rows.push(s);
-    }
-    S.feed.replaceChildren(...rows);
+    S.feed.replaceChildren(...forumSkeletonRows());
     S.tail.replaceChildren();
   }
 

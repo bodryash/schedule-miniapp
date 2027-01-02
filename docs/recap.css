@@ -3,7 +3,7 @@
 #winter-recap button:active,.wr-dialog button:active{transform:scale(.95)}
 #winter-recap .wr-mark,.web-brand-mark.wr-cap{position:relative;overflow:visible}
 #winter-recap .wr-mark{font:800 22px/1 system-ui;width:56px;height:56px;flex:none;margin-left:3px;padding:5px 0 0}
-.wr-cap:after,.wr-season .forum-fab-p:after{content:"";position:absolute;width:28px;height:23px;left:50%;top:-9px;transform:rotate(14deg);pointer-events:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M4 26Q7 -9 31 7L36 17L25 13L30 26Z' fill='%23ed453c'/%3E%3Cpath d='M17 21Q17 6 27 8L24 14L30 26' fill='%23b3202c'/%3E%3Crect x='1' y='21' width='31' height='10' rx='5' fill='ivory'/%3E%3Ccircle cx='35' cy='18' r='5' fill='ivory'/%3E%3C/svg%3E")}
+.wr-cap:after{content:"";position:absolute;width:28px;height:23px;left:50%;top:-9px;transform:rotate(14deg);pointer-events:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M4 26Q7 -9 31 7L36 17L25 13L30 26Z' fill='%23ed453c'/%3E%3Cpath d='M17 21Q17 6 27 8L24 14L30 26' fill='%23b3202c'/%3E%3Crect x='1' y='21' width='31' height='10' rx='5' fill='ivory'/%3E%3Ccircle cx='35' cy='18' r='5' fill='ivory'/%3E%3C/svg%3E")}
 #winter-recap .wr-cap:after{top:3px;left:40%}
 #winter-recap .wr-launch{flex:1;padding:13px 10px 13px 2px;display:flex;gap:5px;align-items:center;text-align:left;justify-content:space-between}
 .wr-launch strong{display:block;font:700 clamp(17px,4.8vw,22px)/1.15 Manrope,system-ui;letter-spacing:-.03em}
@@ -37,9 +37,6 @@ body:has(.wr-dialog[open]){overflow:hidden}
 .wr-preview img{max-width:100%;max-height:82%;min-height:0;object-fit:contain;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto;pointer-events:auto}
 .wr-preview button{width:44px;height:44px;flex:none;padding:10px}
 
-.wr-season:not(.fm-open) #forum-fab{overflow:visible!important}
-.wr-season .forum-fab-p{position:relative;overflow:visible}
-.wr-season .forum-fab-p:after{top:-16px;left:30%;width:29px;height:24px}
 .wr-dialog[open]{padding:0;touch-action:none;animation:wr-in .39s cubic-bezier(.2,.7,.3,1)}
 .wr-dialog .wr-frame{width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:0;background:radial-gradient(ellipse,#143866,#050e23 74%);transition:background-color .5s}
 .wr-frame canvas{position:absolute;inset:0;object-fit:contain;width:min(100vw,49vh);height:auto;aspect-ratio:9/16;margin:auto;mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}

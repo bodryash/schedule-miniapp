@@ -594,3 +594,123 @@ body .launch-wash {
   background:radial-gradient(ellipse 110% 85% at 36% 8%,#fff 23%,#ffffffeb 62%,#ffffffbf 100%);
   pointer-events:none;
 }
+
+/* Search results: the room always occupies its own space, even with multiple groups. */
+#search #results .result-foot {
+  display:flex; align-items:flex-end; flex-wrap:wrap; gap:8px 12px; margin-top:9px;
+}
+#search #results .result-foot .groups {
+  flex:1 1 124px; min-width:0; margin:0; padding:0; overflow-wrap:anywhere;
+}
+#search #results .result-foot .room-badge {
+  position:static; max-width:100%; min-width:0; width:fit-content; box-sizing:border-box;
+  margin:0 0 0 auto; padding:5px 10px; gap:5px; flex-direction:row; flex-wrap:wrap;
+  font:750 14px/1.25 var(--ui-type); overflow-wrap:anywhere; white-space:normal;
+  background:color-mix(in srgb,var(--accent) 14%,var(--bg))!important;
+  color:var(--ink-action)!important;
+}
+#search #results .result-foot .room-badge-label {font:600 12px/1.2 var(--ui-type); color:inherit}
+#search #results > article.card:nth-child(n+6) {content-visibility:auto;contain-intrinsic-size:auto 155px}
+#search #results > article.card:nth-child(n+6) {animation:none!important}
+
+/* One clear action in the list, without a second floating toolbar. */
+body #deadlines #dl-add {
+  display:flex; width:fit-content; min-height:48px; max-width:100%; gap:10px;
+  margin:16px auto calc(108px + env(safe-area-inset-bottom,0px)); padding:8px 21px 8px 10px;
+  background:var(--text)!important; color:var(--bg)!important;
+  border-radius:999px!important; border:0!important;
+  box-shadow:0 5px 14px -9px color-mix(in srgb,var(--text) 42%,transparent)!important;
+  font:720 15px/1.28 var(--ui-type);
+}
+#deadlines #dl-add svg {
+  flex:none; width:30px; height:30px; padding:5px; box-sizing:border-box; border-radius:50%;
+  color:var(--bg); background:color-mix(in srgb,currentColor 17%,transparent);
+}
+
+#tabs .tab-flow > .tab-trace {
+  position:absolute; inset-block:0; display:flex; align-items:center; white-space:nowrap;
+  font:760 14px/1 var(--ui-type); letter-spacing:-.02em; color:var(--accent-text,#fff);
+}
+#search #results .drift-track > .teacher-card:nth-child(n+5) {
+  content-visibility:auto; contain-intrinsic-size:auto 145px;
+}
+.sheet--semester .sem-list .sem-row:nth-child(n+5) {
+  content-visibility:auto; contain-intrinsic-size:auto 52px;
+}
+.sheet--semester .sem-list .sem-row:nth-child(n+5) .sem-bar > * {animation:none}
+
+/* One placeholder layout for slow static assets and the private feed check. */
+.forum-boot[open] {
+  position:fixed;inset:0;margin:0;box-sizing:border-box;overflow:hidden;
+  width:100%;height:100%;max-height:none;max-width:none;padding:env(safe-area-inset-top,0px) 0 0;
+  --fm-soft:color-mix(in srgb,var(--text) 6%,transparent);
+  background:var(--bg);color:var(--text);border:0;text-align:start;
+}
+.forum-boot button {
+  width:52px;height:56px;background:none;border:0;color:inherit;font:400 30px/1 var(--ui-type);
+  vertical-align:middle;
+}
+.forum-boot::backdrop {background:transparent}
+.forum-boot[open] {touch-action:pan-y}
+.fm-skel {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+}
+
+.fm-skel > i,
+.fm-skel b,
+.fm-skel u {
+  position: relative;
+  overflow: hidden;
+  background: var(--fm-soft);
+}
+
+.fm-skel > i {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.fm-skel > div {
+  flex: 1;
+  display: grid;
+  gap: 9px;
+  padding-top: 4px;
+}
+
+.fm-skel b,
+.fm-skel u {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.fm-skel b { width: 38%; height: 13px; }
+.fm-skel u:nth-of-type(1) { width: 96%; }
+.fm-skel u:nth-of-type(2) { width: 84%; }
+.fm-skel u:nth-of-type(3) { width: 52%; }
+
+#forum .fm-placeholders {display:none}
+:is(#forum.is-checking,.forum-boot) .fm-placeholders {
+  display:block; width:min(100%,630px); margin:0 auto; overflow:hidden;
+  pointer-events:none; padding:8px 0; flex:1; min-height:0;
+}
+.fm-placeholders .fm-skel {
+  padding:20px 16px; border-bottom:1px solid var(--fm-soft);
+}
+.fm-placeholders .fm-skel :is(i,b,u),.fm-placeholders .fm-skel > div::after {
+  background:color-mix(in srgb, var(--text) 12%, var(--bg));
+}
+.fm-placeholders .fm-skel:nth-child(even) b {width:53%}
+.fm-placeholders .fm-skel:nth-child(even) u:last-child {width:33%}
+.fm-placeholders .fm-skel > div::after {
+  content:""; display:block; width:74px; height:16px; border-radius:10px; margin-top:9px;
+  box-shadow:86px 0 color-mix(in srgb, var(--text) 9%, var(--bg));
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(#forum.is-checking,.forum-boot) .fm-placeholders {animation:fm-breathe 1.35s ease-in-out infinite alternate}
+  @keyframes fm-breathe {from {opacity:.99} to {opacity:.56}}
+}

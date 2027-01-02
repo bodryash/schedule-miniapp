@@ -3752,8 +3752,7 @@ function openNote(card) {
   area.value = existing;
   noteSheet.querySelector(".note-delete").hidden = !existing;
   noteSheet.querySelector(".note-error").hidden = true;
-  presentSheet(noteSheet);
-  noteSheet.querySelector(".sheet").scrollTop = 0;
+  presentSheet(noteSheet, {resetScroll:true});
   haptic("light");
   area.focus({ preventScroll: true });
 }
@@ -4384,8 +4383,7 @@ function openOwn(event, forDate = null, interval = null) {
   ownSheet.querySelectorAll(".form-actions button").forEach(button=>button.disabled=false);
   ownSheet.querySelector(".own-delete").hidden = !event;
   ownSheet.querySelector(".own-error").hidden = true;
-  presentSheet(ownSheet);
-  ownSheet.querySelector(".sheet").scrollTop = 0;
+  presentSheet(ownSheet, {resetScroll:true});
   haptic("light");
   // На телефоне сначала видны дата, повтор и кнопка сохранения.
   if (!event && matchMedia("(pointer: fine)").matches) ownSheet.querySelector(".own-title").focus({ preventScroll: true });
@@ -4430,24 +4428,24 @@ function semesterLessons() {
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const todayIso = isoDate(now);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
+  // Index once per opening. Preferences, group changes and absence marks stay live.
+  const days = Array.from({length:7}, () => []);
+  for (const row of group.teacher ? rowsForTeacher(group.teacher) : lessonsOf(group.id)) {
+    if (Number.isInteger(row.day) && days[row.day] &&
+        (group.teacher || matchesPrefs(row))) days[row.day].push(row);
+  }
   const cursor = new Date(`${weeks[0].from}T00:00:00`);
   const last = weeks.at(-1).to;
   for (; isoDate(cursor) <= last; cursor.setDate(cursor.getDate() + 1)) {
     const weekday = cursor.getDay();
-    if (weekday === 0) continue;
+    if (!weekday || !days[weekday].length) continue;
+    const iso = isoDate(cursor);
     const parity = parityOfDate(cursor);
     const list = group.teacher
-      ? teacherLessons(group.teacher, parity, weekday, isoDate(cursor))
-      : data.lessons.filter(
-          (l) =>
-            l.group === group.id &&
-            l.day === weekday &&
-            onDate(l, parity, isoDate(cursor)) &&
-            matchesPrefs(l)
-        );
+      ? teacherLessons(group.teacher, parity, weekday, iso, days[weekday])
+      : days[weekday].filter(l => onDate(l, parity, iso));
     // Параллельные записи одной пары (подгруппы) — одна пара.
     const seen = new Set();
-    const iso = isoDate(cursor);
     for (const lesson of list) {
       const id = `${lesson.slot}|${lesson.subject}`;
       if (seen.has(id)) continue;
@@ -4545,7 +4543,7 @@ function openSemester() {
     document.body.append(semesterSheet);
   }
   renderSemester();
-  presentSheet(semesterSheet);
+  presentSheet(semesterSheet, {resetScroll:true});
 }
 
 function closeSemester() {
@@ -7342,9 +7340,8 @@ function openExams() {
     document.body.append(examSheet);
   }
   renderExams();
-  presentSheet(examSheet);
+  presentSheet(examSheet, {resetScroll:true});
   examSheet.querySelector(".sheet-top button").focus({ preventScroll: true });
-  examSheet.querySelector(".sheet").scrollTop = 0;
 }
 
 function closeExams(afterClose) {
@@ -9297,8 +9294,7 @@ function openDeadline(item = null) {
   document.getElementById("dl-delete").hidden = !item;
   document.getElementById("dl-error").hidden = true;
   syncDeadlineSheet();
-  presentSheet(sheet);
-  sheet.querySelector(".sheet").scrollTop=0;
+  presentSheet(sheet, {resetScroll:true});
   const field=document.getElementById("dl-title");
   field.setAttribute("aria-label",field.placeholder);
   if(matchMedia("(pointer:fine)").matches)field.focus({preventScroll:true});
@@ -10236,11 +10232,21 @@ function lessonsOf(groupId) {
 }
 
 function rowsForTeacher(key) {
-  const { teachers } = indexedLessons();
-  if (!teachers.has(key)) {
-    teachers.set(key, data.lessons.filter((l) => teachersOf(l.teacher).some((p) => p.key === key)));
+  const index = indexedLessons();
+  if (!index.byTeacherReady) {
+    // A row can name several lecturers. Parse each distinct field just once
+    // for the whole search, even when showing every lecturer in a group.
+    const parsed = new Map();
+    for (const row of data.lessons) {
+      if (!parsed.has(row.teacher)) parsed.set(row.teacher, new Set(teachersOf(row.teacher).map(p => p.key)));
+      for (const id of parsed.get(row.teacher)) {
+        if (!index.teachers.has(id)) index.teachers.set(id, []);
+        index.teachers.get(id).push(row);
+      }
+    }
+    index.byTeacherReady = true;
   }
-  return teachers.get(key);
+  return index.teachers.get(key) || [];
 }
 
 function subgroupsOf(groupId, subject) {
@@ -11208,9 +11214,11 @@ function flowTab(bar, drop, from, to) {
   const mid=(l+r)/2;
   const frames = [
     shape(l,l+a.w,0),
-    shape(l,l+reach*.88,.12),
-    shape(mid-reach/2,mid+reach/2,.30),
-    shape(r-reach*.88,r,.12),
+    shape(l,l+a.w+(reach-a.w)*.48,.045),
+    shape(l+(mid-reach/2-l)*.36,l+reach+(mid-reach/2-l)*.36,.18),
+    shape(mid-reach/2,mid+reach/2,.29),
+    shape(r-reach-(r-mid-reach/2)*.36,r-(r-mid-reach/2)*.36,.18),
+    shape(r-b.w-(reach-b.w)*.48,r,.045),
     shape(b.x,r,0)
   ];
   if (a!==from) frames.reverse();
@@ -11224,10 +11232,19 @@ function flowTab(bar, drop, from, to) {
     for (const animation of motions) animation.cancel();
   };
   try {
-    const timing = {duration:305, easing:"cubic-bezier(.37,.03,.21,1)"};
+    const timing = {duration:282, easing:"cubic-bezier(.34,.04,.26,1)"};
     const move = flow.animate({clipPath:frames}, {...timing, fill:"both"});
     motions.push(move);
     drop.style.visibility = "hidden";
+    // Keep the previous caption in the moving surface while its button shrinks.
+    if (from.caption) {
+      const text = el("span", "tab-trace", from.caption.text);
+      text.style.left = from.caption.x + "px";
+      text.style.fontSize = from.caption.size;
+      flow.append(text);
+      motions.push(text.animate([{opacity:1},{opacity:0, transform:"scale(.94)"}],
+        {duration:83,easing:"ease-in",fill:"forwards"}));
+    }
     for (const [icon,x] of to.icons) {
       const delta = from.icons.get(icon) - x;
       if (delta) motions.push(icon.animate([{translate:delta+"px 0"},{translate:"0 0"}],
@@ -11245,7 +11262,7 @@ function flowTab(bar, drop, from, to) {
     }
     const label = to.button.querySelector("span:not(.tab-icon)");
     if (label) motions.push(label.animate([{opacity:0,translate:"0 2px"},{opacity:1,translate:"0 0"}],
-      {delay:175,duration:125,easing:"ease-out",fill:"backwards"}));
+      {delay:Math.abs(from.x-to.x) > reach*.65 ? 122 : 97,duration:134,easing:"ease-out",fill:"backwards"}));
     move.finished.then(clear,clear);
   } catch { clear(); }
 }
@@ -11269,8 +11286,11 @@ function pinTabs() {
   const box = measure || mobile ? bar.getBoundingClientRect() : null;
   const r = mobile && button && drop ? button.getBoundingClientRect() : null;
   const left = r?.width && r.left - box.left - bar.clientLeft;
+  const name = r?.width && button.querySelector("span:not(.tab-icon)");
   const pose = r?.width && {
     button, x:left, w:r.width, h:drop.offsetHeight,
+    caption:name?.offsetWidth && {text:name.textContent, size:getComputedStyle(name).fontSize,
+      x:name.offsetLeft + (name.offsetParent === bar ? 0 : left)},
     icons:new Map([...bar.querySelectorAll(".tab .tab-icon")].map(icon =>
       [icon, icon.offsetLeft + (icon.offsetParent === bar ? 0 : icon.parentElement.offsetLeft)]))
   };
@@ -11750,8 +11770,8 @@ function flowDay(old, active, x, y, w, h) {
   if (!old || !dayDrop.animate || reduceMotion() || !window.CSS?.supports("clip-path", 'path("M0 0H1V1Z")')) return;
   const from = old.offsetLeft;
   const d = Math.abs(from - x);
-  if (!w || !h || old.offsetTop !== y || d < w || d > w * 1.5 ||
-      old.classList.contains("day--assessment") !== active.classList.contains("day--assessment")) return;
+  if (!w || !h || old.offsetTop !== y || d < w || d > w * 1.5) return;
+  const recolor = old.classList.contains("day--assessment") !== active.classList.contains("day--assessment");
   const left = Math.min(from, x);
   const layer = dayDrop.cloneNode(false);
   layer.classList.add("days-drop--still", "day-flow");
@@ -11767,12 +11787,23 @@ function flowDay(old, active, x, y, w, h) {
   layer.append(inner);
   const radius = Math.min(w/2, h/2, w < 38 ? 12 : 15);
   const shape = (l,r,neck) => liquidContour(l,r,h,radius,neck);
-  const frames = [shape(0,w,0),shape(0,w+d*.70,h*.10),shape(0,w+d,h*.29),
-    shape(d*.30,w+d,h*.10),shape(d,w+d,0)];
+  const frames = [shape(0,w,0),shape(0,w+d*.28,h*.035),shape(0,w+d*.80,h*.17),
+    shape(0,w+d,h*.30),shape(d*.20,w+d,h*.17),shape(d*.72,w+d,h*.035),shape(d,w+d,0)];
   if (x < from) frames.reverse();
   els.days.append(layer);
   try {
-    const anim = layer.animate({clipPath:frames}, {duration:285,easing:"cubic-bezier(.35,.05,.22,1)",fill:"both"});
+    const timing = {duration:263,easing:"cubic-bezier(.34,.04,.26,1)",fill:"both"};
+    if (recolor) {
+      // Resolve the previous theme outside the assessment tile's local accent.
+      const tint = el("i");
+      const accent = old.classList.contains("day--assessment") ? "#bb233b" :
+        getComputedStyle(els.days).getPropertyValue("--accent");
+      tint.style.cssText = "position:absolute;inset:0";
+      tint.style.background = accent;
+      layer.prepend(tint);
+      tint.animate([{opacity:1},{opacity:0}], timing);
+    }
+    const anim = layer.animate({clipPath:frames}, timing);
     dayDrop.classList.add("days-drop--still");
     dayDrop.style.visibility = "hidden";
     const clear = liquidDay = () => {
@@ -12159,9 +12190,9 @@ function renderFreeDay() {
  * Пары преподавателя в показанный день. Одну лекцию он читает сразу
  * нескольким группам — это одна пара, группы перечисляем в пометке.
  */
-function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(day))) {
+function teacherLessons(key, parity, day = selectedDay, iso = isoDate(dateOfDay(day)), rows = rowsForTeacher(key)) {
   const merged = new Map();
-  for (const l of rowsForTeacher(key)) {
+  for (const l of rows) {
     if (l.day !== day || !onDate(l, parity, iso)) continue;
     const id = [l.slot, l.subject, l.type, l.room, l.week, l.start, l.end, l.foreign || ""].join("|");
     if (!merged.has(id)) merged.set(id, { ...l, subgroup: null, groups: [] });
@@ -12234,28 +12265,8 @@ function showScheduleDigest(group){
   panel.ontoggle=()=>haptic("select");
 }
 
-function pinPartnerOffer(){
-  if(document.getElementById("pvn-offer")) return;
-  const link=el("a","partner-offer");
-  link.id="pvn-offer";
-  link.href="https://t.me/pvnvpnnbot?start=ref0zuc5Ati";
-  link.target="_blank";
-  link.rel="sponsored noopener noreferrer";
-  link.append(scheduleControlIcon("M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 12l3 3 5-6"),
-    el("strong","","PVN · VPN"),el("span","",dashboardCopy("5 устройств","5 devices","5 台设备","기기 5대")),
-    el("small","",dashboardCopy("Реклама","Ad","广告","광고")),scheduleControlIcon("M6 18L18 6 M6 6h12v12"));
-  link.onclick=event=>{
-    if(!tg?.openTelegramLink)return;
-    event.preventDefault();
-    haptic("select");
-    tg.openTelegramLink(link.href);
-  };
-  els.lessons.before(link);
-}
-
 function renderLessons(group, { quiet = false } = {}) {
   window.WinterRecap?.mount(group);
-  pinPartnerOffer();
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
@@ -12739,11 +12750,14 @@ function teacherNow(key) {
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const now = new Date();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const rows = rowsForTeacher(key);
   for (let shift = 0; shift < 14; shift++) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + shift);
     const weekday = date.getDay();
     if (weekday === 0) continue;
-    const lessons = teacherLessons(key, parityOfDate(date), weekday, isoDate(date))
+    // The preview uses only the first room and time, never the merged group labels.
+    const parity = parityOfDate(date), iso = isoDate(date);
+    const lessons = rows.filter(row => row.day === weekday && onDate(row, parity, iso))
       .map((lesson) => ({ lesson, time: timesOf(lesson, bells) }))
       .filter((item) => item.time)
       .sort((a, b) => minutes(a.time.start) - minutes(b.time.start));
@@ -12998,10 +13012,11 @@ function runSearch() {
       const body = el("div", "card-body");
       body.append(head, el("div", "subject", withFlag(lesson.subject)));
       body.append(metaLine(lesson, "", false));
-      body.append(el("div", "groups", [...new Set(groups)].join(", ")));
-
+      const foot = el("div", "result-foot");
+      foot.append(el("div", "groups", [...new Set(groups)].join(", ")));
+      if (lesson.room) foot.append(roomBadge(lesson.room));
+      body.append(foot);
       row.append(body);
-      if (lesson.room) row.append(roomBadge(lesson.room));
       return row;
     })
   );
@@ -13548,8 +13563,8 @@ function prepareForum() {
     document.head.append(asset);
   });
   forumAssets = Promise.all([
-    document.querySelector('link[href^="forum.css?ny=5&"]') ? null : load("link", "forum.css?ny=5&v="+v),
-    window.showForum ? null : load("script", "forum.js?lang=7&v="+v)
+    document.querySelector('link[href^="forum.css?ny=6&"]') ? null : load("link", "forum.css?ny=6&v="+v),
+    window.showForum ? null : load("script", "forum.js?lang=8&v="+v)
   ]).then(() => true, error => {
     forumAssets = null;
     console.error("Подслушка не загрузилась:", error);
@@ -13558,11 +13573,57 @@ function prepareForum() {
   return forumAssets;
 }
 
+function forumSkeletonRows() {
+  const rows = [];
+  for (let i = 0; i < 5; i++) {
+    const s = document.createElement("div");
+    s.className = "fm-skel";
+    s.innerHTML = "<i></i><div><b></b><u></u><u></u><u></u></div>";
+    rows.push(s);
+  }
+  return rows;
+}
+
+// If even the forum assets are still downloading, show the same anonymous
+// placeholders. Cancel must never reopen the feed when a slow request finishes.
+let forumBoot;
 async function openForum(opts) {
-  if (!tg?.initData) return;
+  if (!tg?.initData || forumBoot) return;
   const status = forumKill().catch(() => null);
-  if (!await prepareForum()) return toast(t("Не получилось. Попробуйте чуть позже."));
-  return window.showForum(opts, status);
+  const boot = forumBoot = {};
+  const cancel = () => {
+    boot.dialog?.remove();
+    if (forumBoot === boot) forumBoot = null;
+  };
+  const timer = setTimeout(() => {
+    if (forumBoot !== boot || document.hidden || !window.HTMLDialogElement?.prototype.showModal) return;
+    const dialog = el("dialog","forum-boot");
+    const back = el("button","", "‹");
+    back.type = "button";
+    back.setAttribute("aria-label",t("Закрыть"));
+    back.onclick = cancel;
+    dialog.oncancel = cancel;
+    let start;
+    dialog.onpointerdown = e => { start = [e.clientX,e.clientY]; };
+    dialog.onpointerup = e => {
+      if (start && e.clientX - start[0] > Math.max(72,Math.abs(e.clientY-start[1])*1.4)) cancel();
+    };
+    const title = document.getElementById("forum-btn")?.querySelector("span")?.textContent || t("Подслушка");
+    dialog.setAttribute("aria-label",title);
+    const shell = el("div","fm-placeholders");
+    shell.setAttribute("aria-hidden","true");
+    shell.append(...forumSkeletonRows());
+    dialog.append(back, el("strong","",title),shell);
+    document.body.append(dialog);
+    boot.dialog = dialog;
+    dialog.showModal();
+  },120);
+  const ready = await prepareForum();
+  clearTimeout(timer);
+  if (forumBoot !== boot) return;
+  cancel();
+  if (!ready) return toast(t("Не получилось. Попробуйте чуть позже."));
+  return window.showForum(boot.dialog ? {...opts,instant:true} : opts, status);
 }
 
 /** Слой материалов: объём и свет (fx.js). Сам выбирает уровень по телефону. */
@@ -15050,8 +15111,7 @@ function revealSchedule() {
     return;
   }
 
-  // The timetable is already in its final position. Only the light behind
-  // the header and the active-date fill change; no paused first pose.
+  // Content stays in place. Only compact controls and the light have an entrance.
   const effects = [];
   const inputs = ["pointerdown","wheel","keydown","pagehide"];
   let wash, glow, secondPulse, frame, done = false;
@@ -15096,14 +15156,23 @@ function revealSchedule() {
         }));
       });
     }
-    if (dayDropPlaced && dayDrop.isConnected) {
-      // Leave the numeral readable even if the WebView stalls on startup.
-      effects.push(dayDrop.animate([
-        {opacity:.87,scale:".96"},
-        {opacity:1,scale:"1.025",offset:.62},
-        {opacity:1,scale:"1"}
-      ], {duration:270, easing:"ease-out"}));
-    }
+    const bloom = (target, delay, size, opacity, base = "") => {
+      if (!target || !target.isConnected) return;
+      // Independent CSS scale also scales a pre-existing translation. Keep
+      // the date rail offset FIRST so the bounce stays centred on the tile.
+      const pose = k => base + " scale(" + k + ")";
+      effects.push(target.animate([
+        {opacity, transform:pose(size), easing:"cubic-bezier(.18,.62,.36,1)"},
+        {opacity:1, transform:pose(1.045), offset:.6, easing:"ease-in-out"},
+        {opacity:1, transform:pose(1)}
+      ], {delay, duration:288, fill:"backwards"}));
+    };
+    if (dayDropPlaced) bloom(dayDrop, 0, .85, .91, dayDrop.style.transform);
+    bloom(page.querySelector(".sem-ring"), 16, .42, .14);
+    bloom(page.querySelector("#menu svg"), 44, .36, .2);
+    [...page.querySelectorAll("#ribbon:not([hidden]) > *")].slice(0,3)
+      .forEach((chip,i) => bloom(chip, 42 + 33*i, .84, .55));
+    if (!PC_WIDE?.matches) bloom(document.querySelector("#forum-fab .forum-fab-p"), 100, .44, .15);
     if (!effects.length) return finish();
     // Start decorative motion after the first render, without holding back
     // any content or gestures while a cold graphics context is initialized.
@@ -15210,6 +15279,9 @@ function settleSheet(state, action, after) {
   restingSheet(state);
   back.classList.toggle("sheet-backdrop--out", leaving);
   const end = () => {
+    // Reset scrolled forms at the end of the exit, before hiding them.
+    // Writing scrollTop after displaying a fresh form forces a full layout.
+    if (leaving && state.resetScroll && pane.scrollTop) pane.scrollTop = 0;
     stopSheet(state);
     state.phase = leaving ? "hidden" : "open";
     if (!leaving) {
@@ -15228,7 +15300,7 @@ function settleSheet(state, action, after) {
   // gesture interrupts an entrance, a snap-back or an unfinished dismissal.
   const duration = leaving
     ? pulled ? Math.max(155, Math.min(260, Math.round(285 / Math.max(1,speed)))) : below ? 225 : 190
-    : action === "returning" ? 235 : below ? 310 : 265;
+    : action === "returning" ? 215 : below ? 255 : 220;
   const easing = leaving ? (pulled ? "cubic-bezier(.18,.49,.35,1)" : "cubic-bezier(.34,.04,.45,.99)") : glideEase;
   try {
     const motion = pane.animate([
@@ -15236,7 +15308,7 @@ function settleSheet(state, action, after) {
       leaving ? travel : panelRest
     ], {duration,easing,fill:"both"});
     const dim = shade.animate([{opacity:from.shade},{opacity:leaving?0:1}], {
-      duration:leaving ? duration : Math.min(duration,245),easing:"ease-out",fill:"both"
+      duration:leaving ? duration : Math.min(duration,190),easing:"ease-out",fill:"both"
     });
     const run = state.run = {motion,dim};
     const done = () => { if (state.run === run) end(); };
@@ -15247,12 +15319,16 @@ function settleSheet(state, action, after) {
   }
 }
 
-function presentSheet(back) {
+function presentSheet(back, {resetScroll = false} = {}) {
   if (!back) return;
   // Read the background position while the new form is still hidden.
   const scroll = back.hidden && !document.body.classList.contains("sheet-open") ? window.scrollY : undefined;
   const state = installSheet(back);
   back.hidden = false;
+  if (state) {
+    state.resetScroll = resetScroll;
+    if (state.resetScroll && state.phase !== "hidden") state.pane.scrollTop = 0;
+  }
   if (!state || (state.phase !== "hidden" && state.phase !== "closing")) return;
   back.style.removeProperty("--exit-height");
   back.style.removeProperty("--exit-top");

@@ -4535,11 +4535,12 @@ body.champion .card--now {
   width: calc(var(--p, 0) * 100%);
   border-radius: inherit;
   background: var(--accent);
-  animation: sem-grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transform-origin: left;
+  animation: sem-grow 285ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 @keyframes sem-grow {
-  from { width: 0; }
+  from { transform: scaleX(0); }
 }
 
 .sem-tiles {
@@ -14685,7 +14686,8 @@ body.magnate .menu-pop button {
   margin-left: 2px;
   border-radius: 999px;
   background: #e5484d;
-  animation: sem-grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) 200ms backwards;
+  transform-origin: left;
+  animation: sem-grow 285ms cubic-bezier(0.2, 0.8, 0.2, 1) 45ms backwards;
 }
 .sem-tile--miss b {
   color: #e5484d;
@@ -18307,19 +18309,4 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
  .ls-star svg {transition:transform .2s}
  .lv-group .lesson-manage::details-content {transition:content-visibility .22s allow-discrete,block-size .22s ease;block-size:0;overflow:hidden;interpolate-size:allow-keywords}
  .lv-group .lesson-manage[open]::details-content {block-size:auto}
-}
-
-.partner-offer {
- display:flex; align-items:center; gap:8px; padding:9px 12px; min-height:44px;
- box-sizing:border-box; margin:8px 0 12px; border-radius:16px;
- background:color-mix(in srgb,var(--accent) 8%,transparent);
- color:var(--text); font-size:13px; text-decoration:none;
-}
-.partner-offer svg {width:17px;height:17px;flex:none;color:var(--accent)}
-.partner-offer small {margin-inline-start:auto;opacity:.72;font-size:11px}
-.partner-offer span {opacity:.78}
-@media(max-width:350px){.partner-offer span{display:none}}
-@media(prefers-reduced-motion:no-preference){
- .partner-offer{transition:transform .18s,opacity .18s}
- .partner-offer:active{transform:scale(.985);opacity:.8}
 }
