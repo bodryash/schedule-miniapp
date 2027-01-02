@@ -68,7 +68,7 @@ body.g2-open .minihead {
 }
 
 .g2-title b {
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 18px;
 }
 
@@ -273,7 +273,7 @@ body.g2-open .minihead {
 
 .g2-over-card h2 {
   margin: 6px 0;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 22px;
 }
 
@@ -513,7 +513,7 @@ body.g2-open .minihead {
 }
 
 .sheet--g2 h2 {
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 21px;
   text-align: center;
 }
@@ -755,7 +755,7 @@ body.g2-open .minihead {
   width: 100%;
   margin-top: 4px;
   border-radius: 12px 12px 4px 4px;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 18px;
   font-weight: 700;
   color: #fff;

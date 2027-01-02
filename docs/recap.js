@@ -155,7 +155,7 @@ window.WinterRecap=(()=>{
     label(c,"bodryash.ru   ·   @FGPshedulebot",540,1760,39,904,"#d1e6ff",650);
   }
   function label(c,value,x,y,size,width,color=ivory,weight=700,display=false){
-    const font=display?"Unbounded":"Manrope";
+    const font="Manrope";
     c.textAlign="center";c.textBaseline="middle";c.fillStyle=color;
     c.font=weight+" "+size+"px "+font+", system-ui, sans-serif";
     const fit=Math.min(1,width/Math.max(1,c.measureText(value).width));
@@ -165,7 +165,7 @@ window.WinterRecap=(()=>{
   function multiline(c,value,y,size,max,display=false){
     let lines;
     do{
-      lines=[""];c.font="700 "+size+"px "+(display?"Unbounded":"Manrope")+", system-ui, sans-serif";
+      lines=[""];c.font="700 "+size+"px "+("Manrope")+", system-ui, sans-serif";
       for(const word of value.split(/(\s+|(?=[\u3000-\u9fff]))/u)){
         if(lines.at(-1).trim()&&c.measureText(lines.at(-1)+word).width>922)lines.push(word);
         else lines[lines.length-1]+=word;
@@ -213,7 +213,7 @@ window.WinterRecap=(()=>{
   const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="'+paths[k]+'"/></svg>';
   let modal;
   async function open(list){
-    await Promise.allSettled(["700 60px Manrope","700 130px Unbounded"].map(font=>document.fonts.load(font,"Итоги Semester 2026")));
+    await Promise.allSettled(["700 60px Manrope","700 130px Manrope"].map(font=>document.fonts.load(font,"Итоги Semester 2026")));
 
     if(modal?.open)return;
     const dialog=modal=el("dialog","wr-dialog");

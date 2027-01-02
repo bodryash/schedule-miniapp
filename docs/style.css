@@ -1,24 +1,3 @@
-/* Названия предметов набраны Unbounded: остальной текст остаётся системным,
-   поэтому заголовок звучит, а плотная служебная строка не мешает читать.
-   Алфавиты разнесены — латиница подтянется только там, где есть английские
-   названия курсов, то есть у нескольких магистерских групп. */
-@font-face {
-  font-family: "Unbounded";
-  src: url("fonts/unbounded.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
-@font-face {
-  font-family: "Unbounded";
-  src: url("fonts/unbounded-latin.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F,
-    U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
-}
-
 :root {
   --bg: var(--tg-theme-bg-color, #ffffff);
   --text: var(--tg-theme-text-color, #0f0f0f);
@@ -376,8 +355,8 @@ button:active { transform: scale(0.97); }
   color: var(--accent);
 }
 
-/* Иероглифы Unbounded не рисует, их берёт системный шрифт — и плотный
-   трекинг, подобранный под Unbounded, их только слепляет. */
+/* Иероглифы Manrope не рисует, их берёт системный шрифт — и плотный
+   трекинг, подобранный под Manrope, их только слепляет. */
 :lang(zh) .subject {
   letter-spacing: 0;
 }
@@ -783,7 +762,7 @@ input[type="search"] {
   justify-content: center;
   width: 44px;
   height: 44px;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 18px;
   font-weight: 700;
   color: var(--accent-text);
@@ -797,7 +776,7 @@ input[type="search"] {
 }
 
 .teacher-name {
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1121,10 +1100,10 @@ input[type="search"] {
 }
 .subject {
   margin-top: 3px;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 14px;
   font-weight: 600;
-  /* Unbounded заметно шире системного: на 15px и обычном трекинге день
+  /* Manrope заметно шире системного: на 15px и обычном трекинге день
      вытягивался на 7% в высоту, то есть на лишнюю прокрутку. Меньший кегль
      и плотный трекинг оставляют от этого 3%, читаемость не страдает —
      у шрифта крупный очковый рост. */
@@ -3302,7 +3281,7 @@ body {
 
 .sheet--abs h2 {
   margin: 0;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -3353,7 +3332,7 @@ body {
 
 .abs-intro-title {
   margin-bottom: 8px;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 18px;
   font-weight: 700;
   line-height: 1.25;
@@ -3433,7 +3412,7 @@ body {
 .abs-count {
   flex: none;
   min-width: 26px;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 26px;
   font-weight: 700;
   line-height: 1;
@@ -3498,7 +3477,7 @@ body {
 
 .abs-limit-value {
   min-width: 24px;
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 15px;
   font-weight: 700;
   text-align: center;
@@ -4508,7 +4487,7 @@ body.champion .card--now {
 }
 
 .sem-percent {
-  font-family: "Unbounded", system-ui, sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 40px;
   font-weight: 700;
   line-height: 1;
@@ -5423,7 +5402,7 @@ body {
   --shadow-chip: 0 1px 1px rgba(18, 22, 40, 0.04), 0 8px 16px -12px rgba(18, 22, 40, 0.3);
   /* Цифры: узкие и высокие. Свой файл шрифта подключится под именем Digits;
      до тех пор — самое узкое, что есть на телефоне. */
-  --digits: "Digits", "Bahnschrift Condensed", "SF Compact Display", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --digits: var(--ui-type, "Manrope", system-ui, sans-serif);
 }
 
 /* Свет за содержимым: два больших пятна у верхнего края, цвет — от недели. */
@@ -5514,16 +5493,10 @@ body::before {
 
 /* --- Шрифты цифр: вытянутый и пиксельный, выбираются в настройках --- */
 @font-face {
-  font-family: "Bebas Neue";
-  src: url("fonts/bebas-neue.woff2") format("woff2");
-  font-display: swap;
-}
-
-@font-face {
   font-family: "Pixelify Sans";
   src: url("fonts/pixelify.woff2") format("woff2");
   font-weight: 400 700;
-  font-display: swap;
+  font-display: optional;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
 }
 
@@ -5531,7 +5504,7 @@ body::before {
   font-family: "Pixelify Sans";
   src: url("fonts/pixelify-cyr.woff2") format("woff2");
   font-weight: 400 700;
-  font-display: swap;
+  font-display: optional;
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
@@ -5599,7 +5572,7 @@ body[data-digits="plain"] .card-end { font-size: 16px; }
   font-family: "Oswald";
   src: url("fonts/oswald-cyr.woff2") format("woff2");
   font-weight: 400 700;
-  font-display: swap;
+  font-display: optional;
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
@@ -5607,14 +5580,12 @@ body[data-digits="plain"] .card-end { font-size: 16px; }
   font-family: "Oswald";
   src: url("fonts/oswald-latin.woff2") format("woff2");
   font-weight: 400 700;
-  font-display: swap;
+  font-display: optional;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
 }
 
-/* У Bebas Neue нет кириллицы, поэтому слова набраны Oswald — того же
-   склада, узкий и высокий. Прописными он и выглядит как афишный Bebas. */
 body[data-head="tall"] .bar--schedule .date {
-  font-family: "Oswald", "Bebas Neue", "Bahnschrift Condensed", "Roboto Condensed", system-ui, sans-serif;
+  font-family: "Oswald", "Bahnschrift Condensed", "Roboto Condensed", system-ui, sans-serif;
   font-size: 36px;
   font-weight: 600;
   letter-spacing: 0.015em;
@@ -5643,7 +5614,7 @@ body[data-head="tall"] .bar--schedule .date {
 
 /* Дата — афишей. Появляется из разрядки: буквы съезжаются к своим местам. */
 body[data-head="tall"] .splash-day {
-  font-family: "Oswald", "Bebas Neue", "Bahnschrift Condensed", system-ui, sans-serif;
+  font-family: "Oswald", "Bahnschrift Condensed", system-ui, sans-serif;
   font-size: 34px;
   font-weight: 600;
   line-height: 1.05;
@@ -5869,7 +5840,7 @@ body[data-head="pixel"] .splash-day {
 
 /* Образцы в настройках: каждая плитка показывает свой шрифт. */
 .digits-chip[data-head="tall"] .digits-sample {
-  font-family: "Oswald", "Bebas Neue", system-ui, sans-serif;
+  font-family: "Oswald", system-ui, sans-serif;
   font-size: 22px;
   font-weight: 600;
   line-height: 26px;
@@ -7565,14 +7536,14 @@ body.nokia .note-pen {
 @font-face {
   font-family: "Press Start 2P";
   src: url("fonts/press-start-cyr.woff2") format("woff2");
-  font-display: swap;
+  font-display: optional;
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
 @font-face {
   font-family: "Press Start 2P";
   src: url("fonts/press-start.woff2") format("woff2");
-  font-display: swap;
+  font-display: optional;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
 }
 
@@ -10948,7 +10919,7 @@ body[data-daypart="evening"] .sky-glow {
   align-items: center;
   gap: 10px;
   margin-top: 14px;
-  font-family: "Unbounded", var(--head-font, system-ui), sans-serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-size: 40px;
   font-weight: 800;
   line-height: 1;
@@ -14921,21 +14892,6 @@ body.magnate .menu-pop button {
 .web-brand {
   display: none;
 }
-@font-face {
-  font-family: "Manrope";
-  src: url("fonts/manrope-cyrillic-wght-normal.woff2") format("woff2");
-  font-weight: 200 800;
-  unicode-range: U+0400-045F;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Manrope";
-  src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2");
-  font-weight: 200 800;
-  unicode-range: U+0000-00FF, U+2000-206F;
-  font-display: swap;
-}
-
 /* ===== Компьютер: расписание дня + правая колонка, текст крупнее ===== */
 .pc-aside {
   display: none;
@@ -16616,21 +16572,23 @@ body {
   position: relative;
   overflow: visible;
 }
-.day-month {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 1px 6px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1.3;
-  text-transform: lowercase;
-  color: var(--accent-text, #fff);
-  background: var(--accent);
-  white-space: nowrap;
-  pointer-events: none;
+#days > .day-month {
+  position:absolute;
+  z-index:4;
+  display:grid;
+  place-items:center;
+  transform:translate(-50%,-64%);
+  min-width:30px;
+  height:15px;
+  padding-inline:4px;
+  border-radius:6px;
+  background:var(--accent);
+  color:var(--accent-text,#fff);
+  font:800 10px/1 var(--ui-type);
+  letter-spacing:0;
+  white-space:nowrap;
+  pointer-events:none;
+  box-shadow:0 0 0 1.5px var(--bg);
 }
 
 /* Поиск: «борода» под фильтрами — как у остальных шапок. */
@@ -16971,7 +16929,7 @@ section #remind-ask.ask {
 }
 @media (max-width: 899px) {
   .forum-fab-p {
-    font-family: "Oswald", "Bebas Neue", Impact, sans-serif;
+    font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
     font-weight: 700;
     font-size: 24px;
     line-height: 1;
@@ -17507,14 +17465,6 @@ body.app-reveal #schedule > :not(.bar--schedule):not(#days):not(.pc-aside) {
 .menu-count:empty {
   display: none;
 }
-/* Метка месяца на выбранном дне — светлая, не сливается с плиткой. */
-#days .day.active .day-month,
-#days .days-drop .day-month {
-  color: var(--accent) !important;
-  background: var(--bg) !important;
-  box-shadow: 0 0 0 1.5px var(--accent);
-}
-
 /* Строка «Группа … · Нечётная неделя» — всегда одной строкой: название
    группы при нехватке места сокращается многоточием, метка недели целая. */
 #schedule .bar-top {
@@ -17608,7 +17558,7 @@ body.app-reveal--free #lessons > .free-day {
 }
 
 /* ПК без эмодзи: у свободного дня нет значка — убираем и пятно света под ним. */
-body.pc-no-emoji .free-day-stage,
+body.pc-no-emoji .free-day-emoji,
 body.pc-no-emoji .splash-free-emoji {
   display: none !important;
 }
@@ -18192,7 +18142,7 @@ body.app-reveal #schedule > #nowcard {
 }
 
 #schedule .card .card-body > .subject, .mday-row:not(.mday-row--own) .mday-subject {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--ui-type, "Manrope", system-ui, sans-serif);
   font-weight: 700;
   letter-spacing: -.02em;
   line-height: 1.12;
@@ -18243,11 +18193,11 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 /* Adaptive launch */
 #splash.has-intro { padding: 12px 22px; gap: 0; }
 #splash.has-intro > :not(.day-intro,.splash-subscription-status) { display:none !important }
-.day-intro { width:min(100%,390px); color:var(--text); font: 600 15px/1.35 system-ui,sans-serif; text-align:left; --di:var(--accent); }
+.day-intro { width:min(100%,390px); color:var(--text); font: 600 15px/1.35 var(--ui-type, "Manrope", system-ui, sans-serif); text-align:left; --di:var(--accent); }
 .di-top,.di-range { display:flex; align-items:center; justify-content:space-between; font-size:13px; color:var(--muted); }
 .di-top { margin-bottom:clamp(12px,4vh,36px) }
 .di-top strong { font:900 28px Arial; color:var(--text); letter-spacing:-2px }
-.day-intro h1,.day-intro h2,.lesson-summary h2 { font:700 24px/1.1 Georgia,serif; letter-spacing:-.025em; margin:6px 0; overflow-wrap:anywhere }
+.day-intro h1,.day-intro h2,.lesson-summary h2 { font:700 24px/1.1 var(--ui-type, "Manrope", system-ui, sans-serif); letter-spacing:-.025em; margin:6px 0; overflow-wrap:anywhere }
 .day-intro h1 { font-size:clamp(30px,8vw,40px); margin-bottom:22px }
 .di-track { display:flex; gap:6px; margin:9px 0 18px }
 .di-track i { flex:1; height:9px; border-radius:8px; background:color-mix(in srgb,var(--text) 10%,transparent) }
@@ -18260,7 +18210,7 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 .di-item strong,.di-item h2,.day-intro h1 { display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden }
 .di-item strong {margin-top:4px}
 .di-ring { position:relative; margin:0 auto 22px; width:clamp(134px,27vh,218px); aspect-ratio:1; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:14px }
-.di-ring b {font:750 clamp(44px,9vh,76px)/1.04 system-ui;letter-spacing:-.05em}
+.di-ring b {font:750 clamp(44px,9vh,76px)/1.04 var(--ui-type, "Manrope", system-ui, sans-serif);letter-spacing:-.05em}
 .di-ring svg {position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--di);stroke-width:5;transform:rotate(-90deg)}
 @media(max-height:610px){.di-top,.di-ring{margin-bottom:8px}.di-item{padding:10px}.day-intro h2{font-size:19px}.di-track{margin-bottom:6px}}
 @media(max-height:490px){.di-top,.di-track,.di-range{display:none}.di-ring{width:auto;aspect-ratio:auto;flex-direction:row;gap:8px}.di-ring svg{display:none}.di-ring b{font-size:24px}.day-intro h1{font-size:24px;margin:6px 0}}
@@ -18280,7 +18230,7 @@ body[data-cards="compact"] #schedule .card .card-body > .subject { font-size: 17
 .lv-scroll .lv-section-title {font-size:13px;letter-spacing:0;text-transform:none;margin-bottom:6px}
 .lesson-manage summary {cursor:pointer;font-weight:600;font-size:15px}
 .lesson-manage .owner-actions {display:grid;gap:6px}
-.lesson-command,.lv-scroll .lv-action,.lv-scroll .lv-chip {font:600 14px/1.3 system-ui;min-height:40px;color:var(--text);background:var(--bg);border-radius:12px;border:none;padding:9px 12px}
+.lesson-command,.lv-scroll .lv-action,.lv-scroll .lv-chip {font:600 14px/1.3 var(--ui-type, "Manrope", system-ui, sans-serif);min-height:40px;color:var(--text);background:var(--bg);border-radius:12px;border:none;padding:9px 12px}
 .lesson-command,.lv-scroll .ls-with-action .lv-action {display:flex;align-items:center;gap:10px;text-align:left}
 .lesson-command svg,.lv-scroll .lv-action svg {color:var(--accent);flex:none}
 .lv-scroll .ls-with-action .lv-action {justify-content:space-between;margin:0;padding:0;background:none}

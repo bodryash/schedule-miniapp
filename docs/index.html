@@ -40,8 +40,8 @@
         link.href = path + encodeURIComponent(window.__v);
         document.head.appendChild(link);
       }
-      resource("style.css?session=32&v=", "style");
-      resource("app.js?session=50&v=", "script");
+      resource("style.css?session=33&v=", "style");
+      resource("app.js?session=51&v=", "script");
       if (!window.fetch || !window.AbortController) return;
       request("data/tenants.json", 4800);
       var faculty = prefs.tenant || "msu-fgp";
@@ -55,7 +55,7 @@
   <link rel="preload" href="fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/manrope-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <!-- До загрузки приложения запрашиваем только выбранные шрифты даты и цифр.
-       Сами @font-face заданы один раз в style.css с font-display: swap. -->
+       Основной шрифт объявлен сразу в документе, без поздней замены. -->
   <script>
     (function () {
       var head = "modern", digits = "modern";
@@ -74,7 +74,7 @@
         document.head.appendChild(link);
       }
       if (head === "tall") { preload("oswald-cyr"); preload("oswald-latin"); }
-      if (digits === "tall") preload("bebas-neue");
+      if (digits === "tall" && head !== "tall") preload("oswald-latin");
       if (head === "pixel") preload("pixelify-cyr");
       if (head === "pixel" || digits === "pixel") preload("pixelify");
     })();
@@ -308,8 +308,8 @@
     @media (prefers-reduced-motion: reduce) { .hw-art, .hw-flame, .hw-bat { animation: none; } }
     .splash-hello-wish { margin-top: 6px; font-size: 14px; font-weight: 400; opacity: 0.6; }
     /* Слова приветствия выезжают по одному — с первого кадра, до стилей приложения. */
-    @font-face { font-family: "Manrope"; src: url("fonts/manrope-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-    @font-face { font-family: "Manrope"; src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+    @font-face { font-family: "Manrope"; src: url("fonts/manrope-cyrillic-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: optional; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+    @font-face { font-family: "Manrope"; src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: optional; unicode-range: U+0000-00FF, U+2000-206F; }
     .splash-exam-sub {
       margin-top: 4px;
       font-size: 13px;
@@ -364,12 +364,12 @@
     window.__cssReady = new Promise(function (resolve) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
-      link.href = "style.css?session=32&v=" + encodeURIComponent(window.__v);
+      link.href = "style.css?session=33&v=" + encodeURIComponent(window.__v);
       link.onload = function () { resolve(true); };
       link.onerror = function () {
         // При частичном обновлении один раз запрашиваем стили заново.
         link.onerror = function () { resolve(false); };
-        link.href = "style.css?session=32&v=" + Date.now();
+        link.href = "style.css?session=33&v=" + Date.now();
       };
       document.head.appendChild(link);
     });
@@ -387,7 +387,7 @@
   <link rel="stylesheet" href="themes/session.css?v=13">
   <link rel="stylesheet" href="language.css?v=1">
   <link rel="stylesheet" href="agenda.css?v=3">
-  <link rel="stylesheet" href="finish.css?v=8">
+  <link rel="stylesheet" href="finish.css?v=9">
   <style>
     @media (min-width: 1100px) and (hover: hover) and (pointer: fine) {
       #tabs :is(.tab, .web-settings) {
@@ -412,8 +412,13 @@
 <style>
     #splash.intro-pending > :not(.splash-subscription-status) {display:none!important}
     #splash.intro-pending {transition:none;animation:none}
-    #splash[data-wait]::after {content:attr(data-wait);font:500 15px system-ui;color:var(--text);opacity:.7}
-    #splash[data-wait]:has(.splash-subscription-status)::after {content:none}
+    #splash.intro-pending:not(:has(.splash-subscription-status))::after {
+      content:"";width:7px;height:7px;border-radius:50%;background:currentColor;
+      box-shadow:-14px 0 currentColor,14px 0 currentColor;opacity:0;
+      animation:loading-dots 920ms ease-in-out 380ms infinite alternate;
+    }
+    @keyframes loading-dots {from{opacity:0}to{opacity:.6}}
+    @media(prefers-reduced-motion:reduce){#splash.intro-pending:not(:has(.splash-subscription-status))::after{animation:none;opacity:.5}}
     /* Кнопка должна работать и при недоступном файле стилей. */
     #error:not([hidden]) {
       max-width: 24rem; margin: 24vh auto 0; padding: 24px;
@@ -1063,8 +1068,8 @@
 
   <script>
     document.write('<scr' + 'ipt src="data/fgp-session-2026.js?rev=21&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
-    document.write('<link rel="stylesheet" href="recap.css?rev=3&v=' + encodeURIComponent(window.__v) + '"><scr' + 'ipt src="recap.js?season=2&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
-    document.write('<scr' + 'ipt src="app.js?session=50&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
+    document.write('<link rel="stylesheet" href="recap.css?rev=3&v=' + encodeURIComponent(window.__v) + '"><scr' + 'ipt src="recap.js?season=3&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="app.js?session=51&v=' + encodeURIComponent(window.__v) + '"><\/scr' + 'ipt>');
   </script>
   <script>
     // Если сам файл приложения не загрузился, его обработчик ошибки

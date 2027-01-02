@@ -24,7 +24,7 @@
   };
   const POST_MAX = 600;
   const REPLY_MAX = 300;
-  const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+  const EASE = "cubic-bezier(.2,.76,.22,1)";
   const REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const POLL_MS = 25000;
 
@@ -668,9 +668,10 @@
     attachBackButton();
     if (!REDUCED && !opts.instant && S.root.animate) {
       const a = S.slideAnim = S.root.animate(
-        [previousFrame || {transform:"translate3d(100%,0,0)"}, {transform:"translate3d(0,0,0)"}],
-        {duration:265, easing:"cubic-bezier(.22,.72,.16,1)"}
+        [previousFrame || {transform:"translate3d(64px,0,0)",opacity:.05}, {transform:"translate3d(0,0,0)",opacity:1}],
+        {duration:265, easing:EASE, fill:"both"}
       );
+      if (document.timeline?.currentTime != null) a.startTime = document.timeline.currentTime;
       a.onfinish = () => { if (S.slideAnim === a) cancelForumTransition(); };
     }
     // Back and anonymous placeholders stay available during the maintenance check.
@@ -691,7 +692,7 @@
     S.checking = false;
     S.root.classList.remove("is-checking");
     S.root.removeAttribute("aria-busy");
-    if (!REDUCED && !opts.instant && !cached) {
+    if (!REDUCED && !opts.instant && !cached && !S.slideAnim) {
       animate(S.scroll, [{opacity:.48}, {opacity:1}], {duration:135, easing:"ease-out"});
     }
     startPolling();
@@ -706,7 +707,8 @@
   }
 
   function forumFrame() {
-    return {transform:getComputedStyle(S.root).transform};
+    const style = getComputedStyle(S.root);
+    return {transform:style.transform,opacity:Number(style.opacity)};
   }
 
   function cancelForumTransition() {
@@ -717,7 +719,7 @@
 
   function closeForum({ instant = false, under = false } = {}) {
     if (!S.open) return;
-    const frame = S.slideAnim ? forumFrame() : {transform:"translate3d(0,0,0)"};
+    const frame = forumFrame();
     S.open = false;
     ++S.token;
     S.loading = false;
@@ -738,10 +740,13 @@
       cancelForumTransition();
     };
     if (instant || REDUCED || !S.root.animate) return done();
+    const left = frame.transform.startsWith("matrix") && window.DOMMatrixReadOnly
+      ? new DOMMatrixReadOnly(frame.transform).m41 : 0;
     const a = S.slideAnim = S.root.animate(
-      [frame, {transform:"translate3d(100%,0,0)"}],
-      {duration:215, easing:"cubic-bezier(.32,.02,.42,1)", fill:"forwards"}
+      [frame, {transform:`translate3d(${left + 64}px,0,0)`,opacity:0}],
+      {duration:205, easing:"cubic-bezier(.38,.04,.68,.94)", fill:"both"}
     );
+    if (document.timeline?.currentTime != null) a.startTime = document.timeline.currentTime;
     const end = () => { if (!S.open && S.slideAnim === a) done(); };
     a.onfinish = end;
     S.slideGuard = setTimeout(end,420);
@@ -1736,62 +1741,79 @@
 
   function wireEdgeSwipe(page, { onPop, under, dim, isOpen, thread }) {
     const mover = thread ? page : S.root;
-    let id = null, x0, y0, t0, width, dx, locked, frame = 0, settling = false;
-    const draw = () => {
-      frame = 0;
-      mover.style.transform = `translate3d(${dx}px,0,0)`;
-      const left = 1 - dx / width;
-      if (under) under.style.transform = `translate3d(${-22 * left}%,0,0)`;
-      if (dim) dim.style.opacity = String(.14 * left);
-    };
+    let id = null, x0, y0, width, dx, locked, lastAt, lastX, speed;
+    let generation = 0, pending = 0;
+    const layers = [mover,under,dim].filter(Boolean);
+    function reset() {
+      clearTimeout(pending);
+      ++generation;
+      for (const layer of layers) {
+        layer.style.transition = "none";
+        if (layer === dim) layer.style.opacity = "";
+        else layer.style.transform = "";
+      }
+      mover.style.opacity = mover.style.willChange = "";
+      const run = generation;
+      requestAnimationFrame(() => {
+        if (generation === run) for (const layer of layers) layer.style.transition = "";
+      });
+    }
     mover.addEventListener("pointerdown", e => {
-      if (id !== null || settling || !isOpen() || !e.isPrimary || e.button !== 0) return;
+      if (id !== null || !isOpen() || !e.isPrimary || e.button !== 0) return;
       if (e.target.closest("textarea,input,select,[contenteditable=true],.fm-photo-full,.sheet-backdrop")) return;
       if (Object.values(S.sheets).some(sheet => sheet?.isOpen)) return;
       id = e.pointerId;
-      x0 = e.clientX;
+      lastX = x0 = e.clientX;
       y0 = e.clientY;
-      t0 = performance.now();
+      lastAt = performance.now();
       locked = false;
-      dx = 0;
+      speed = dx = 0;
     });
     mover.addEventListener("pointermove", e => {
       if (e.pointerId !== id) return;
-      const x = e.clientX - x0, y = Math.abs(e.clientY - y0);
+      const x = e.clientX-x0, y = Math.abs(e.clientY-y0);
       if (!locked) {
-        if ((y > 6 && y * 1.35 > x) || x < -7 || !isOpen()) { id = null; return; }
-        if (x < 9 || x < y * 1.35) return;
+        if ((y > 6 && y*1.35 > x) || x < -7 || !isOpen()) { id=null; return; }
+        if (x < 9 || x < y*1.35) return;
+        // Interrupt a settling gesture at its exact presentation position.
+        const css = getComputedStyle(mover);
+        const pos = css.transform.startsWith("matrix") && window.DOMMatrixReadOnly
+          ? new DOMMatrixReadOnly(css.transform).m41 : 0;
+        const alpha = Number(css.opacity);
         width = mover.clientWidth || 1;
-        if (!thread && S.slideAnim) {
-          const pos = mover.getBoundingClientRect().left;
-          cancelForumTransition();
-          x0 -= Math.max(0, pos);
-        }
+        clearTimeout(pending);
+        ++generation;
+        if (!thread) cancelForumTransition();
+        x0 += 9 - Math.max(0,pos);
         locked = true;
-        try { mover.setPointerCapture(id); } catch { /* already released */ }
-        mover.style.transition = "none";
-        if (under) under.style.transition = "none";
-        if (dim) dim.style.transition = "none";
+        try { mover.setPointerCapture(id); } catch {}
+        for (const layer of layers) layer.style.transition = "none";
         mover.style.willChange = "transform";
+        if (alpha < 1) {
+          mover.style.transition = REDUCED ? "none" : "opacity 135ms ease-out";
+          mover.style.opacity = "1";
+        }
       }
-      dx = clamp(e.clientX - x0, 0, width);
-      if (!frame) frame = requestAnimationFrame(draw);
+      const now = performance.now();
+      speed = speed*.35 + .65*(e.clientX-lastX)/Math.max(5,now-lastAt);
+      lastAt = now;
+      lastX = e.clientX;
+      dx = clamp(e.clientX-x0,0,width);
+      mover.style.transform = `translate3d(${dx}px,0,0)`;
+      const left = 1-dx/width;
+      if (under) under.style.transform = `translate3d(${-22*left}%,0,0)`;
+      if (dim) dim.style.opacity = String(.14*left);
     });
     const finish = e => {
-      // Touch starts with implicit capture on the post or icon. Taking it
-      // onto the whole page fires a bubbling loss from that child.
       if (e.type === "lostpointercapture" && e.target !== mover) return;
       if (e.pointerId !== id) return;
       id = null;
       if (!locked) return;
       locked = false;
-      cancelAnimationFrame(frame);
-      frame = 0;
-      const velocity = dx / Math.max(1, performance.now() - t0);
-      const pop = e.type === "pointerup" && (dx > width * .31 || (dx > 45 && velocity > .55));
-      const duration = REDUCED ? 0 : Math.round(125 + 115 * (pop ? 1 - dx/width : dx/width));
+      const velocity = performance.now()-lastAt < 85 ? clamp(speed,-1,1) : 0;
+      const pop = e.type === "pointerup" && dx > 30 && dx + velocity*115 > width*.31;
+      const duration = REDUCED ? 0 : Math.round(125 + 115*(pop ? 1-dx/width : dx/width));
       const transition = `transform ${duration}ms ${EASE}`;
-      settling = true;
       mover.style.transition = transition;
       mover.style.transform = pop ? "translate3d(100%,0,0)" : "translate3d(0,0,0)";
       if (under) {
@@ -1804,23 +1826,18 @@
       }
       if (pop) haptic("light");
       const token = thread ? T.token : forumVisit;
+      const run = ++generation;
       const complete = () => {
+        if (generation !== run) return;
         if (pop && isOpen() && (thread ? token === T.token : token === forumVisit)) onPop({instant:true});
-        for (const layer of [mover,under,dim]) {
-          if (!layer) continue;
-          layer.style.transition = "none";
-          if (layer === dim) layer.style.opacity = "";
-          else layer.style.transform = "";
-        }
-        mover.style.willChange = "";
-        requestAnimationFrame(() => {
-          settling = false;
-          for (const layer of [mover,under,dim]) if (layer) layer.style.transition = "";
-        });
+        reset();
       };
-      setTimeout(complete, duration);
+      if (!duration) return complete();
+      pending = setTimeout(complete,duration+92);
+      const movement = mover.getAnimations?.().find(a => a.transitionProperty === "transform");
+      movement?.finished.then(complete,()=>{});
     };
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) mover.addEventListener(type, finish);
+    for (const type of ["pointerup","pointercancel","lostpointercapture"]) mover.addEventListener(type,finish);
   }
 
   /* ---------- Клавиатура ---------- */

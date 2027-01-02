@@ -3270,8 +3270,8 @@ function weekPush(direction, render, fromShift = 0) {
   if (range && range.textContent !== before) {
     range.animate(
       [
-        { transform: `translateY(${direction * 55}%)`, opacity: 0, filter: "blur(3px)" },
-        { transform: "none", opacity: 1, filter: "none" },
+        { transform: `translateY(${direction * 55}%)`, opacity: 0 },
+        { transform: "none", opacity: 1 },
       ],
       { duration, easing: ease }
     );
@@ -3308,7 +3308,7 @@ function initWeekSwipe() {
     // Дальше двух недель листать некуда — сопротивление на краю.
     // После «Следующей» дальше — «Месяц», из месяца назад — «Следующая».
     const edge = weekMode === "month" ? dx < 0 : (dx > 0 && selectedWeek <= -WEEKS_BACK);
-    shift = edge ? dx * 0.25 : dx;
+    shift = edge ? dx / (2 + Math.abs(dx)/80) : dx;
     body.style.transform = `translateX(${shift.toFixed(1)}px)`;
   });
   const finish = (event) => {
@@ -3320,7 +3320,8 @@ function initWeekSwipe() {
     const far = Math.abs(shift) > body.clientWidth * SWIPE_DISTANCE;
     const target = selectedWeek + (shift < 0 ? 1 : -1);
     body.style.transition = "";
-    if (far || velocity > SWIPE_VELOCITY) {
+    const commit = event.type === "pointerup" && (far || Math.abs(shift)>30 && velocity > SWIPE_VELOCITY);
+    if (commit) {
       // «Следующая» → свайп влево → «Месяц»; из «Месяца» свайп вправо → «Следующая».
       if (weekMode === "week" && shift < 0 && target >= NEAR_WEEKS) {
         body.style.transform = "";
@@ -3336,13 +3337,14 @@ function initWeekSwipe() {
         return morphWeek(false);
       }
     }
-    if ((far || velocity > SWIPE_VELOCITY) && target >= -WEEKS_BACK && target < NEAR_WEEKS) {
+    if (commit && target >= -WEEKS_BACK && target < NEAR_WEEKS) {
       const from = shift;
       body.style.transform = "";
       switchWeek(target, from);
       return;
     }
-    body.style.transition = "transform 260ms cubic-bezier(0.22, 0.8, 0.28, 1)";
+    if (reduceMotion()) { body.style.transform = ""; return; }
+    body.style.transition = "transform 240ms var(--touch-ease)";
     body.style.transform = "translateX(0)";
     body.addEventListener("transitionend", () => (body.style.transition = ""), { once: true });
   };
@@ -3356,7 +3358,7 @@ function morphWeek(toMonth) {
   if (!body?.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return showWeek();
   body.getAnimations().forEach((a) => a.cancel());
   const out = body.animate(
-    [{ opacity: 1, transform: "none" }, { opacity: 0, filter: "blur(1.6px)", transform: `scale(${toMonth ? 0.975 : 1.02})` }],
+    [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `scale(${toMonth ? 0.975 : 1.02})` }],
     { duration: 150, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }
   );
   out.onfinish = () => {
@@ -3364,7 +3366,7 @@ function morphWeek(toMonth) {
     out.cancel();
     body.animate(
       [
-        { opacity: .18, filter:"blur(1.65px)", transform: `translate3d(0,${toMonth ? 11 : -9}px,0) scale(${toMonth ? 1.012 : 0.99})` },
+        { opacity: .18, transform: `translate3d(0,${toMonth ? 11 : -9}px,0) scale(${toMonth ? 1.012 : 0.99})` },
         { opacity: 1, transform: "none" },
       ],
       { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
@@ -6724,7 +6726,7 @@ function fillDigits() {
         }
         document.body.dataset[pick.attr] = id;
         fillDigits();
-        pickDayFonts();
+        prepareDayFonts()?.then(refitDate);
         refitDate();
       });
       row.append(chip);
@@ -8070,8 +8072,8 @@ function renderMonth(group) {
     (active.disabled ? buttons[step < 0 ? 1 : 0] : active).focus({ preventScroll: true });
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       updated.querySelector(".mgrid").animate([
-        { opacity: 0.44, transform: `translate3d(${step * 14}px,0,0)`, filter:"blur(1.65px)" },
-        { opacity: 1, transform: "translate3d(0,0,0)", filter:"blur(0px)" },
+        { opacity: 0.44, transform: `translate3d(${step * 14}px,0,0)` },
+        { opacity: 1, transform: "translate3d(0,0,0)" },
       ], { duration: 310, easing: glideEase });
     }
   };
@@ -9628,8 +9630,8 @@ const VIEW_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 // Раскрытие — с лёгкой пружиной на финише, как в iOS; закрытие — мягкое,
 // без отскока: окно втягивается обратно в карточку.
 const OPEN_EASE = "cubic-bezier(.18,.76,.23,1)";
-const OPEN_MS = 385;
-const CLOSE_MS = 295;
+const OPEN_MS = 320;
+const CLOSE_MS = 240;
 const PANEL_RADIUS = 26;
 
 /** Прямоугольник окна: отступы от краёв экрана. */
@@ -9911,8 +9913,8 @@ function openLessonView(card) {
   const timing = { duration: OPEN_MS, easing: OPEN_EASE };
   const fly = head.animate(
     [
-      { transform: `translate3d(${r.left - s.left}px, ${r.top - s.top}px, 0)`, opacity: .6, filter: "blur(1.8px)" },
-      { transform: "translate3d(0,0,0)", opacity: 1, filter: "blur(0px)" }
+      { transform: `translate3d(${r.left - s.left}px, ${r.top - s.top}px, 0)`, opacity: .6 },
+      { transform: "translate3d(0,0,0)", opacity: 1 }
     ],
     timing
   );
@@ -9923,13 +9925,12 @@ function openLessonView(card) {
   surface.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS * 0.35, easing: "ease-out", fill: "backwards" });
   dim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS * 0.7, easing: "ease-out" });
   for (const [i, part] of [bar, rest].entries()) {
-    // The long scroll surface stays on the compositor. Only the small toolbar softens.
     part.animate([
-      { opacity: 0, transform: "translate3d(0,14px,0)", ...(part === bar ? {filter:"blur(1.8px)"} : {}) },
-      { opacity: 1, transform: "translate3d(0,0,0)", ...(part === bar ? {filter:"blur(0px)"} : {}) }
+      { opacity: 0, transform: "translate3d(0,14px,0)" },
+      { opacity: 1, transform: "translate3d(0,0,0)" }
     ], {
-      duration: 300,
-      delay: 52 + i * 36,
+      duration: 245,
+      delay: 38 + i * 32,
       easing: glideEase,
       fill: "backwards",
     });
@@ -10065,7 +10066,6 @@ function closeLessonView(instant = false) {
     { transform: `translateY(${offset}px)`, opacity: 1 },
     { transform: `translateY(${offset + travel}px) scale(.965)`, opacity: 0 }
   ], { ...timing, duration: 205 });
-  head.animate([{filter:"blur(0px)"}, {filter:"blur(2px)"}], {...timing, duration:190});
   if (detached) {
     Object.assign(head.style, { left: floating.left + "px", top: floating.top + "px" });
     head.animate([{ opacity: alpha }, { opacity: 0 }], { ...timing, duration: 150 });
@@ -11268,6 +11268,8 @@ function flowTab(bar, drop, from, to) {
     const label = to.button.querySelector("span:not(.tab-icon)");
     if (label) motions.push(label.animate([{opacity:0,translate:"0 2px"},{opacity:1,translate:"0 0"}],
       {delay:Math.abs(from.x-to.x) > reach*.65 ? 122 : 97,duration:134,easing:"ease-out",fill:"backwards"}));
+    const stamp = document.timeline?.currentTime;
+    if (stamp != null) for (const animation of motions) animation.startTime = stamp;
     move.finished.then(clear,clear);
   } catch { clear(); }
 }
@@ -11599,7 +11601,7 @@ let pendingLabel = 0;
 function dayFonts() {
   const { head, digits } = document.body.dataset;
   const title = head === "modern" ? "Manrope" : head === "tall" ? "Oswald" : head === "pixel" ? "Pixelify Sans" : "";
-  const numbers = digits === "modern" ? "Manrope" : digits === "tall" ? "Bebas Neue" : digits === "pixel" ? "Pixelify Sans" : "";
+  const numbers = digits === "modern" ? "Manrope" : digits === "tall" ? "Oswald" : digits === "pixel" ? "Pixelify Sans" : "";
   return [
     [els.dateLabel, "font-family", title && '600 32px "' + title + '"', FULL_DATE.format(dateOfDay(selectedDay))],
     [els.schedule, "--digits", numbers && '400 24px "' + numbers + '"', "01:23"]
@@ -11611,18 +11613,6 @@ function prepareDayFonts() {
   return Promise.all(dayFonts().map(([, , face, text]) =>
     face && document.fonts.load(face, text).catch(() => {})
   ));
-}
-
-function pickDayFonts() {
-  if (!document.fonts?.check) return;
-  for (const [node, prop, face, text] of dayFonts()) {
-    if (!node || node === els.dateLabel) continue;
-    if (face && !document.fonts.check(face, text)) {
-      node.style.setProperty(prop, "system-ui, -apple-system, sans-serif");
-    } else {
-      node.style.removeProperty(prop);
-    }
-  }
 }
 
 function fitDateLabel(text) {
@@ -11648,14 +11638,11 @@ document.fonts?.ready.then(refitDate);
 document.fonts?.addEventListener?.("loadingdone", refitDate);
 
 let ribbonMotion;
-function animateDayHeaderIn(node, direction) {
-  return node.animate(
-    [
-      { transform: `translate3d(${18 * direction}px,0,0)`, opacity: .05, filter: "blur(2.8px)" },
-      { transform: "translateX(0)", opacity: 1, filter: "blur(0)" },
-    ],
-    { duration: 245, delay: 38, easing: glideEase, fill: "backwards" }
-  );
+function animateDayHeaderIn(node, direction, interrupted = false) {
+  return node.animate([
+    { transform: `translate3d(${(interrupted ? 8 : 15) * direction}px,0,0)`, opacity: interrupted ? .3 : .05 },
+    { transform: "translate3d(0,0,0)", opacity: 1 }
+  ], {duration:interrupted ? 205 : 245, delay:interrupted ? 0 : 32, easing:glideEase, fill:"backwards"});
 }
 
 function setDateLabel(text, direction) {
@@ -11665,8 +11652,10 @@ function setDateLabel(text, direction) {
   // из них текст давал три даты разом.
   const from = label.dataset.target || label.textContent;
   if (from === text) return;
+  const moving = label.querySelector(".date-new");
+  const pose = moving && getComputedStyle(moving);
+  const current = pose && {opacity:Number(pose.opacity), transform:pose.transform};
   const previousSize = direction && from && document.body.dataset.head==="modern" ? getComputedStyle(label).fontSize : null;
-  pickDayFonts();
   label.dataset.target = text;
   fitDateLabel(text);
   // Прошлый переход не доиграл — обрываем его, чтобы надписи не копились.
@@ -11682,15 +11671,11 @@ function setDateLabel(text, direction) {
   if(previousSize)old.style.setProperty("font-size",previousSize,"important");
   const fresh = el("span", "date-new", text);
   label.replaceChildren(old, fresh);
-  const shift = 15 * direction;
-  old.animate(
-    [
-      { transform: "translateX(0)", opacity: 1, filter: "blur(0)" },
-      { transform: `translate3d(${-shift}px,0,0)`, opacity: 0, filter: "blur(2.3px)" },
-    ],
-    { duration: 138, easing: "cubic-bezier(.35,.12,.7,.75)", fill: "forwards" }
-  );
-  animateDayHeaderIn(fresh, direction)
+  old.animate([
+    current || {transform:"translate3d(0,0,0)",opacity:1},
+    {transform:`translate3d(${-15*direction}px,0,0)`,opacity:0}
+  ], {duration:135,easing:"ease-in",fill:"forwards"});
+  animateDayHeaderIn(fresh, direction, !!moving)
     .finished.catch(() => {})
     .finally(() => {
       if (label.contains(fresh)) label.textContent = text;
@@ -11742,8 +11727,9 @@ function showSchedule() {
     renderRibbon();
     const ribbon = document.getElementById("ribbon");
     if (ribbon) {
+      const changing = ribbonMotion?.playState === "running";
       ribbonMotion?.cancel();
-      if (!ribbon.hidden) ribbonMotion = animateDayHeaderIn(ribbon, direction);
+      if (!ribbon.hidden) ribbonMotion = animateDayHeaderIn(ribbon, direction, changing);
     }
   }
   renderSeason();
@@ -11833,7 +11819,16 @@ function placeDayDrop(rebuild = true, old = null) {
   const w = active.offsetWidth, h = active.offsetHeight;
   // Read all day positions before changing the moving indicator.
   if (rebuild) {
+    // The month sits above the clip and is never cloned into the moving drop.
+    const labels = [];
     const ghosts = [...els.days.querySelectorAll(":scope > .day")].map((tile) => {
+      if (tile.dataset.month) {
+        const badge = el("span","day-month",tile.dataset.month);
+        badge.setAttribute("aria-hidden","true");
+        badge.style.left = (tile.offsetLeft + tile.offsetWidth / 2) + "px";
+        badge.style.top = tile.offsetTop + "px";
+        labels.push(badge);
+      }
       const ghost = tile.cloneNode(true);
       // Копия — не выбранный день: искать его должны только среди настоящих.
       ghost.classList.remove("active");
@@ -11845,6 +11840,8 @@ function placeDayDrop(rebuild = true, old = null) {
       return ghost;
     });
     dayDropInner.replaceChildren(...ghosts);
+    els.days.querySelectorAll(":scope > .day-month").forEach(badge=>badge.remove());
+    els.days.append(...labels);
   }
   if (!rebuild) flowDay(old,active,x,y,w,h);
   dayDrop.style.width = w + "px";
@@ -11993,7 +11990,10 @@ function renderDays() {
       btn.append(el("span", "day-name", DAYS[day - 1]), el("span", "day-num", String(date.getDate())));
       // Отдельной строки с месяцем над днями нет (он есть в дате шапки) —
       // над плиткой первого числа маленькая метка месяца: «дек».
-      if (date.getDate() === 1) btn.append(el("span", "day-month", date.toLocaleDateString(LOCALE || "ru-RU", { month: "short" }).replace(".", "")));
+      if (date.getDate() === 1) {
+        btn.dataset.month = LANG === "ru" ? "янв фев мар апр май июн июл авг сен окт ноя дек".split(" ")[date.getMonth()]
+          : date.toLocaleDateString(LOCALE || "ru-RU", {month:"short"}).replace(".", "");
+      }
       // Точки под числом — ровно столько, сколько пар в этот день, как на
       // заставке. Раньше больше четырёх не рисовали, и в пятипарный день
       // точки под датой и на заставке расходились.
@@ -12117,52 +12117,40 @@ function cardSlots(card) {
   return (card.dataset.slots || card.dataset.slot || "").split(",").filter(Boolean).map(Number);
 }
 
-// Свободный день: вместо сухого «Пар нет» — фраза, своя на каждую дату.
-// Листаешь туда-обратно — она не меняется, в другой день — другая.
-// Подписи свободного дня — без привязки к вузу: приложением пользуются
-// студенты разных городов. Своя подборка для воскресенья.
-const FREE_DAYS = [
-  ["😴", "Пар нет", "Будильник сегодня можно не ставить"],
-  ["☕", "Пар нет", "Кофе без спешки — лучшее начало дня"],
-  ["📚", "Пар нет", "Хороший день, чтобы закрыть хвосты"],
-  ["🎮", "Пар нет", "Официально можно отдохнуть"],
-  ["🍕", "Пар нет", "Повод собраться с друзьями"],
-  ["🧘", "Пар нет", "Выдохните — день свободен"],
-  ["🌙", "Пар нет", "Можно выспаться за всю неделю"],
-  ["🎧", "Пар нет", "Время для своих дел и любимой музыки"],
-  ["🌴", "Пар нет", "Вайс-Сити сам себя не исследует — GTA VI ждёт"],
-  ["🚗", "Пар нет", "Идеальный день прокатиться по Леониде в GTA VI"],
-  ["🏋️", "Пар нет", "Пар нет, а день ног никто не отменял"],
-  ["🎸", "Пар нет", "Самое время разобрать на гитаре тот самый рифф"],
-  ["🃏", "Пар нет", "Сегодня пары только в покере"],
-];
-
-const SUNDAYS = [
-  ["☀️", "Воскресенье", "Пар нет — день целиком ваш"],
-  ["🛌", "Воскресенье", "Выспаться и никуда не спешить"],
-  ["🍳", "Воскресенье", "Поздний завтрак — законная традиция"],
-  ["🚶", "Воскресенье", "Погулять, пока неделя не началась"],
-  ["🎬", "Воскресенье", "Фильм, сериал или книга — выбирайте"],
-  ["🌴", "Воскресенье", "Пары подождут, а Вайс-Сити — нет. GTA VI?"],
-  ["🏋️", "Воскресенье", "Воскресный план — в зал, а потом в душ и за пиццей"],
-  ["🎸", "Воскресенье", "Гитара уже неделю ждёт своего соло"],
-  ["♠️", "Воскресенье", "Собирайте друзей на покер — фишки с вас"],
-];
-
-/** Значок, заголовок и подпись свободного дня; у одной даты — всегда одни. */
-const PLANNER_FREE = [
-  ["🗓", "Свободный день", "Добавьте дело кнопкой ниже"],
-  ["☕", "Свободный день", "Ничего не запланировано — можно выдохнуть"],
-  ["✨", "Свободный день", "Самое время что-нибудь запланировать"],
-  ["🎧", "Свободный день", "Время для себя"],
+// Stable across reloads and time zones. Sundays cycle through all entries too.
+const freeDayNotes = [
+  ["🎸", ["Сегодня вместо пар — пара аккордов", "Two chords instead of two classes", "今天不上课，来弹两个和弦", "오늘은 수업 대신 코드 두 개"],
+    ["Сыграю ещё разок. Соседи, простите.", "One more take. Sorry, neighbours.", "再弹一遍。邻居们，抱歉啦。", "한 번만 더 칠게요. 이웃분들 미안해요."]],
+  ["🏎️", ["Gran Turismo. Один круг и спать", "Gran Turismo. One lap, then bed", "跑一圈《GT赛车》就睡", "그란 투리스모 한 바퀴만 돌고 자자"],
+    ["Минус три десятых. Теперь точно спать.", "Three tenths faster. Now I can sleep.", "快了零点三秒。这下真睡了。", "0.3초 단축. 이제 진짜 잔다."]],
+  ["🏋️", ["Сегодня по плану только жим", "Just bench presses on the timetable", "今天的课表上只有卧推", "오늘 시간표엔 벤치프레스만"],
+    ["Разминочный подход тоже считаю.", "I count the warm-up set too.", "热身那组我也算。", "워밍업도 한 세트로 쳐줘."]],
+  ["🌴", ["До Вайс-Сити без пересадок. GTA VI?", "Nonstop to Vice City. GTA VI?", "直达罪恶都市。来玩 GTA VI 吗？", "바이스 시티 직행. GTA VI 한 판?"],
+    ["Я тут вообще-то ради радио в машине.", "Honestly, I’m here for the car radio.", "其实我是来听车载电台的。", "사실 차에서 라디오 들으려고 켰어."]],
+  ["♠️", ["Пара тузов вместо первой пары", "A pair of aces beats an early class", "早八换成一对 A", "1교시 대신 에이스 한 쌍"],
+    ["Я не блефую. Пар правда нет.", "I’m not bluffing. You really are free.", "没诈你，今天真有空。", "블러핑 아니야. 오늘 진짜 쉬는 날이야."]],
+  ["🍃", ["Куда ветер дует? На Цусиму", "Which way is the wind blowing? Tsushima", "风往哪儿吹？对马岛", "바람이 부는 곳은? 쓰시마섬"],
+    ["В Ghost of Tsushima я опять пошёл за лисой.", "I followed the fox again in Ghost of Tsushima.", "玩《对马岛之魂》时，我又跟着狐狸走了。", "고스트 오브 쓰시마에서 또 여우 따라갔어."]],
+  ["🎮", ["Второй геймпад заряжен. Зови друга", "Second controller charged. Bring a friend", "第二个手柄充好了，叫上朋友吧", "두 번째 패드 충전 완료. 친구를 불러 봐"],
+    ["В It Takes Two я отвечаю за падения.", "In It Takes Two, I handle the falling.", "玩《双人成行》，我负责掉下去。", "잇 테이크 투에서 떨어지는 건 내 담당."]],
+  ["🎧", ["Свободное окно на целый альбом", "A break long enough for a whole album", "今天有空听完一整张专辑", "앨범 한 장 다 들을 시간"],
+    ["На слух уже подобрал. Осталось научиться играть.", "Figured it out by ear. Now I just need to play it.", "听出和弦了，就差学会弹了。", "귀로 코드는 땄어. 이제 연주만 배우면 돼."]],
+  ["⚽", ["Два тайма в EA FC вместо лекции", "Two halves of EA FC instead of a lecture", "今天不听课，踢一场 EA FC", "강의 대신 EA FC 한 경기"],
+    ["Геймпад исправен. Проверял после каждого гола.", "Controller works. I checked after every goal.", "手柄没坏。每丢一球我都检查了。", "패드는 멀쩡해. 실점할 때마다 확인했어."]],
+  ["🥤", ["День ног. Лифт обратно работает?", "Leg day. Is the lift working?", "练腿日。回去能坐电梯吗？", "하체 하는 날. 엘리베이터 되지?"],
+    ["Завтра спускаюсь по лестнице боком.", "Tomorrow I’ll walk downstairs sideways.", "明天只能侧着身子下楼了。", "내일은 옆으로 계단 내려가야겠다."]],
+  ["🃏", ["Собирай друзей. Сегодня покер", "Get everyone together for poker", "叫上朋友，今晚打扑克", "친구들 모여라. 오늘은 포커다"],
+    ["Мой покерфейс продержался до раздачи.", "My poker face lasted until the deal.", "牌一发，我就绷不住了。", "카드 받자마자 표정 관리 실패."]],
+  ["🔋", ["PS5 в режиме покоя. Ты тоже", "PS5 in rest mode. You too", "PS5 休眠了，你也歇会儿", "PS5도 너도 대기 모드"],
+    ["Сохраниться и выйти — тоже план.", "Save and quit counts as a plan.", "存档退出也算计划。", "저장하고 종료하는 것도 계획이야."]]
 ];
 
 function freeDayPhrase(date) {
+  const day = Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
+  const [emoji,line,extra] = freeDayNotes[day % freeDayNotes.length];
   const holiday = window.WinterRecap?.phrase(date);
-  if (holiday) return holiday;
-  const list = prefs.planner ? PLANNER_FREE : date.getDay() === 0 ? SUNDAYS : FREE_DAYS;
-  const [emoji, title, caption] = list[(date.getDate() * 7 + date.getMonth()) % list.length];
-  return [emoji, t(title), t(caption)];
+  const title = prefs.planner ? "Свободный день" : date.getDay() === 0 ? "Воскресенье" : "Пар нет";
+  return [...(holiday || [emoji,t(title),dashboardCopy(...line)]), dashboardCopy(...extra)];
 }
 
 function renderFreeDay() {
@@ -12171,14 +12159,29 @@ function renderFreeDay() {
   // один раз, когда заставка уйдёт (иначе она мелькала дважды).
   if (els.splash?.isConnected && !els.splash.classList.contains("splash--gone")) node.classList.add("free-day--pre");
   const date = dateOfDay(selectedDay);
-  const [emoji, title, line] = freeDayPhrase(date);
+  const [emoji, title, line, secret] = freeDayPhrase(date);
   // Значок, подпись и действие входят вместе с небольшим сдвигом во времени.
-  const stage = el("div", "free-day-stage");
-  stage.append(el("span", "free-day-halo"));
-  stage.append(el("div", "free-day-emoji", emoji));
+  const stage = el("button", "free-day-stage");
+  stage.type = "button";
+  stage.setAttribute("aria-label",dashboardCopy("Секрет Бодряша","Bodryash’s secret","Bodryash 的小秘密","Bodryash의 비밀"));
+  stage.setAttribute("aria-pressed","false");
+  stage.append(el("span", "free-day-halo"),el("span","free-day-emoji",emoji),el("span","free-day-mark",":P"));
   node.append(stage, el("div", "free-day-title", title));
   const caption = el("div", "free-day-caption");
-  if (line) caption.append(el("div", "free-day-line", line));
+  const message = el("div", "free-day-line", line);
+  message.setAttribute("aria-live","polite");
+  caption.append(message);
+  const by = LANG === "ru" ? "Бодряш" : "Bodryash";
+  stage.addEventListener("click", () => {
+    const open = stage.getAttribute("aria-pressed") !== "true";
+    stage.setAttribute("aria-pressed", String(open));
+    haptic("light");
+    message.textContent = open ? secret : line;
+    if (open) message.append(el("span","free-day-by"," — "+by+" :P"));
+    if (reduceMotion() || !message.animate) return;
+    message.getAnimations().forEach(a => a.cancel());
+    message.animate([{opacity:.28,transform:"translate3d(0,5px,0)"},{opacity:1,transform:"none"}],{duration:205,easing:glideEase});
+  });
   const add = el("button", "free-day-add");
   add.type = "button";
   const plus = el("span", "free-day-add-plus");
@@ -12270,89 +12273,11 @@ function showScheduleDigest(group){
   panel.ontoggle=()=>haptic("select");
 }
 
-// A local preview only. No sample ever reaches visible, the sync payload or reminders.
-function canPreviewClasses() {
-  return location.hostname === "beta.bodryash.ru" &&
-    String(tg?.initDataUnsafe?.user?.id || window.__webLogin?.id) === "1144406244";
-}
-const previewKey = "schedule.owner.preview";
-let previewClasses = false;
-try { previewClasses = canPreviewClasses() && sessionStorage.getItem(previewKey) === "1"; } catch {}
-function demoLabel() {
-  return ({
-    ru:["Тестовые пары","Вернуть расписание"],
-    en:["Sample classes","My schedule"],
-    zh:["示例课程","返回课表"],
-    ko:["예시 수업","내 시간표"]
-  }[LANG] || ["Sample classes","My schedule"])[previewClasses ? 1 : 0];
-}
-function toggleClassPreview() {
-  if (!canPreviewClasses()) return;
-  previewClasses = !previewClasses;
-  try { sessionStorage.setItem(previewKey,previewClasses ? "1" : "0"); } catch {}
-  location.reload();
-}
-function previewDay() {
-  const labels = {ru:["Пример","Повторить"],en:["Preview","Replay"],zh:["预览","重播"],ko:["미리보기","다시 보기"]}[LANG];
-  const bar = el("div","preview-actions");
-  const exit = el("button","",demoLabel());
-  exit.onclick = toggleClassPreview;
-  const replay = el("button","",labels[1]);
-  replay.onclick = () => revealSchedule();
-  bar.append(el("strong","",labels[0]),replay,exit);
-  const rows = [
-    ["09:00","10:30","Английский язык","610","семинар"],
-    ["10:45","12:15","Международное право","328Б","лекция"],
-    ["13:00","14:30","Испанский язык","112Б","семинар"],
-    ["14:45","16:15","История России","635","лекция"]
-  ];
-  const cards = rows.map(([start,end,subject,room,type],i) => {
-    const entry = {start,end,subject,room,type,slot:i+1};
-    const card = renderCard([entry],new Map());
-    // Real lesson controls and “now” highlights use these data attributes.
-    for (const key of Object.keys(card.dataset)) delete card.dataset[key];
-    const button = el("button","preview-open");
-    button.type = "button";
-    button.setAttribute("aria-label",shownSubject(entry));
-    button.onclick = e => {
-      e.stopPropagation();
-      const back = el("div","sheet-backdrop");
-      back.hidden = true;
-      const pane = el("div","sheet");
-      pane.setAttribute("role","dialog");
-      pane.setAttribute("aria-modal","true");
-      const top = el("div","sheet-top");
-      const close = el("button","icon","×");
-      close.setAttribute("aria-label",t("Закрыть"));
-      top.append(el("h2","",labels[0]),close);
-      pane.append(top,el("h3","",shownSubject(entry)),el("p","",start+" – "+end+" · "+t("ауд.")+" "+room));
-      back.append(pane);
-      document.body.append(back);
-      close.onclick = () => slideSheetAway(back,()=>back.remove());
-      back.onclick = e => { if (e.target === back) close.click(); };
-      back.onkeydown = e => { if (e.key === "Escape") close.click(); };
-      presentSheet(back);
-      close.focus({preventScroll:true});
-    };
-    card.querySelector(".room-badge")?.removeAttribute("role");
-    card.append(button);
-    return card;
-  });
-  return [bar,...cards];
-}
-
 function renderLessons(group, { quiet = false } = {}) {
   window.WinterRecap?.mount(group);
   const bells = new Map(data.bells.map((b) => [b.n, b]));
   const list = ownLessonsForDay(group, selectedDay, selectedWeek);
   visible = list;
-
-  if (previewClasses && canPreviewClasses()) {
-    els.lessons.classList.add("no-cascade");
-    els.lessons.replaceChildren(...previewDay());
-    enterFrom = 0;
-    return;
-  }
 
   if (list.length === 0) {
     // Keep the same short, directional motion on empty and full days.
@@ -12438,11 +12363,11 @@ function renderLessons(group, { quiet = false } = {}) {
   placeOwn(nodes, dateOfDay(selectedDay));
 
   // Пришли листанием — новый день въезжает с той стороны, откуда его тянули.
-  const from = enterFrom * 27;
+  const from = enterFrom * 22;
   els.lessons.style.setProperty("--day-shift", `${from}px`);
   enterFrom = 0;
   els.lessons.classList.toggle("no-cascade", !from && (quiet || openingSchedule || els.splash?.isConnected));
-  // Листали — пары проявляются из размытия, как дата в шапке.
+  // Заголовок и карточки идут в одном направлении.
   els.lessons.classList.toggle("is-swap", from !== 0);
   nodes.forEach((node, i) => {
     node.style.setProperty("--i", i);
@@ -13684,8 +13609,8 @@ function prepareForum() {
     document.head.append(asset);
   });
   forumAssets = Promise.all([
-    document.querySelector('link[href^="forum.css?ny=6&"]') ? null : load("link", "forum.css?ny=6&v="+v),
-    window.showForum ? null : load("script", "forum.js?lang=8&v="+v)
+    document.querySelector('link[href^="forum.css?ny=7&"]') ? null : load("link", "forum.css?ny=7&v="+v),
+    window.showForum ? null : load("script", "forum.js?lang=9&v="+v)
   ]).then(() => true, error => {
     forumAssets = null;
     console.error("Подслушка не загрузилась:", error);
@@ -13769,7 +13694,7 @@ function openGame() {
     const done = () => (--left === 0 ? resolve() : null);
     const css = document.createElement("link");
     css.rel = "stylesheet";
-    css.href = `game.css?v=${v}`;
+    css.href = `game.css?type=2&v=${v}`;
     css.onload = done;
     css.onerror = reject;
     const js = document.createElement("script");
@@ -13840,13 +13765,6 @@ function renderMenuProfiles(pop) {
 function initMenu() {
   const pop = els.menuPop;
   if (!els.menu || !pop) return;
-  if (canPreviewClasses() && !pop.querySelector('[data-menu="preview"]')) {
-    const preview = el("button");
-    preview.type = "button";
-    preview.dataset.menu = "preview";
-    preview.append(el("span","","▶"),el("span","",demoLabel()));
-    pop.prepend(preview);
-  }
   const hide = () => moveMenu(pop,els.menu,false,true);
   const close = () => {
     if (!pop.hidden && !pop.inert) moveMenu(pop,els.menu,false);
@@ -13911,7 +13829,6 @@ function initMenu() {
     haptic("select");
     hide();
     if (item.dataset.menu === "invite") inviteGroup(item);
-    if (item.dataset.menu === "preview") return toggleClassPreview();
     if (item.dataset.menu === "ref") openRefFresh();
     if (item.dataset.menu === "rooms") showFree();
     if (item.dataset.menu === "queues") openTab("queues");
@@ -14102,12 +14019,20 @@ function initSwipe() {
   // пиксели экрана блоку не принадлежат — именно туда и приходится
   // касание у края. Заодно решается случай пустого дня, где тянуть не за что.
   const strip = els.lessons;
+  function rebound() {
+    const pose = {transform:strip.style.transform,opacity:strip.style.opacity};
+    release();
+    if (!pose.transform || !strip.animate || reduceMotion()) return;
+    const a = returning = strip.animate([pose,{transform:"translate3d(0,0,0)",opacity:1}],
+      {duration:240,easing:glideEase});
+    a.onfinish = a.oncancel = () => { if (returning === a) returning = null; };
+  }
   let pointer = null;
   let startX = 0;
   let startY = 0;
   let startTarget = null;
-  let startedAt = 0;
-  let shift = 0;
+  let shift = 0, origin = 0, speed = 0, lastAt = 0, lastX = 0;
+  let returning = null;
   let dragging = false;
   let decided = false;
 
@@ -14118,7 +14043,7 @@ function initSwipe() {
   };
 
   document.addEventListener("pointerdown", (event) => {
-    if (els.schedule.hidden) return;
+    if (els.schedule.hidden || pointer !== null || !event.isPrimary) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     // Полоса дней листается сама по себе, кнопки должны нажиматься.
     // Окно домашки лежит поверх расписания: печать в нём не должна листать дни.
@@ -14133,8 +14058,9 @@ function initSwipe() {
     startX = event.clientX;
     startY = event.clientY;
     startTarget = event.target;
-    startedAt = performance.now();
-    shift = 0;
+    lastAt = performance.now();
+    lastX = startX;
+    speed = origin = shift = 0;
     dragging = false;
     decided = false;
     strip.style.transition = "none";
@@ -14151,8 +14077,19 @@ function initSwipe() {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       decided = true;
       dragging = Math.abs(dx) > Math.abs(dy);
+      if (dragging && returning) {
+        const pose = getComputedStyle(strip).transform;
+        if (pose.startsWith("matrix") && window.DOMMatrixReadOnly) origin = new DOMMatrixReadOnly(pose).m41;
+        returning.cancel();
+        returning = null;
+      }
     }
     if (!dragging) return;
+    const now = performance.now();
+    const instant = (event.clientX-lastX)/Math.max(5,now-lastAt);
+    speed = speed*.35 + instant*.65;
+    lastAt = now;
+    lastX = event.clientX;
     daySwipedAt = performance.now();
 
     // За краем ленты сопротивление растёт, но упора нет — так понятнее,
@@ -14160,7 +14097,7 @@ function initSwipe() {
     const index = dayIndex();
     const atEdge =
       (dx > 0 && index <= -WEEKS_BACK * DAYS.length) || (dx < 0 && index === (DAYS.length * drumWeeks) - 1);
-    shift = atEdge ? dx * 0.25 : dx;
+    shift = origin + (atEdge ? dx / (2 + Math.abs(dx)/80) : dx);
 
     strip.style.transform = `translate3d(${shift.toFixed(1)}px,0,0)`;
     strip.style.opacity = String(1 - Math.min(Math.abs(shift) / 500, 0.35));
@@ -14170,8 +14107,9 @@ function initSwipe() {
     if (event.pointerId !== pointer) return;
     pointer = null;
     if (event.type === "pointercancel" || sheetOpen() || lessonViewBusy()) {
+      if (dragging) rebound();
+      else release();
       dragging = false;
-      release();
       return;
     }
 
@@ -14195,24 +14133,18 @@ function initSwipe() {
     dragging = false;
     daySwipedAt = performance.now();
 
-    const velocity = Math.abs(shift) / Math.max(1, performance.now() - startedAt);
-    const far = Math.abs(shift) > strip.clientWidth * SWIPE_DISTANCE;
+    const velocity = performance.now()-lastAt < 85 ? speed*Math.sign(shift) : 0;
+    const far = Math.abs(shift) + Math.min(0,velocity)*92 > strip.clientWidth * SWIPE_DISTANCE;
     const direction = shift < 0 ? 1 : -1;
 
     const next = dayIndex() + direction;
-    if ((far || velocity > SWIPE_VELOCITY) && next >= -WEEKS_BACK * DAYS.length && next < (DAYS.length * drumWeeks)) {
+    if ((far || Math.abs(shift) > 30 && velocity > SWIPE_VELOCITY) && next >= -WEEKS_BACK * DAYS.length && next < (DAYS.length * drumWeeks)) {
       release();
       goToDay(direction);
       return;
     }
 
-    // Не дотянули — возвращаем на место.
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return release();
-    strip.style.transition =
-      "transform 240ms var(--ease-out), opacity 240ms var(--ease-out)";
-    strip.style.transform = "translateX(0)";
-    strip.style.opacity = "1";
-    strip.addEventListener("transitionend", release, { once: true });
+    rebound();
   };
 
   document.addEventListener("pointerup", finish);
@@ -15229,6 +15161,20 @@ function revealSchedule() {
   // Content stays in place. Only compact controls and the light have an entrance.
   const effects = [];
   const inputs = ["pointerdown","wheel","keydown","pagehide"];
+  let settling = false;
+  function settleIntro(event) {
+    if (event.type === "pagehide") return finish();
+    if (settling) return;
+    settling = true;
+    clearTimeout(secondPulse);
+    // Release the date tile immediately so its transform follows selection.
+    // Other controls finish in place rather than snapping on first touch.
+    for (const a of effects) {
+      if (a.effect?.target === dayDrop) a.cancel();
+      else if (a.updatePlaybackRate) a.updatePlaybackRate(3);
+      else a.playbackRate = 3;
+    }
+  }
   let wash, glow, secondPulse, frame, done = false;
   function finish() {
     if (done) return;
@@ -15237,7 +15183,7 @@ function revealSchedule() {
     clearTimeout(guard);
     clearTimeout(secondPulse);
     cancelAnimationFrame(frame);
-    for (const event of inputs) window.removeEventListener(event, finish, true);
+    for (const event of inputs) window.removeEventListener(event, settleIntro, true);
     wash?.remove();
     glow?.remove();
     for (const effect of effects) effect.cancel();
@@ -15245,7 +15191,7 @@ function revealSchedule() {
   const guard = setTimeout(finish,1500);
   openingSchedule = true;
   try {
-    for (const event of inputs) window.addEventListener(event, finish, {capture:true, passive:true});
+    for (const event of inputs) window.addEventListener(event, settleIntro, {capture:true, passive:true});
     const themed = Object.values(THEMES).some(cls => document.body.classList.contains(cls)) ||
       document.body.matches(".neon,.neon-day");
     if (!themed && document.documentElement.classList.contains("bg-root") && document.body.dataset.tone === "light") {
@@ -15278,7 +15224,7 @@ function revealSchedule() {
       const pose = k => base + " scale(" + k + ")";
       effects.push(target.animate([
         {opacity, transform:pose(size), easing:"cubic-bezier(.18,.62,.36,1)"},
-        {opacity:1, transform:pose(1.045), offset:.6, easing:"ease-in-out"},
+        {opacity:1, transform:pose(size > .75 ? 1.015 : 1.045), offset:.68, easing:"ease-in-out"},
         {opacity:1, transform:pose(1)}
       ], {delay, duration:288, fill:"backwards"}));
     };
@@ -15296,10 +15242,10 @@ function revealSchedule() {
     }
     bloom(page.querySelector("#week-label"), 26, .77, .42);
     bloom(page.querySelector(".nowcard-timer"), 78, .72, .51);
-    [...page.querySelectorAll("#lessons .card-when")].slice(0,previewClasses ? 4 : 2)
+    [...page.querySelectorAll("#lessons .card-when")].slice(0,2)
       .forEach((time,i) => bloom(time, 90 + i*37, .82, .55));
     bloom(page.querySelector(".own-add-plus"), 149, .32, .12);
-    [...page.querySelectorAll("#lessons .card-body .subject")].slice(0,previewClasses ? 4 : 2)
+    [...page.querySelectorAll("#lessons .card-body .subject")].slice(0,2)
       .forEach((subject,i) => bloom(subject, 104 + i*38, .94, .28));
     if (!PC_WIDE?.matches) {
       document.querySelectorAll("#tabs .tab .tab-icon svg").forEach((icon,i) =>
@@ -15307,20 +15253,12 @@ function revealSchedule() {
       bloom(document.querySelector("#forum-fab .forum-fab-p"), 178, .44, .15);
     }
     if (!effects.length) return finish();
-    // Start decorative motion after the first render, without holding back
-    // any content or gestures while a cold graphics context is initialized.
-    for (const effect of effects) {
-      effect.pause();
-      effect.currentTime = 0;
-    }
-    let paints = 0;
+    // Use a single document frame for the whole entrance. Nothing waits for
+    // another paint to begin, even on a slow webview.
+    const start = document.timeline?.currentTime;
+    if (start != null) for (const effect of effects) effect.startTime = start;
     const play = () => {
-      if (done || document.hidden || page.hidden || tg?.isActive === false) return finish();
-      if (++paints < 3) {
-        frame = requestAnimationFrame(play);
-        return;
-      }
-      for (const effect of effects) effect.play();
+      if (done || settling || document.hidden || page.hidden || tg?.isActive === false) return;
       const time = performance.now();
       haptic("light");
       secondPulse = setTimeout(() => {
@@ -15414,7 +15352,7 @@ function settleSheet(state, action, after) {
   const fresh = phase === "hidden";
   const pulled = phase === "dragging";
   const centered = wideSheetQuery.matches || back.classList.contains("sheet-backdrop--input");
-  const travel = centered ? 24 : 84;
+  const travel = centered ? 24 : 64;
   const speed = Math.max(0,state.speed || 0);
   const at = y => "translate3d(0," + y + "px,0)";
   const from = fresh ? {transform:at(travel), opacity:.005, shade:.005} : sheetFrame(state);
@@ -15434,13 +15372,15 @@ function settleSheet(state, action, after) {
     if (state.run === run) completeSheet(state,exiting,after);
   };
   const duration = exiting ? (pulled ? Math.max(145,240 - speed*42) : 198)
-    : fresh ? (centered ? 255 : 320) : 230;
+    : fresh ? (centered ? 245 : 280) : 230;
   const start = {transform:from.transform,opacity:from.opacity};
   let frames;
   if (exiting) {
     // Keep velocity on a flick. On a tap, dissolve down from the actual
     // presentation position, including when opening hasn't finished yet.
-    const dest = pulled ? "translate3d(0,calc(100% + 24px),0)" : at(travel + 12);
+    const origin = pulled ? from.y : (from.transform.startsWith("matrix") && typeof DOMMatrixReadOnly === "function"
+      ? new DOMMatrixReadOnly(from.transform).m42 : 0);
+    const dest = at(origin + (pulled ? Math.min(160,travel + speed*42) : travel));
     frames = [
       {...start,easing:pulled ? "cubic-bezier(.14,.4,.36,1)" : "cubic-bezier(.38,.04,.68,.94)"},
       {transform:dest,opacity:0}
@@ -15462,6 +15402,8 @@ function settleSheet(state, action, after) {
     run.animations.push(shade.animate([{opacity:from.shade},{opacity:exiting?0:1}],{
       duration:exiting ? duration : 213, fill:"both", easing:"cubic-bezier(.28,.18,.36,1)"
     }));
+    const stamp = document.timeline?.currentTime;
+    if (stamp != null) for (const animation of run.animations) animation.startTime = stamp;
     motion.finished.then(finish,finish);
     run.timeout = setTimeout(finish,duration+450);
   } catch { finish(); }
@@ -15593,9 +15535,10 @@ function addSheetGrab(back) {
   function paint(t) {
     const state = t.state;
     if (state.phase !== "dragging") return;
-    const y = t.origin + Math.min(t.last,125) + Math.max(0,t.last-125)*.91;
+    const y = t.origin + t.last;
     const progress = Math.min(1,t.last/t.distance);
     const pose = state.dragPose = {
+      y,
       transform:"translate3d(0,"+y.toFixed(2)+"px,0)",
       opacity:t.alpha*(1-progress*.09),
       shade:t.shade*(1-progress*.58)
@@ -15637,7 +15580,8 @@ function addSheetGrab(back) {
     if (!t?.drag || t.state.phase !== "dragging") return;
     const {state,last} = t;
     const speed = performance.now()-t.at < 85 ? t.speed : 0;
-    if (cancel || last < 80 && !(last>30 && speed>.62)) return settleSheet(state,"returning");
+    const projected = last + Math.max(-1, Math.min(1,speed))*92;
+    if (cancel || last < 30 || projected < 80) return settleSheet(state,"returning");
     state.speed = speed;
     // Use each panel's regular close handler, including cleanup and validation.
     back.dispatchEvent(new MouseEvent("click", {bubbles:true}));
@@ -15872,10 +15816,6 @@ async function init() {
   tg?.expand();
   if (htmlIsStale() && reloadFreshPage()) return;
   translatePage();
-  setTimeout(() => {
-    if (els.splash?.isConnected && !els.splash.querySelector(".splash-subscription-status"))
-      els.splash.dataset.wait = dashboardCopy("Загружаем расписание…", "Loading schedule…", "正在加载课表…", "시간표 불러오는 중…");
-  }, 650);
   const fontsReady = Promise.resolve(window.__cssReady).then(prepareDayFonts).catch(() => {});
   const tenantsReady = loadTenants();
   // Словарь не зависит от самих пар. Грузим вместе с ними, без
